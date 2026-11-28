@@ -7,6 +7,8 @@ import path from "path";
 import { putObject } from "../storage/objectStorage";
 import * as push from "../push";
 import * as safety from "../safety";
+import { langOf } from "../member-language";
+import { translate } from "@shared/i18n";
 
 const aiRateLimits = new Map<string, number[]>();
 export function checkAIRateLimit(userId: string, maxPerMinute: number = 10): boolean {
@@ -69,14 +71,20 @@ export const uploadVideo = multer({
 export async function notifyMatch(match: { id: number; user1Id: string; user2Id: string }): Promise<void> {
   try {
     const [p1, p2] = await Promise.all([storage.getProfile(match.user1Id), storage.getProfile(match.user2Id)]);
-    const name1 = p1?.displayName || "Someone";
-    const name2 = p2?.displayName || "Someone";
+    // Each in their own language (Part N).
+    const [l1, l2] = await Promise.all([langOf(match.user1Id), langOf(match.user2Id)]);
+    const name1 = p1?.displayName || translate(l2, "push.someone");
+    const name2 = p2?.displayName || translate(l1, "push.someone");
+    const title1 = translate(l1, "push.match.title");
+    const title2 = translate(l2, "push.match.title");
+    const body1 = translate(l1, "push.match.body", { name: name2 });
+    const body2 = translate(l2, "push.match.body", { name: name1 });
     await Promise.all([
-      storage.createNotification(match.user1Id, "match", "It's a match!", `You and ${name2} matched.`, `/chat/${match.id}`),
-      storage.createNotification(match.user2Id, "match", "It's a match!", `You and ${name1} matched.`, `/chat/${match.id}`),
+      storage.createNotification(match.user1Id, "match", title1, body1, `/chat/${match.id}`),
+      storage.createNotification(match.user2Id, "match", title2, body2, `/chat/${match.id}`),
     ]);
-    push.sendCategorizedPush(match.user1Id, "matches", { title: "It's a match!", body: `You and ${name2} matched.`, url: "/matches", tag: `match-${match.id}` }).catch(() => {});
-    push.sendCategorizedPush(match.user2Id, "matches", { title: "It's a match!", body: `You and ${name1} matched.`, url: "/matches", tag: `match-${match.id}` }).catch(() => {});
+    push.sendCategorizedPush(match.user1Id, "matches", { title: title1, body: body1, url: "/matches", tag: `match-${match.id}` }).catch(() => {});
+    push.sendCategorizedPush(match.user2Id, "matches", { title: title2, body: body2, url: "/matches", tag: `match-${match.id}` }).catch(() => {});
   } catch (e) {
     console.error("notifyMatch error:", e);
   }

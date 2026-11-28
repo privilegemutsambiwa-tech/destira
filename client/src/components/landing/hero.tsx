@@ -8,6 +8,8 @@ import { isNativeApp } from "@/lib/native";
 import { GoogleSignInCancelled, startGoogleSignIn } from "@/lib/google-signin";
 import { consumePendingInvite, resolvePendingInviteRoute } from "@/lib/pending-invite";
 import { trackCustom } from "@/lib/pixel";
+import { useT } from "@/lib/i18n";
+import type { TKey } from "@shared/i18n";
 
 // ── Tonight's three: the 19:00 Harare release (server/daily-picks.ts) ──
 const HARARE_OFFSET = 2 * 3600e3; // UTC+2, no daylight saving
@@ -83,7 +85,10 @@ export function useHeadline() {
     }
     return HEADLINES[v] ? v : "default";
   });
-  return { ...HEADLINES[key], key };
+  // In the member's language (Part N); the English above is the source.
+  const { t } = useT();
+  const k = (part: string) => t(`hero.${key}.${part}` as TKey);
+  return { lead: k("lead"), accent: k("accent"), sub: k("sub"), key };
 }
 
 // ── What's here: said plainly, first ─────────────────────────────────
@@ -92,26 +97,27 @@ export function useHeadline() {
 // lands on in order, before any button.
 
 const OFFERS = [
-  { icon: Users, label: "Meet new people", short: "Meet people" },
-  { icon: Hand, label: "Make friends", short: "Friends" },
-  { icon: Heart, label: "Find a partner", short: "Find a partner" },
-  { icon: HeartHandshake, label: "Build something real", short: "Something real" },
-  { icon: MessageCircle, label: "Join groups", short: "Groups" },
-  { icon: PartyPopper, label: "Go to events", short: "Events" },
-];
+  { icon: Users, key: "meet" },
+  { icon: Hand, key: "friends" },
+  { icon: Heart, key: "partner" },
+  { icon: HeartHandshake, key: "real" },
+  { icon: MessageCircle, key: "groups" },
+  { icon: PartyPopper, key: "events" },
+] as const;
 
 export function HeroOffers({ className = "" }: { className?: string }) {
+  const { t } = useT();
   return (
     <ul className={`flex flex-wrap gap-1.5 sm:gap-2 ${className}`} data-testid="hero-offers">
       {OFFERS.map((o) => (
         <li
-          key={o.label}
+          key={o.key}
           className="inline-flex items-center gap-1.5 rounded-full px-2.5 sm:px-3 py-1 sm:py-1.5 text-[12.5px] sm:text-[13px] font-medium"
           style={{ background: "rgba(245,240,234,0.10)", border: "1px solid rgba(245,240,234,0.18)", color: "#F5F0EA" }}
         >
           <o.icon className="w-3.5 h-3.5" style={{ color: "#FF8A6B" }} aria-hidden="true" />
-          <span className="sm:hidden">{o.short}</span>
-          <span className="hidden sm:inline">{o.label}</span>
+          <span className="sm:hidden">{t(`offer.${o.key}.short`)}</span>
+          <span className="hidden sm:inline">{t(`offer.${o.key}`)}</span>
         </li>
       ))}
     </ul>
@@ -134,6 +140,7 @@ export function SignupButtons({ className = "", testId = "hero" }: { className?:
   const [, setLocation] = useLocation();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const { t } = useT();
 
   const google = async () => {
     setBusy(true);
@@ -157,16 +164,16 @@ export function SignupButtons({ className = "", testId = "hero" }: { className?:
         data-testid={`button-${testId}-google`}
       >
         <FcGoogle className="w-5 h-5" />
-        {busy ? "Opening Google…" : "Continue with Google"}
+        {busy ? t("auth.openingGoogle") : t("auth.google")}
       </button>
       <button
         onClick={() => setLocation("/signup")}
         className="inline-flex items-center justify-center gap-2 rounded-full bg-vf-ember text-white font-semibold h-[52px] text-[15.5px] btn-press transition-colors hover:bg-[var(--vf-ember-soft)]"
         data-testid={`button-${testId}-email`}
       >
-        Sign up with email
+        {t("auth.signupEmail")}
       </button>
-      {failed && <p className="text-[13px] text-vf-ember">Couldn't open Google. Try again, or use email.</p>}
+      {failed && <p className="text-[13px] text-vf-ember">{t("auth.googleFailed")}</p>}
     </div>
   );
 }
@@ -184,6 +191,7 @@ const isIOS = () => typeof navigator !== "undefined" && /iphone|ipad|ipod/i.test
  *  on iPhone, or inside the app itself. */
 export function GetTheApp({ className = "" }: { className?: string }) {
   const [started, setStarted] = useState(false);
+  const { t } = useT();
   if (isNativeApp() || isIOS()) return null;
   const android = isAndroidBrowser();
   const onDownload = () => {
@@ -197,9 +205,9 @@ export function GetTheApp({ className = "" }: { className?: string }) {
           <Smartphone className="w-5 h-5 text-vf-mint" />
         </span>
         <div className="min-w-0 flex-1">
-          <div className="text-[14.5px] font-semibold text-vf-text whitespace-nowrap">Android app</div>
+          <div className="text-[14.5px] font-semibold text-vf-text whitespace-nowrap">{t("app.android")}</div>
           <div className="text-[12.5px] text-vf-muted leading-snug">
-            {android ? "Faster, works offline, tells you about replies." : "Open destira.date on your Android phone to install it."}
+            {android ? t("app.androidPitch") : t("app.openOnPhone")}
           </div>
         </div>
         <a
@@ -209,7 +217,7 @@ export function GetTheApp({ className = "" }: { className?: string }) {
           data-testid="link-download-android"
         >
           <Download className="w-4 h-4" />
-          {android ? "Install" : "Download"}
+          {android ? t("app.install") : t("app.download")}
         </a>
       </div>
       {started && (

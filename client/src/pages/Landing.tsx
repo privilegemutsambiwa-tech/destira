@@ -14,6 +14,8 @@ import { usePhotos, PhotoTile, PhotoWall } from "@/components/landing/photos";
 import { Reveal, Eyebrow, SectionHeading, WhenNear } from "@/components/landing/shared";
 import { WhatYoullFind } from "@/components/landing/what-youll-find";
 import { CITY_PAGES, cityPath } from "@shared/city-pages";
+import { useT } from "@/lib/i18n";
+import { LanguageSwitch } from "@/components/language-switch";
 
 // Sections far below the fold load their code as you scroll towards them
 // (WhenNear), so a phone's first load is just the top of the page (Part K5).
@@ -70,6 +72,7 @@ export default function Landing() {
   const [, setLocation] = useLocation();
   const [scrolled, setScrolled] = useState(false);
   const headline = useHeadline();
+  const { t } = useT();
   const photos = usePhotos();
   const LOCAL = photos?.local ?? [];
   const pick = (...ns: number[]) => photos?.pick(...ns) ?? [];
@@ -186,24 +189,25 @@ export default function Landing() {
           </a>
           <div className="flex items-center gap-4 sm:gap-6">
             <a href="#how-it-works" className="hidden md:inline text-[14px] text-vf-muted hover:text-vf-text transition-colors">
-              How it works
+              {t("landing.howItWorks")}
             </a>
             <a href="#faq" className="hidden md:inline text-[14px] text-vf-muted hover:text-vf-text transition-colors">
-              FAQ
+              {t("landing.faq")}
             </a>
+            <LanguageSwitch testId="select-language-landing" />
             <button
               onClick={() => setLocation("/login")}
               className="text-[14.5px] font-medium text-vf-text hover:text-vf-muted transition-colors"
               data-testid="nav-log-in"
             >
-              Log in
+              {t("landing.logIn")}
             </button>
             <button
               onClick={() => setLocation("/signup")}
               className="hidden sm:inline-flex items-center rounded-full bg-vf-ember text-white font-semibold h-10 px-5 text-[14px] btn-press"
               data-testid="nav-sign-up"
             >
-              Join free
+              {t("landing.joinFree")}
             </button>
           </div>
         </div>
@@ -248,7 +252,7 @@ export default function Landing() {
                   data-testid="banner-invited-by"
                 >
                   <span className="w-1.5 h-1.5 rounded-full bg-vf-ember" aria-hidden="true" />
-                  {inviter.firstName} invited you. Join and you both get a free week.
+                  {t("landing.invited", { name: inviter.firstName })}
                 </div>
               )}
               <h1

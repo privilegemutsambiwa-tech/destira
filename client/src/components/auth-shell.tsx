@@ -2,6 +2,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { DestiraLockup } from "@/components/brand/logo";
 import { landingPhotos } from "@/lib/landing-photos";
 import { isNativeApp } from "@/lib/native";
+import { LanguageSwitch } from "@/components/language-switch";
+import { translate, type TKey, type TVars } from "@shared/i18n";
 
 // Brief 7.2: one shared, calm layout for sign up, log in, forgot and reset.
 // Logo top, serif title, the form, one primary button. On desktop the form
@@ -79,8 +81,9 @@ export function AuthShell({
   return (
     <div className="min-h-dvh bg-vf-ink text-vf-text lg:grid lg:grid-cols-2">
       <main className="min-h-dvh flex flex-col px-6 py-10 lg:px-16">
-        <div className="flex justify-center lg:justify-start text-vf-text">
+        <div className="flex items-center justify-between text-vf-text">
           <a href="/" aria-label="Destira home"><DestiraLockup orientation="horizontal" size={30} /></a>
+          <LanguageSwitch />
         </div>
         <div className="flex-1 flex flex-col justify-center w-full max-w-[440px] mx-auto lg:mx-0 lg:ml-auto lg:mr-auto py-10">
           {progress != null && (
@@ -100,16 +103,16 @@ export function AuthShell({
 }
 
 /** Password strength said in words, not a bar of colours (brief 7.2). */
-export function passwordWords(pw: string): { label: string; ok: boolean } {
-  if (!pw) return { label: "At least 8 characters", ok: false };
-  if (pw.length < 8) return { label: `${8 - pw.length} more character${8 - pw.length === 1 ? "" : "s"}`, ok: false };
+export function passwordWords(pw: string, t: (key: TKey, vars?: TVars) => string = (k, v) => translate("en", k, v)): { label: string; ok: boolean } {
+  if (!pw) return { label: t("pw.empty"), ok: false };
+  if (pw.length < 8) return { label: 8 - pw.length === 1 ? t("pw.moreOne") : t("pw.moreMany", { n: 8 - pw.length }), ok: false };
   let s = 0;
   if (pw.length >= 12) s++;
   if (/\d/.test(pw)) s++;
   if (/[^A-Za-z0-9]/.test(pw) || (/[a-z]/.test(pw) && /[A-Z]/.test(pw))) s++;
-  if (s === 0) return { label: "Okay. A number or a longer one would help", ok: true };
-  if (s === 1) return { label: "Strong enough", ok: true };
-  return { label: "Strong", ok: true };
+  if (s === 0) return { label: t("pw.okay"), ok: true };
+  if (s === 1) return { label: t("pw.enough"), ok: true };
+  return { label: t("pw.strong"), ok: true };
 }
 
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

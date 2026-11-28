@@ -9,6 +9,8 @@ import * as safety from "../safety";
 import { undoOrRewind } from "../discover-perks";
 import { loveBlockedReason } from "../friends";
 import { notifyMatch, getUserId } from "./shared";
+import { langOf } from "../member-language";
+import { translate } from "@shared/i18n";
 
 export function registerMatchesRoutes(app: Express) {
   app.get("/api/matches", async (req, res) => {
@@ -98,9 +100,10 @@ export function registerMatchesRoutes(app: Express) {
       safety.checkLikeBurst(userId).catch(() => {});
       // No name — "who" stays a paid feature (see_who_asked). One tag, so a
       // run of likes collapses into a single notification instead of a pile.
+      const lang = await langOf(targetId);
       push.sendCategorizedPush(targetId, "matches", {
-        title: "Someone liked you",
-        body: "See it on your Likes page. Like them back and it's a match.",
+        title: translate(lang, "push.liked.title"),
+        body: translate(lang, "push.liked.body"),
         // The Likes page ("Liked you" tab), where the like is waiting.
         url: "/matches",
         tag: "likes-waiting",

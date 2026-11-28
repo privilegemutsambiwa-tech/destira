@@ -32,6 +32,7 @@ import { AppLockGate } from "@/components/app-lock";
 import { CommandPalette } from "@/components/command-palette";
 import { IncomingCallWatcher } from "@/components/incoming-call";
 import { firstSessionNext } from "@/lib/first-session";
+import { syncLanguage } from "@/lib/i18n";
 // lazy(), plus a way to fetch the screen's code ahead of time. Once fetched,
 // the screen renders straight away instead of flashing the full-page loading
 // logo while its code arrives (seconds on a slow connection, the first time
@@ -244,6 +245,10 @@ function Router() {
   // phone's notifications to them.
   useEffect(() => {
     if (user?.id && native) void syncNativePushToken();
+  }, [user?.id]);
+  // Their language follows the account (Part N, lib/i18n.ts).
+  useEffect(() => {
+    if (user?.id) void syncLanguage();
   }, [user?.id]);
 
   if (isLoading) {

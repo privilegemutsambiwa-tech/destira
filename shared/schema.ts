@@ -2508,6 +2508,13 @@ export const experimentArms = pgTable(
   (t) => [uniqueIndex("experiment_arms_user_idx").on(t.userId, t.experiment)],
 );
 
+// A member's language (Part N, shared/i18n). No row: English.
+export const memberLanguages = pgTable("member_languages", {
+  userId: varchar("user_id").primaryKey(),
+  lang: text("lang").notNull(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
 export type AdminUser = typeof adminUsers.$inferSelect;
 export type AdminAuditLogEntry = typeof adminAuditLog.$inferSelect;
 export type Report = typeof reports.$inferSelect;

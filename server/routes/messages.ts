@@ -8,6 +8,7 @@ import * as safety from "../safety";
 import { presentDirectMessages, findByClientId, cleanClientId, stoppedTyping } from "../dm-extras";
 import { DM_TEXT_MAX } from "@shared/dm";
 import { getUserId } from "./shared";
+import { tFor } from "../member-language";
 
 export function registerMessagesRoutes(app: Express) {
   app.get("/api/notifications", async (req, res) => {
@@ -112,7 +113,7 @@ export function registerMessagesRoutes(app: Express) {
       const senderName = senderProfile?.displayName || "Someone";
       push.sendCategorizedPush(recipientId, "messages", {
         title: senderName,
-        body: typeof content === "string" ? content.slice(0, 140) : "Sent you a message",
+        body: typeof content === "string" ? content.slice(0, 140) : await tFor(recipientId, "push.message.fallback"),
         url: `/chat/${matchId}`,
         tag: `dm-${matchId}`,
       }).catch(() => {});

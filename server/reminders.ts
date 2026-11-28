@@ -8,6 +8,8 @@ import { and, eq, inArray, ne, or, sql } from "drizzle-orm";
 import { db } from "./db";
 import { blockedUsers, eventAttendees, events, matches, profiles } from "@shared/schema";
 import { notify, sendCategorizedPush } from "./push";
+import { langOf } from "./member-language";
+import { translate } from "@shared/i18n";
 
 const rows = (r: any) => (r?.rows ?? r ?? []) as any[];
 const firstName = (n: string | null | undefined) => (n || "Someone").trim().split(/\s+/)[0] || "Someone";
@@ -47,9 +49,10 @@ export async function runUnreadReminders(): Promise<number> {
     const to = r.sender_id === r.user1_id ? r.user2_id : r.user1_id;
     if (await blockedEitherWay(to, r.sender_id)) continue;
     const [p] = await db.select({ name: profiles.displayName }).from(profiles).where(eq(profiles.userId, r.sender_id));
+    const lang = await langOf(to);
     const outcome = await sendCategorizedPush(to, "unread", {
-      title: `${firstName(p?.name)} is waiting on your reply`,
-      body: "Their message has been there a couple of hours.",
+      title: translate(lang, "push.waiting.title", { name: firstName(p?.name) }),
+      body: translate(lang, "push.waiting.body"),
       url: `/chat/${r.match_id}`,
       tag: `dm-${r.match_id}`,
     }, { dedupeKey: `unread-${r.id}` });

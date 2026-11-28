@@ -64,11 +64,22 @@ export function defaultAgeRange(age: number): { min: number; max: number } {
  *  [MIN_AGE, MAX_AGE] — shared by onboarding (Essentials) and Settings so
  *  "min age" and "max age" are judged by the same rule everywhere. */
 export function ageFieldError(label: string, text: string): string | null {
+  switch (ageFieldProblem(text)) {
+    case "required": return `${label} is required`;
+    case "number": return `${label} must be a number`;
+    case "min": return `${label} must be at least ${MIN_AGE}`;
+    case "max": return `${label} can't be more than ${MAX_AGE}`;
+    default: return null;
+  }
+}
+
+/** The same rule as ageFieldError, as a reason to put in any language. */
+export function ageFieldProblem(text: string): "required" | "number" | "min" | "max" | null {
   const trimmed = text.trim();
-  if (trimmed === "") return `${label} is required`;
+  if (trimmed === "") return "required";
   const num = Number(trimmed);
-  if (!Number.isFinite(num)) return `${label} must be a number`;
-  if (num < MIN_AGE) return `${label} must be at least ${MIN_AGE}`;
-  if (num > MAX_AGE) return `${label} can't be more than ${MAX_AGE}`;
+  if (!Number.isFinite(num)) return "number";
+  if (num < MIN_AGE) return "min";
+  if (num > MAX_AGE) return "max";
   return null;
 }

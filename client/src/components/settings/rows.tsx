@@ -6,6 +6,8 @@ import { ChevronRight, Plus } from "lucide-react";
 import { useTheme, type ThemePreference } from "@/hooks/use-theme";
 import { useQuery } from "@tanstack/react-query";
 import { ELEVATED, BORDER, MUTED, FAINT, TEXT, EMBER, MONO_EYEBROW } from "./ui";
+import { LANGUAGES } from "@shared/i18n";
+import { setLang, useT } from "@/lib/i18n";
 
 // Love, Friends or Both (Part O): three buttons at the top of Discovery.
 export function LookingForRow({ value, onChange }: { value: LookingFor; onChange: (v: LookingFor) => void }) {
@@ -94,6 +96,41 @@ export function AppearanceRow() {
               data-testid={`row-appearance-${o.value}`}
             >
               {o.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// Language (Part N): English, chiShona, isiNdebele. Saved to the account,
+// so pushes come in it too.
+export function LanguageRow() {
+  const { lang, t } = useT();
+  return (
+    <div style={{ padding: "14px 16px", borderBottom: `1px solid ${BORDER}` }} data-testid="row-language">
+      <p style={{ ...MONO_EYEBROW, color: FAINT, marginBottom: "4px" }}>{t("lang.label")}</p>
+      <p className="text-xs mb-2.5" style={{ color: MUTED }}>{t("lang.settingsNote")}</p>
+      <div className="flex flex-wrap gap-2">
+        {LANGUAGES.map((l) => {
+          const active = l.code === lang;
+          return (
+            <button
+              key={l.code}
+              onClick={() => setLang(l.code)}
+              className="text-xs font-medium px-3 py-1.5 rounded-lg btn-press transition-colors duration-150"
+              style={{
+                background: active ? "hsl(var(--vf-ember) / 0.14)" : ELEVATED,
+                border: `1px solid ${active ? "hsl(var(--vf-ember) / 0.4)" : BORDER}`,
+                color: TEXT,
+                fontWeight: active ? 600 : 500,
+              }}
+              aria-pressed={active}
+              lang={l.code}
+              data-testid={`row-language-${l.code}`}
+            >
+              {l.name}
             </button>
           );
         })}

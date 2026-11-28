@@ -6,6 +6,7 @@ import { registerGrowthRoutes } from "./growth-routes";
 import { registerVideoCallRoutes } from "./video-calls";
 import { registerDateSafetyRoutes } from "./date-safety";
 import { registerFirstSessionRoutes } from "./first-session";
+import { registerMemberLanguageRoutes } from "./member-language";
 import { registerCityPageRoutes } from "./city-pages";
 import { withClickReasons } from "./click-reasons";
 import * as payments from "./payments";
@@ -155,6 +156,8 @@ export async function registerRoutes(
   registerDateSafetyRoutes(app, getUserId);
   // First session test: 3 people before the twin questions (server/first-session.ts).
   registerFirstSessionRoutes(app, getUserId);
+  // A member's language (Part N, server/member-language.ts).
+  registerMemberLanguageRoutes(app, getUserId);
 
   // The app's own routes, by area, in their original order.
   registerProfilesRoutes(app);

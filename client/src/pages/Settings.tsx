@@ -24,7 +24,7 @@ import { BillingPanel } from "@/components/settings/billing-panel";
 import { LocationPanel, ProximityPanel, AgeRangePanel, SeekingGendersPanel } from "@/components/settings/discovery-panels";
 import { HelpPanel, ContactPanel, FeedbackPanel, TermsPanel, PrivacyPolicyPanel } from "@/components/settings/help-panels";
 import { BlockListPanel, DataPrivacyPanel } from "@/components/settings/privacy-panels";
-import { LookingForRow, InviteRow, AppearanceRow } from "@/components/settings/rows";
+import { LookingForRow, InviteRow, AppearanceRow, LanguageRow } from "@/components/settings/rows";
 import { TwinTonePanel, AiSummaryPanel, ClearMemoryPanel } from "@/components/settings/twin-panels";
 import { BG, CARD, ELEVATED, BORDER, MUTED, TEXT, EMBER, INK, SERIF, MONO_EYEBROW, SECTION_HEADER_STYLE, ToggleRow, ChevronRow } from "@/components/settings/ui";
 import { VerifyPanel } from "@/components/settings/verify-panel";
@@ -319,10 +319,11 @@ export default function Settings() {
     {
       id: "appearance",
       label: "App",
-      keywords: "appearance theme dark light system photos background evening light data saver mobile data",
+      keywords: "appearance theme dark light system photos background evening light data saver mobile data language shona ndebele english",
       content: (
         <div className="vf-card" style={cardStyle}>
           <AppearanceRow />
+          <LanguageRow />
           <ToggleRow
             icon={Sliders}
             label="Plain background"

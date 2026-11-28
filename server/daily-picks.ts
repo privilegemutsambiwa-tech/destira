@@ -20,6 +20,8 @@ import {
   dailyPicks, discoverPasses, matches, memberMatchStats, profiles, pushSubscriptions, userActivityDaily,
 } from "@shared/schema";
 import { sharedDetailLines, type ProfileDetails } from "@shared/profile-details";
+import { langOf } from "./member-language";
+import { translate } from "@shared/i18n";
 
 const HARARE_UTC_OFFSET = 2;
 const HOUR_MS = 60 * 60 * 1000;
@@ -221,9 +223,10 @@ export async function runDailyPicksPushSweep(now = new Date()): Promise<{ notifi
         .where(and(eq(dailyPicks.userId, userId), eq(dailyPicks.pickDate, pickDate), isNull(dailyPicks.notifiedAt)))
         .returning({ userId: dailyPicks.userId });
       if (claimed.length === 0) continue;
+      const lang = await langOf(userId);
       await push.sendCategorizedPush(userId, "matches", {
-        title: "Tonight's three are here",
-        body: `${set.picks.length === 1 ? "One person" : `${set.picks.length} people`} picked for you tonight. Have a look.`,
+        title: translate(lang, "push.tonight.title"),
+        body: set.picks.length === 1 ? translate(lang, "push.tonight.one") : translate(lang, "push.tonight.many", { n: set.picks.length }),
         url: "/discover",
         tag: `picks-${pickDate}`,
       });

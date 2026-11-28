@@ -19,6 +19,8 @@ import { and, asc, count, eq, gte, inArray } from "drizzle-orm";
 import {
   EXEMPT_CATEGORIES, PUSH_CATEGORIES, PUSH_DAILY_BUDGET, BURST_WINDOW_MS, isQuietHour, localClock, type NotificationCategory,
 } from "@shared/notify";
+import { langOf } from "./member-language";
+import { translate } from "@shared/i18n";
 
 let ready = false;
 try {
@@ -170,7 +172,7 @@ export async function runPushDigests(opts: { now?: Date } = {}): Promise<number>
     const payload: PushPayload = one
       ? { title: one.title, body: one.body, url: one.url ?? undefined, tag: one.tag ?? undefined }
       : {
-          title: `${live.length} things since you last looked`,
+          title: translate(await langOf(userId), "push.digest.title", { n: live.length }),
           body: live.slice(0, 3).map((r) => r.title).join(" · "),
           url: "/notifications",
           tag: "digest",

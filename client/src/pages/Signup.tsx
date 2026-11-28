@@ -8,6 +8,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { GoogleSignInCancelled, googleSignInProblem, startGoogleSignIn } from "@/lib/google-signin";
 import { ageFromDob, MIN_AGE } from "@shared/essentials";
 import { consumePendingInvite, resolvePendingInviteRoute } from "@/lib/pending-invite";
+import { useT } from "@/lib/i18n";
 
 
 // Signup collects the account + the basics only. The soul-mapping questions —
@@ -40,6 +41,7 @@ function loadProgress(): Progress {
 export default function Signup() {
   const { user, isLoading, signup, isSigningUp } = useAuth();
   const [, setLocation] = useLocation();
+  const { t } = useT();
 
   const [progress, setProgress] = useState<Progress>(loadProgress);
   const [password, setPassword] = useState(""); // never persisted
@@ -52,7 +54,7 @@ export default function Signup() {
 
   const { step, email, name, dob, city } = progress;
   const sub = progress.sub ?? "email";
-  const emailProblem = emailTouched && email.trim() && !EMAIL_RE.test(email.trim()) ? "That email looks incomplete." : null;
+  const emailProblem = emailTouched && email.trim() && !EMAIL_RE.test(email.trim()) ? t("signup.emailIncomplete") : null;
   const patch = (p: Partial<Progress>) => setProgress((cur) => ({ ...cur, ...p }));
 
   const [cityChoice, setCityChoice] = useState(() =>
@@ -84,7 +86,7 @@ export default function Signup() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, isLoading, step]);
 
-  const strength = passwordWords(password);
+  const strength = passwordWords(password, t);
 
   const done = () => {
     try {
@@ -130,7 +132,7 @@ export default function Signup() {
     if (company) return;
     if (!EMAIL_RE.test(email.trim())) {
       setEmailTouched(true);
-      setError(email.trim() ? null : "Enter your email.");
+      setError(email.trim() ? null : t("signup.enterEmail"));
       return;
     }
     patch({ sub: "password" });
@@ -141,7 +143,7 @@ export default function Signup() {
     setError(null);
     if (company) return;
     if (password.length < 8) {
-      setError("Use at least 8 characters.");
+      setError(t("signup.passwordShort"));
       return;
     }
     try {
@@ -151,9 +153,9 @@ export default function Signup() {
       const msg = err instanceof Error ? err.message.replace(/^\d+:\s*/, "") : "";
       if (msg.includes("exists")) {
         setExists(true);
-        setError("There's already an account with this email.");
+        setError(t("signup.exists"));
       } else {
-        setError("Couldn't create your account. Try again.");
+        setError(t("signup.failed"));
       }
     }
   };
@@ -161,11 +163,11 @@ export default function Signup() {
   const submitStep2 = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!name.trim()) return setError("Add your first name.");
+    if (!name.trim()) return setError(t("signup.addName"));
     const age = ageFromDob(dob);
-    if (age == null) return setError("Enter your date of birth.");
-    if (age < MIN_AGE) return setError("You need to be 18 or older to use Destira.");
-    if (!city.trim()) return setError("Add your city.");
+    if (age == null) return setError(t("signup.addDob"));
+    if (age < MIN_AGE) return setError(t("signup.under18"));
+    if (!city.trim()) return setError(t("signup.addCity"));
     setBusy(true);
     try {
       // The server re-checks 18+ from dateOfBirth and derives `age`; if it's
@@ -174,27 +176,27 @@ export default function Signup() {
       done(); // -> "/" -> AuthenticatedHome sends them into /essentials
     } catch (err) {
       const msg = err instanceof Error ? err.message.replace(/^\d+:\s*/, "") : "";
-      setError(msg.includes("18") ? "You need to be 18 or older to use Destira." : "Could not save that. Try again.");
+      setError(msg.includes("18") ? t("signup.under18") : t("signup.saveFailed"));
     } finally {
       setBusy(false);
     }
   };
 
   const screen = step === 1 ? (sub === "email" ? 1 : 2) : 3;
-  const heading = step === 1 ? (sub === "email" ? "Create your account" : "Choose a password") : "The basics";
+  const heading = step === 1 ? (sub === "email" ? t("signup.title") : t("signup.passwordTitle")) : t("signup.basicsTitle");
   const subtitle =
     step === 1
       ? sub === "email"
-        ? "Free to join. It takes about two minutes."
+        ? t("signup.free")
         : (
           <>
-            For <span className="text-vf-text">{maskEmail(email)}</span>.{" "}
+            {t("signup.for")} <span className="text-vf-text">{maskEmail(email)}</span>.{" "}
             <button type="button" onClick={() => { setError(null); setExists(false); patch({ sub: "email" }); }} className="underline underline-offset-4 hover:text-vf-text" data-testid="button-signup-change-email">
-              Change
+              {t("common.change")}
             </button>
           </>
         )
-      : "Only your first name and age are shown to people.";
+      : t("signup.basicsSub");
 
   const honeypot = (
     <div aria-hidden="true" style={{ position: "absolute", left: "-9999px", width: 1, height: 1, overflow: "hidden" }}>
@@ -214,15 +216,15 @@ export default function Signup() {
       footer={
         step === 1 ? (
           <>
-            Already here?{" "}
+            {t("signup.already")}{" "}
             <button onClick={() => setLocation("/login")} className="text-vf-text underline underline-offset-4 hover:text-vf-muted transition-colors min-h-[44px]" data-testid="link-go-login">
-              Log in
+              {t("landing.logIn")}
             </button>
           </>
         ) : undefined
       }
     >
-      <p className="sr-only" aria-live="polite">Step {screen} of 3</p>
+      <p className="sr-only" aria-live="polite">{t("signup.step", { n: screen })}</p>
 
       {step === 1 && sub === "email" && (
         <>
@@ -234,19 +236,19 @@ export default function Signup() {
             data-testid="button-google-signup"
           >
             {googleLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <FcGoogle className="w-4 h-4" />}
-            {googleLoading ? "Opening Google…" : "Continue with Google"}
+            {googleLoading ? t("auth.openingGoogle") : t("auth.google")}
           </button>
 
           <div className="my-6 flex items-center gap-3" aria-hidden="true">
             <div className="h-px flex-1 bg-vf-line" />
-            <span className="vf-label text-vf-faint">or with email</span>
+            <span className="vf-label text-vf-faint">{t("signup.orEmail")}</span>
             <div className="h-px flex-1 bg-vf-line" />
           </div>
 
           <form onSubmit={submitEmail} className="flex flex-col gap-4" noValidate>
             {honeypot}
             <div>
-              <label htmlFor="su-email" className={LABEL}>Email</label>
+              <label htmlFor="su-email" className={LABEL}>{t("signup.email")}</label>
               <input
                 id="su-email"
                 type="email"
@@ -264,7 +266,7 @@ export default function Signup() {
             </div>
             {error && <p className="text-[13px] text-vf-ember" role="alert" data-testid="text-signup-error">{error}</p>}
             <button type="submit" className={AUTH_PRIMARY} data-testid="button-signup-next">
-              Continue
+              {t("common.continue")}
             </button>
           </form>
         </>
@@ -276,14 +278,14 @@ export default function Signup() {
           {/* Lets password managers save the pair. */}
           <input type="email" autoComplete="username" value={email} readOnly hidden />
           <div>
-            <label htmlFor="su-password" className={LABEL}>Password</label>
+            <label htmlFor="su-password" className={LABEL}>{t("signup.password")}</label>
             <PasswordInput
               id="su-password"
               autoComplete="new-password"
               autoFocus
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="At least 8 characters"
+              placeholder={t("signup.passwordPlaceholder")}
               className={INPUT}
               data-testid="input-signup-password"
             />
@@ -297,7 +299,7 @@ export default function Signup() {
               {error}{" "}
               {exists && (
                 <button type="button" onClick={() => setLocation("/login")} className="underline underline-offset-4 text-vf-text" data-testid="link-signup-exists-login">
-                  Log in instead
+                  {t("signup.loginInstead")}
                 </button>
               )}
             </p>
@@ -305,11 +307,11 @@ export default function Signup() {
 
           <button type="submit" disabled={isSigningUp} className={AUTH_PRIMARY} data-testid="button-signup-create">
             {isSigningUp && <Loader2 className="w-4 h-4 animate-spin" />}
-            {isSigningUp ? "Creating your account…" : "Create account"}
+            {isSigningUp ? t("signup.creating") : t("signup.create")}
           </button>
           <p className="text-[12px] text-vf-faint leading-[1.5]">
-            How we look after your details is in our{" "}
-            <a href="/privacy" className="underline underline-offset-2">privacy policy</a>.
+            {t("signup.privacyBefore")}{" "}
+            <a href="/privacy" className="underline underline-offset-2">{t("signup.privacyLink")}</a>.
           </p>
         </form>
       )}
@@ -317,11 +319,11 @@ export default function Signup() {
       {step === 2 && (
         <form onSubmit={submitStep2} className="flex flex-col gap-4">
           <div>
-            <label htmlFor="su-name" className={LABEL}>First name</label>
+            <label htmlFor="su-name" className={LABEL}>{t("signup.firstName")}</label>
             <input id="su-name" autoComplete="given-name" value={name} onChange={(e) => patch({ name: e.target.value })} className={INPUT} data-testid="input-signup-name" />
           </div>
           <div>
-            <label htmlFor="su-dob" className={LABEL}>Date of birth</label>
+            <label htmlFor="su-dob" className={LABEL}>{t("signup.dob")}</label>
             <input
               id="su-dob"
               type="date"
@@ -331,10 +333,10 @@ export default function Signup() {
               className={INPUT}
               data-testid="input-signup-dob"
             />
-            <p className="mt-1.5 text-[12px] text-vf-faint">You must be 18 or older. Only your age is shown.</p>
+            <p className="mt-1.5 text-[12px] text-vf-faint">{t("signup.dobNote")}</p>
           </div>
           <div>
-            <label htmlFor="su-city" className={LABEL}>City</label>
+            <label htmlFor="su-city" className={LABEL}>{t("signup.city")}</label>
             <select
               id="su-city"
               value={cityChoice}
@@ -346,10 +348,10 @@ export default function Signup() {
               className={INPUT}
               data-testid="select-signup-city"
             >
-              <option value="" disabled>Pick one</option>
+              <option value="" disabled>{t("signup.pickOne")}</option>
               <option value="Harare">Harare</option>
               <option value="Bulawayo">Bulawayo</option>
-              <option value="other">Somewhere else</option>
+              <option value="other">{t("signup.elsewhere")}</option>
             </select>
           </div>
 
@@ -359,13 +361,13 @@ export default function Signup() {
                 autoComplete="address-level2"
                 value={city}
                 onChange={(e) => patch({ city: e.target.value })}
-                placeholder="Your city"
+                placeholder={t("signup.yourCity")}
                 className={INPUT}
                 data-testid="input-signup-city-other"
               />
               {city.trim() && (
                 <p className="mt-2 text-[13px] text-vf-muted leading-[1.5]" data-testid="text-city-waitlist">
-                  We'll open your city when there are enough people there. You'll be first to know.
+                  {t("signup.waitlist")}
                 </p>
               )}
             </div>
@@ -375,7 +377,7 @@ export default function Signup() {
 
           <button type="submit" disabled={busy} className={AUTH_PRIMARY} data-testid="button-signup-next">
             {busy && <Loader2 className="w-4 h-4 animate-spin" />}
-            Continue
+            {t("common.continue")}
           </button>
         </form>
       )}

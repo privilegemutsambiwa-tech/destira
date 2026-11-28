@@ -17,11 +17,14 @@ import {
   MAX_AGE,
   defaultAgeRange,
   ageFromDob,
-  ageFieldError,
+  ageFieldProblem,
 } from "@shared/essentials";
 import { FAITH_OPTIONS, MARRIAGE_OPTIONS, WANTS_CHILDREN_OPTIONS } from "@shared/profile-details";
 import { FormSkeleton } from "@/components/ui-vf/skeletons";
 import { firstSessionNext } from "@/lib/first-session";
+import { useT } from "@/lib/i18n";
+import { optionLabel } from "@shared/i18n";
+import { LanguageSwitch } from "@/components/language-switch";
 
 const EYEBROW = "font-mono text-[10.5px] uppercase tracking-[0.16em] text-vf-faint";
 
@@ -77,6 +80,11 @@ export default function Essentials() {
   const queryClient = useQueryClient();
   const { data: profile, isLoading } = useProfile();
   const { user } = useAuth();
+  const { t, lang } = useT();
+  const opt = (group: string, o: { value: string; label: string; note?: string }) => ({
+    label: optionLabel(lang, group, o.value, o.label),
+    note: o.note ? optionLabel(lang, group, o.value, o.note, ".note") : undefined,
+  });
 
   // Every new account passes through here once: the ad campaigns' sign-up signal.
   useEffect(() => {
@@ -168,7 +176,7 @@ export default function Essentials() {
       queryClient.invalidateQueries({ queryKey: ["/api/profiles/me"] });
       queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
     } catch {
-      toast({ title: "Couldn't save that — carrying on", variant: "destructive" });
+      toast({ title: t("ess.saveFailed"), variant: "destructive" });
     } finally {
       setSaving(false);
     }
@@ -224,12 +232,18 @@ export default function Essentials() {
 
   const ageMinNum = Number(ageMinText);
   const ageMaxNum = Number(ageMaxText);
-  const ageMinFieldError = ageFieldError("Minimum age", ageMinText);
-  const ageMaxFieldError = ageFieldError("Maximum age", ageMaxText);
+  const ageProblem = (label: string, text: string) => {
+    const p = ageFieldProblem(text);
+    if (!p) return null;
+    const key = ({ required: "ess.ageRequired", number: "ess.ageNumber", min: "ess.ageMin", max: "ess.ageMax" } as const)[p];
+    return t(key, { label, n: p === "min" ? MIN_AGE : MAX_AGE });
+  };
+  const ageMinFieldError = ageProblem(t("ess.minAge"), ageMinText);
+  const ageMaxFieldError = ageProblem(t("ess.maxAge"), ageMaxText);
   const ageRangeInvalid = !ageMinFieldError && !ageMaxFieldError && ageMaxNum < ageMinNum;
   const ageMinInvalid = !!ageMinFieldError;
   const ageMaxInvalid = !!ageMaxFieldError || ageRangeInvalid;
-  const ageError = ageMinFieldError || ageMaxFieldError || (ageRangeInvalid ? "Maximum age must be greater than or equal to minimum age" : null);
+  const ageError = ageMinFieldError || ageMaxFieldError || (ageRangeInvalid ? t("ess.ageOrder") : null);
 
   if (isLoading) {
     return (
@@ -245,7 +259,7 @@ export default function Essentials() {
     <Shell>
       <div className="mb-6 flex items-center gap-3">
         {idx > 0 ? (
-          <button onClick={back} className="w-8 h-8 -ml-2 flex items-center justify-center text-vf-muted hover:text-vf-text" aria-label="Back" data-testid="button-essentials-back">
+          <button onClick={back} className="w-8 h-8 -ml-2 flex items-center justify-center text-vf-muted hover:text-vf-text" aria-label={t("common.back")} data-testid="button-essentials-back">
             <ArrowLeft className="w-5 h-5" />
           </button>
         ) : (
@@ -257,19 +271,20 @@ export default function Essentials() {
         <span className="font-mono text-[10.5px] text-vf-faint tabular-nums">
           {String(idx + 1).padStart(2, "0")} / {String(STEPS.length).padStart(2, "0")}
         </span>
+        <LanguageSwitch className="ml-1" />
       </div>
 
       {step === "gender" && (
         <div>
-          <div className={EYEBROW}>About you</div>
+          <div className={EYEBROW}>{t("ess.aboutYou")}</div>
           <h1 className="font-serif font-normal text-[28px] leading-[1.15] text-vf-text mt-3 mb-6">
-            Your gender
+            {t("ess.gender")}
           </h1>
           <div className="flex flex-col gap-2.5">
             {GENDER_OPTIONS.map((o) => (
               <OptionRow
                 key={o.value}
-                label={o.label}
+                label={opt("gender", o).label}
                 selected={gender === o.value}
                 onClick={() => pickGender(o.value)}
                 testId={`essentials-gender-${o.value}`}
@@ -282,7 +297,7 @@ export default function Essentials() {
                 autoFocus
                 value={selfDescribe}
                 onChange={(e) => setSelfDescribe(e.target.value.slice(0, 60))}
-                placeholder="In your words"
+                placeholder={t("ess.inYourWords")}
                 className="w-full rounded-[12px] border border-vf-line bg-vf-text/5 px-3.5 h-11 text-[15px] text-vf-text placeholder:text-vf-faint outline-none focus:border-vf-ember/60"
                 data-testid="input-gender-self-describe"
               />
@@ -292,7 +307,7 @@ export default function Essentials() {
                 className="h-11 rounded-full bg-vf-ember text-vf-ink font-medium text-[14px] disabled:opacity-50"
                 data-testid="button-gender-continue"
               >
-                Continue
+                {t("common.continue")}
               </button>
             </div>
           )}
@@ -301,17 +316,17 @@ export default function Essentials() {
 
       {step === "mode" && (
         <div>
-          <div className={EYEBROW}>Destira is for both</div>
+          <div className={EYEBROW}>{t("ess.forBoth")}</div>
           <h1 className="font-serif font-normal text-[28px] leading-[1.15] text-vf-text mt-3 mb-1">
-            What are you here for?
+            {t("ess.hereFor")}
           </h1>
-          <p className="text-[13px] text-vf-faint mb-6">Friends is its own space, never romantic. Change it any time in Settings.</p>
+          <p className="text-[13px] text-vf-faint mb-6">{t("ess.modeNote")}</p>
           <div className="flex flex-col gap-2.5">
             {modeOptions.map((o) => (
               <OptionRow
                 key={o.value}
-                label={o.label}
-                sublabel={o.note}
+                label={opt("mode", o).label}
+                sublabel={opt("mode", o).note}
                 selected={mode === o.value}
                 onClick={() => pickMode(o.value)}
                 testId={`essentials-mode-${o.value}`}
@@ -323,16 +338,16 @@ export default function Essentials() {
 
       {step === "seeking" && (
         <div>
-          <div className={EYEBROW}>Who you'd like to meet</div>
+          <div className={EYEBROW}>{t("ess.whoMeet")}</div>
           <h1 className="font-serif font-normal text-[28px] leading-[1.15] text-vf-text mt-3 mb-1">
-            Show me
+            {t("ess.showMe")}
           </h1>
-          <p className="text-[13px] text-vf-faint mb-6">Pick as many as fit. Editable in Settings.</p>
+          <p className="text-[13px] text-vf-faint mb-6">{t("ess.pickMany")}</p>
           <div className="flex flex-col gap-2.5">
             {SEEKING_OPTIONS.map((o) => (
               <OptionRow
                 key={o.value}
-                label={o.label}
+                label={opt("seeking", o).label}
                 selected={seeking.includes(o.value)}
                 onClick={() => toggleSeeking(o.value)}
                 testId={`essentials-seeking-${o.value}`}
@@ -350,7 +365,7 @@ export default function Essentials() {
               className="flex-1 h-12 rounded-full bg-vf-ember text-vf-ink font-medium text-[14px] disabled:opacity-50"
               data-testid="button-seeking-continue"
             >
-              Continue
+              {t("common.continue")}
             </button>
           </div>
         </div>
@@ -358,16 +373,16 @@ export default function Essentials() {
 
       {step === "intent" && (
         <div>
-          <div className={EYEBROW}>What you're here for</div>
+          <div className={EYEBROW}>{t("ess.whatFor")}</div>
           <h1 className="font-serif font-normal text-[28px] leading-[1.15] text-vf-text mt-3 mb-6">
-            Right now, you're after
+            {t("ess.rightNow")}
           </h1>
           <div className="flex flex-col gap-2.5">
             {DATING_INTENT_OPTIONS.map((o) => (
               <OptionRow
                 key={o.value}
-                label={o.label}
-                sublabel={o.note}
+                label={opt("intent", o).label}
+                sublabel={opt("intent", o).note}
                 selected={intent === o.value}
                 onClick={() => pickIntent(o.value)}
                 testId={`essentials-intent-${o.value}`}
@@ -375,25 +390,25 @@ export default function Essentials() {
             ))}
           </div>
           <button onClick={() => next()} className="mt-5 text-[13px] text-vf-faint hover:text-vf-text" data-testid="button-intent-skip">
-            Skip
+            {t("common.skip")}
           </button>
         </div>
       )}
 
       {step === "basics" && (
         <div>
-          <div className={EYEBROW}>Optional</div>
+          <div className={EYEBROW}>{t("ess.optional")}</div>
           <h1 className="font-serif font-normal text-[28px] leading-[1.15] text-vf-text mt-3 mb-1">
-            Faith, children, marriage
+            {t("ess.basicsTitle")}
           </h1>
           <p className="text-[13px] text-vf-faint mb-5">
-            What most people here choose on. Answer any, all or none; change them later in your profile.
+            {t("ess.basicsNote")}
           </p>
           {(
             [
-              ["Faith", FAITH_OPTIONS, faith, setFaith, "faith"],
-              ["Children", WANTS_CHILDREN_OPTIONS, wantsChildren, setWantsChildren, "children"],
-              ["Marriage", MARRIAGE_OPTIONS, marriage, setMarriage, "marriage"],
+              [t("ess.faith"), FAITH_OPTIONS, faith, setFaith, "faith"],
+              [t("ess.children"), WANTS_CHILDREN_OPTIONS, wantsChildren, setWantsChildren, "children"],
+              [t("ess.marriage"), MARRIAGE_OPTIONS, marriage, setMarriage, "marriage"],
             ] as const
           ).map(([title, options, value, set, key]) => (
             <div key={key} className="mb-5">
@@ -410,7 +425,7 @@ export default function Essentials() {
                     }`}
                     data-testid={`essentials-${key}-${o.value}`}
                   >
-                    {o.label}
+                    {opt(key, o).label}
                   </button>
                 ))}
               </div>
@@ -430,10 +445,10 @@ export default function Essentials() {
               className="flex-1 h-12 rounded-full bg-vf-ember text-vf-ink font-medium text-[14px] disabled:opacity-50"
               data-testid="button-basics-continue"
             >
-              Continue
+              {t("common.continue")}
             </button>
             <button onClick={() => next()} className="text-[13px] text-vf-faint hover:text-vf-text" data-testid="button-basics-skip">
-              Skip
+              {t("common.skip")}
             </button>
           </div>
         </div>
@@ -441,9 +456,9 @@ export default function Essentials() {
 
       {step === "age" && (
         <div>
-          <div className={EYEBROW}>Age range</div>
+          <div className={EYEBROW}>{t("ess.ageRange")}</div>
           <h1 className="font-serif font-normal text-[28px] leading-[1.15] text-vf-text mt-3 mb-6">
-            Open to ages
+            {t("ess.openTo")}
           </h1>
           <div className="flex items-center justify-center gap-4 mb-3">
             <input
@@ -461,7 +476,7 @@ export default function Essentials() {
               }`}
               data-testid="input-age-min"
             />
-            <span className="text-vf-faint">to</span>
+            <span className="text-vf-faint">{t("ess.to")}</span>
             <input
               type="number"
               inputMode="numeric"
@@ -485,7 +500,7 @@ export default function Essentials() {
           ) : (
             ownAge &&
             !ageTouched && (
-              <p className="text-[12.5px] text-vf-faint text-center mb-6">Set from your age — change if you like.</p>
+              <p className="text-[12.5px] text-vf-faint text-center mb-6">{t("ess.fromYourAge")}</p>
             )
           )}
           <div className="flex items-center gap-4">
@@ -499,7 +514,7 @@ export default function Essentials() {
               className="flex-1 h-12 rounded-full bg-vf-ember text-vf-ink font-medium text-[14px] disabled:opacity-50 disabled:cursor-not-allowed"
               data-testid="button-age-continue"
             >
-              Continue
+              {t("common.continue")}
             </button>
           </div>
         </div>
@@ -507,15 +522,15 @@ export default function Essentials() {
 
       {step === "area" && (
         <div>
-          <div className={EYEBROW}>Where you are</div>
+          <div className={EYEBROW}>{t("ess.where")}</div>
           <h1 className="font-serif font-normal text-[28px] leading-[1.15] text-vf-text mt-3 mb-6">
-            Your area
+            {t("ess.area")}
           </h1>
           {area && !areaQuery && (
             <div className="mb-3 rounded-[12px] border border-vf-line bg-vf-surface2 px-3.5 py-3 flex items-center justify-between">
               <span className="text-[14px] text-vf-text">{area}</span>
               <button onClick={() => setArea("")} className="text-[12px] text-vf-faint hover:text-vf-text" data-testid="button-area-clear">
-                Change
+                {t("common.change")}
               </button>
             </div>
           )}
@@ -523,7 +538,7 @@ export default function Essentials() {
             value={areaQuery}
             onChange={(e) => setAreaQuery(e.target.value)}
             autoComplete="address-level2"
-            placeholder="Suburb or town — e.g. Avondale"
+            placeholder={t("ess.areaPlaceholder")}
             className="w-full rounded-[12px] border border-vf-line bg-vf-text/5 px-3.5 h-11 text-[15px] text-vf-text placeholder:text-vf-faint outline-none focus:border-vf-ember/60"
             data-testid="input-area-search"
           />
@@ -561,14 +576,14 @@ export default function Essentials() {
                     /* ignore */
                   }
                 },
-                () => toast({ title: "Couldn't get your location" }),
+                () => toast({ title: t("ess.noLocation") }),
                 { timeout: 8000 },
               );
             }}
             className="mt-3 text-[13px] text-vf-ember hover:text-vf-text"
             data-testid="button-area-use-location"
           >
-            Use my location
+            {t("ess.useLocation")}
           </button>
 
           <div className="mt-6 flex items-center gap-4">
@@ -581,10 +596,10 @@ export default function Essentials() {
               className="flex-1 h-12 rounded-full bg-vf-ember text-vf-ink font-medium text-[14px] disabled:opacity-50"
               data-testid="button-area-continue"
             >
-              {idx + 1 >= STEPS.length ? "Done" : "Continue"}
+              {idx + 1 >= STEPS.length ? t("common.done") : t("common.continue")}
             </button>
             <button onClick={() => next()} className="text-[13px] text-vf-faint hover:text-vf-text" data-testid="button-area-skip">
-              Skip
+              {t("common.skip")}
             </button>
           </div>
         </div>
