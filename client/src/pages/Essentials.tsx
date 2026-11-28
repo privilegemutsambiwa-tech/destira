@@ -25,11 +25,16 @@ import { firstSessionNext } from "@/lib/first-session";
 import { useT } from "@/lib/i18n";
 import { optionLabel } from "@shared/i18n";
 import { LanguageSwitch } from "@/components/language-switch";
+import { needsAboutYou } from "@shared/signup-test";
 
 const EYEBROW = "font-mono text-[10.5px] uppercase tracking-[0.16em] text-vf-faint";
+const YOU_INPUT =
+  "w-full rounded-[12px] border border-vf-line bg-vf-text/5 px-3.5 h-12 text-[15px] text-vf-text placeholder:text-vf-faint outline-none focus:border-vf-ember/60";
 
 // "mode": Love, Friends or Both (Part O). Friends-only skips the dating steps.
-const STEPS = ["gender", "mode", "seeking", "intent", "basics", "age", "area"] as const;
+// "you": first name, date of birth and city, for whoever hasn't given them
+// yet (the short sign-up, Google sign-ups). Part H3.
+const STEPS = ["you", "gender", "mode", "seeking", "intent", "basics", "age", "area"] as const;
 const DATING_ONLY_STEPS: readonly string[] = ["seeking", "intent"];
 type Step = (typeof STEPS)[number];
 
@@ -117,6 +122,14 @@ export default function Essentials() {
   const [wantsChildren, setWantsChildren] = useState("");
   const [marriage, setMarriage] = useState("");
   const seeded = useRef(false);
+  // "you" step (Part H3).
+  const [youSkipped, setYouSkipped] = useState(false);
+  const [name, setName] = useState("");
+  const [dob, setDob] = useState("");
+  const [city, setCity] = useState("");
+  const [cityChoice, setCityChoice] = useState("");
+  const [youError, setYouError] = useState<string | null>(null);
+  const [youBusy, setYouBusy] = useState(false);
 
   const ownAge = useMemo(() => {
     if (profile?.dateOfBirth) return ageFromDob(profile.dateOfBirth);
@@ -126,6 +139,16 @@ export default function Essentials() {
   // Seed from an existing profile once (resume / back-out).
   useEffect(() => {
     if (seeded.current || !profile) return;
+    if (!needsAboutYou(profile)) {
+      setYouSkipped(true);
+      setIdx((i) => (i === 0 ? 1 : i));
+    }
+    if (profile.displayName) setName(profile.displayName);
+    if (profile.dateOfBirth) setDob(profile.dateOfBirth);
+    if (profile.location) {
+      setCity(profile.location);
+      setCityChoice(profile.location === "Harare" || profile.location === "Bulawayo" ? profile.location : "other");
+    }
     if (profile.gender) setGender(profile.gender);
     if (profile.genderSelfDescribe) setSelfDescribe(profile.genderSelfDescribe);
     if (Array.isArray(profile.seekingGenders)) setSeeking(profile.seekingGenders);
@@ -200,7 +223,39 @@ export default function Essentials() {
   const back = () => {
     let to = idx - 1;
     while (to > 0 && skips(to)) to--;
-    setIdx(Math.max(0, to));
+    setIdx(Math.max(youSkipped ? 1 : 0, to));
+  };
+
+  // First name, date of birth (18+) and city. Same rules as sign-up's
+  // basics; the server checks 18+ again and won't save it otherwise.
+  const saveYou = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setYouError(null);
+    if (!name.trim()) return setYouError(t("signup.addName"));
+    const years = ageFromDob(dob);
+    if (years == null) return setYouError(t("signup.addDob"));
+    if (years < MIN_AGE) return setYouError(t("signup.under18"));
+    if (!city.trim()) return setYouError(t("signup.addCity"));
+    setYouBusy(true);
+    try {
+      await apiRequest("POST", "/api/profiles", { displayName: name.trim(), dateOfBirth: dob, location: city.trim() });
+      await queryClient.invalidateQueries({ queryKey: ["/api/profiles/me"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
+      if (!area) setArea(city.trim());
+      const d = defaultAgeRange(years);
+      if (!ageTouched) {
+        setAgeMinText(String(d.min));
+        setAgeMaxText(String(d.max));
+      }
+      // Someone already set up who only lacked this: on with their day.
+      if (profile?.gender && profile?.seekingGenders?.length) setLocation("/");
+      else next();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "";
+      setYouError(msg.includes("18") ? t("signup.under18") : t("signup.saveFailed"));
+    } finally {
+      setYouBusy(false);
+    }
   };
   const pickMode = async (v: string) => {
     setMode(v);
@@ -258,7 +313,7 @@ export default function Essentials() {
   return (
     <Shell>
       <div className="mb-6 flex items-center gap-3">
-        {idx > 0 ? (
+        {idx > (youSkipped ? 1 : 0) ? (
           <button onClick={back} className="w-8 h-8 -ml-2 flex items-center justify-center text-vf-muted hover:text-vf-text" aria-label={t("common.back")} data-testid="button-essentials-back">
             <ArrowLeft className="w-5 h-5" />
           </button>
@@ -273,6 +328,79 @@ export default function Essentials() {
         </span>
         <LanguageSwitch className="ml-1" />
       </div>
+
+      {step === "you" && (
+        <form onSubmit={saveYou} className="flex flex-col gap-4" noValidate data-testid="essentials-you">
+          <div>
+            <div className={EYEBROW}>{t("ess.youEyebrow")}</div>
+            <h1 className="font-serif font-normal text-[28px] leading-[1.15] text-vf-text mt-3 mb-1">{t("ess.youTitle")}</h1>
+            <p className="text-[13px] text-vf-faint">{t("signup.basicsSub")}</p>
+          </div>
+          <label className="block">
+            <span className={`${EYEBROW} block mb-1.5`}>{t("signup.firstName")}</span>
+            <input
+              autoComplete="given-name"
+              value={name}
+              onChange={(e) => setName(e.target.value.slice(0, 40))}
+              className={YOU_INPUT}
+              data-testid="input-you-name"
+            />
+          </label>
+          <label className="block">
+            <span className={`${EYEBROW} block mb-1.5`}>{t("signup.dob")}</span>
+            <input
+              type="date"
+              value={dob}
+              max={new Date(Date.now() - MIN_AGE * 365.25 * 864e5).toISOString().slice(0, 10)}
+              onChange={(e) => setDob(e.target.value)}
+              className={YOU_INPUT}
+              data-testid="input-you-dob"
+            />
+            <span className="mt-1.5 block text-[12px] text-vf-faint">{t("signup.dobNote")}</span>
+          </label>
+          <label className="block">
+            <span className={`${EYEBROW} block mb-1.5`}>{t("signup.city")}</span>
+            <select
+              value={cityChoice}
+              onChange={(e) => {
+                const v = e.target.value;
+                setCityChoice(v);
+                setCity(v === "other" ? "" : v);
+              }}
+              className={YOU_INPUT}
+              data-testid="select-you-city"
+            >
+              <option value="" disabled>{t("signup.pickOne")}</option>
+              <option value="Harare">Harare</option>
+              <option value="Bulawayo">Bulawayo</option>
+              <option value="other">{t("signup.elsewhere")}</option>
+            </select>
+          </label>
+          {cityChoice === "other" && (
+            <div>
+              <input
+                autoComplete="address-level2"
+                value={city}
+                onChange={(e) => setCity(e.target.value.slice(0, 60))}
+                placeholder={t("signup.yourCity")}
+                aria-label={t("signup.yourCity")}
+                className={YOU_INPUT}
+                data-testid="input-you-city-other"
+              />
+              {city.trim() && <p className="mt-2 text-[13px] text-vf-muted leading-[1.5]">{t("signup.waitlist")}</p>}
+            </div>
+          )}
+          {youError && <p className="text-[13px] text-vf-ember" role="alert" data-testid="essentials-you-error">{youError}</p>}
+          <button
+            type="submit"
+            disabled={youBusy}
+            className="mt-1 h-12 rounded-full bg-vf-ember text-vf-ink font-medium text-[14px] disabled:opacity-50"
+            data-testid="button-you-continue"
+          >
+            {t("common.continue")}
+          </button>
+        </form>
+      )}
 
       {step === "gender" && (
         <div>

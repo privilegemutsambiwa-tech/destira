@@ -33,6 +33,7 @@ import { CommandPalette } from "@/components/command-palette";
 import { IncomingCallWatcher } from "@/components/incoming-call";
 import { firstSessionNext } from "@/lib/first-session";
 import { syncLanguage } from "@/lib/i18n";
+import { needsAgeGate } from "@shared/signup-test";
 // lazy(), plus a way to fetch the screen's code ahead of time. Once fetched,
 // the screen renders straight away instead of flashing the full-page loading
 // logo while its code arrives (seconds on a slow connection, the first time
@@ -56,6 +57,7 @@ const ForgotPassword = screen(() => import("@/pages/ForgotPassword"));
 const ResetPassword = screen(() => import("@/pages/ResetPassword"));
 const Signup = screen(() => import("@/pages/Signup"));
 const AuthCallback = screen(() => import("@/pages/AuthCallback"));
+const AuthEmailLink = screen(() => import("@/pages/AuthEmailLink"));
 const Onboarding = screen(() => import("@/pages/Onboarding"));
 const FirstPeople = screen(() => import("@/pages/FirstPeople"));
 const MeetYourTwin = screen(() => import("@/pages/MeetYourTwin"));
@@ -149,7 +151,9 @@ function ProtectedRoute({ component: Component, ...rest }: any) {
   // exist. Enforced here, not just on the "/" landing redirect, so a
   // bookmarked or deep-linked URL can't skip past Essentials entirely
   // (how a real share of accounts ended up with neither ever set).
-  const essentialsDone = !!profile?.gender && !!profile?.seekingGenders?.length;
+  // And a name and an 18+ date of birth (Part H3: the short sign-up asks
+  // them in Essentials, and Google sign-ups never gave them before).
+  const essentialsDone = !!profile?.gender && !!profile?.seekingGenders?.length && !needsAgeGate(profile);
   const onEssentials = location === "/essentials";
 
   useEffect(() => {
@@ -220,7 +224,7 @@ function AuthenticatedHome() {
       const pendingInvite = consumePendingInvite();
       if (pendingInvite) {
         setLocation(resolvePendingInviteRoute(pendingInvite));
-      } else if (!profile || !profile.gender || !profile.seekingGenders?.length) {
+      } else if (!profile || !profile.gender || !profile.seekingGenders?.length || needsAgeGate(profile)) {
         // Matching essentials come first — before the soul-mapping questions.
         setLocation("/essentials");
       } else if (!profile.onboardingCompleted) {
@@ -278,6 +282,7 @@ function Router() {
       <Route path="/reset-password" component={ResetPassword} />
       <Route path="/signup" component={Signup} />
       <Route path="/auth/callback" component={AuthCallback} />
+      <Route path="/auth/email" component={AuthEmailLink} />
 
       <Route path="/essentials">
         <ProtectedRoute component={Essentials} />

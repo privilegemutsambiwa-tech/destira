@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { adminGet } from "./api";
 import { PageHeader, LABEL, MONO, LINE, SURFACE, MUTED, FAINT, TEXT, EMBER } from "./AdminShell";
 import { ARM_LABEL } from "@shared/first-session";
+import { SIGNUP_ARM_LABEL } from "@shared/signup-test";
 
 // The sign-up funnel (server/admin/funnel.ts): landing visit → sign-up →
 // basics → first like → first match → first message → a date planned →
@@ -57,6 +58,7 @@ const SOURCE_NAME: Record<string, string> = {
 };
 
 const FIRST_SESSION_NAME: Record<string, string> = { ...ARM_LABEL, not_in_test: "Not in the test (signed up before it, or already set up)" };
+const SIGNUP_TEST_NAME: Record<string, string> = { ...SIGNUP_ARM_LABEL, not_in_test: "Not in the test (Google, or before it started)" };
 
 const pct = (a: number, b: number) => (b > 0 ? `${Math.round((a / b) * 100)}%` : "–");
 // More sign-ups than visits means visits weren't being counted yet for some
@@ -136,6 +138,13 @@ export default function AdminFunnel() {
             note="Half of new members see 3 real people right after the basics, the rest go to the twin questions first. Compare Liked, Matched and Messaged ÷ Basics between the two."
             noVisits
           />
+          <Table
+            title="Sign-up test: account first, or name, birthday and city first"
+            rows={data.bySignupTest}
+            names={SIGNUP_TEST_NAME}
+            note="Half of the people who open sign-up get the short version: the account is made after email and password (or an emailed link), and name, birthday and city come first in Essentials. Here Visits counts people who opened sign-up. Compare Visit→sign-up and Sign-up→basics."
+            signupTest
+          />
         </>
       )}
     </div>
@@ -166,11 +175,11 @@ function SignupTimeCard({ s }: { s: SignupTime | undefined }) {
   );
 }
 
-function Table({ title, rows, names, note, noVisits }: { title: string; rows: Row[]; names: Record<string, string>; note?: string; noVisits?: boolean }) {
+function Table({ title, rows, names, note, noVisits, signupTest }: { title: string; rows: Row[]; names: Record<string, string>; note?: string; noVisits?: boolean; signupTest?: boolean }) {
   if (!rows?.length) return null;
   const steps = noVisits ? STEPS.filter((s) => s.key !== "visits") : STEPS;
   return (
-    <div style={{ marginTop: 22 }} data-testid={noVisits ? "funnel-first-session" : undefined}>
+    <div style={{ marginTop: 22 }} data-testid={noVisits ? "funnel-first-session" : signupTest ? "funnel-signup-test" : undefined}>
       <div style={{ ...LABEL, color: MUTED, marginBottom: 8 }}>{title}</div>
       {note && <p style={{ fontSize: 12.5, color: FAINT, margin: "0 0 8px" }}>{note}</p>}
       <div style={{ overflowX: "auto", border: `1px solid ${LINE}`, borderRadius: 10, background: SURFACE }}>
@@ -184,6 +193,7 @@ function Table({ title, rows, names, note, noVisits }: { title: string; rows: Ro
               <th style={{ ...th, textAlign: "right" }} title="Verified with a selfie">Verified</th>
               {!noVisits && <th style={{ ...th, textAlign: "right" }} title="Signed up ÷ landing visits. Blank while there are more sign-ups than counted visits.">Visit→sign-up</th>}
               {noVisits && <th style={{ ...th, textAlign: "right" }} title="Sent a like ÷ did the basics">Basics→liked</th>}
+              {signupTest && <th style={{ ...th, textAlign: "right" }} title="Gave name, birthday and city ÷ signed up">Sign-up→basics</th>}
               <th style={{ ...th, textAlign: "right" }} title="Paid ÷ signed up">Sign-up→paid</th>
             </tr>
           </thead>
@@ -197,6 +207,7 @@ function Table({ title, rows, names, note, noVisits }: { title: string; rows: Ro
                 <td style={{ ...td, ...MONO, textAlign: "right" }}>{r.verified.toLocaleString()}</td>
                 {!noVisits && <td style={{ ...td, ...MONO, textAlign: "right", color: MUTED }}>{visitPct(r.signups, r.visits)}</td>}
                 {noVisits && <td style={{ ...td, ...MONO, textAlign: "right", color: MUTED }}>{pct(r.liked, r.basics)}</td>}
+                {signupTest && <td style={{ ...td, ...MONO, textAlign: "right", color: MUTED }}>{pct(r.basics, r.signups)}</td>}
                 <td style={{ ...td, ...MONO, textAlign: "right", color: MUTED }}>{pct(r.paid, r.signups)}</td>
               </tr>
             ))}

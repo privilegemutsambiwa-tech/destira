@@ -96,6 +96,17 @@ export const nd: Partial<Record<TKey, string>> = {
   "signup.addCity": "Faka idolobho lakho.",
   "signup.saveFailed": "Asikwanisanga ukukugcina lokho. Zama futhi.",
 
+  "signup.emailLink": "Ngithumelela ilinki yokungena nge-email",
+  "signup.checkEmail": "Khangela i-email yakho",
+  "signup.sentTo": "Sikuthumelele ilinki yokungena ku-{email}. Isebenza kanye kuphela, okwemizuzu engu-20.",
+  "signup.resend": "Yithumele futhi",
+  "signup.linkFailed": "Asikwanisanga ukuthumela ilinki. Zama futhi.",
+  "link.signingIn": "Siyakungenisa…",
+  "link.bad": "Le linki isiphelelwe yisikhathi kumbe isisetshenzisiwe.",
+  "link.again": "Thola ilinki entsha",
+  "ess.youEyebrow": "Okokuqala",
+  "ess.youTitle": "Ibizo lakho, usuku lokuzalwa ledolobho",
+
   "pw.empty": "Okungenani izinhlamvu ezi-8",
   "pw.moreOne": "Uhlamvu olulodwa olungaphezulu",
   "pw.moreMany": "Ezinye izinhlamvu ezi-{n}",

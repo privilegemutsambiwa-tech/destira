@@ -26,6 +26,14 @@ test.beforeAll(async ({ browser, baseURL }) => {
     throw new Error("The smoke suite makes members and payments: local servers only.");
   }
   ctx = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 } });
+  // Today's sign-up (the shorter one has its own test, signup-test.spec.ts).
+  await ctx.addInitScript(() => {
+    try {
+      localStorage.setItem("vf_signup_arm", "classic");
+    } catch {
+      /* fine */
+    }
+  });
   page = await ctx.newPage();
   rudoApi = await request.newContext({ baseURL });
   const su = await rudoApi.post("/api/auth/signup", { data: { email: rudo.email, password: PASSWORD, name: rudo.name } });

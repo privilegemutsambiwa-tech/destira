@@ -1,4 +1,4 @@
-import { pgTable, text, serial, integer, boolean, timestamp, jsonb, varchar, decimal, real, date, index, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, boolean, timestamp, jsonb, varchar, decimal, real, date, index, uniqueIndex, primaryKey } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { relations, sql } from "drizzle-orm";
@@ -2506,6 +2506,29 @@ export const experimentArms = pgTable(
     doneAt: timestamp("done_at"),
   },
   (t) => [uniqueIndex("experiment_arms_user_idx").on(t.userId, t.experiment)],
+);
+
+// Shorter sign-up test (Part H3, server/signup-test.ts): one-time sign-in
+// links emailed instead of a password.
+export const emailSignInTokens = pgTable("email_sign_in_tokens", {
+  id: serial("id").primaryKey(),
+  email: text("email").notNull(),
+  tokenHash: text("token_hash").notNull().unique(),
+  signupArm: text("signup_arm"),
+  expiresAt: timestamp("expires_at").notNull(),
+  usedAt: timestamp("used_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+// How many people opened each version of sign-up, per day.
+export const signupArmViews = pgTable(
+  "signup_arm_views",
+  {
+    day: date("day").notNull(),
+    arm: text("arm").notNull(),
+    views: integer("views").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.day, t.arm] })],
 );
 
 // A member's language (Part N, shared/i18n). No row: English.

@@ -10,6 +10,7 @@ import { generateOpaqueToken, hashOpaqueToken } from "../../admin/crypto";
 import { sendViaResend, resendConfigured } from "../../email/resend";
 import { publicAppUrl } from "../../public-url";
 import { recordSignIn } from "../../member-sign-ins";
+import { createEmailLink, recordSignupArm, useEmailLink } from "../../signup-test";
 
 // A profile only counts as onboarded once the mandatory matching fields —
 // gender and who they're seeking — are actually filled in. Used to decide
@@ -100,7 +101,7 @@ export function registerAuthRoutes(app: Express): void {
 
   app.post("/api/auth/signup", async (req: any, res) => {
     try {
-      const { email, password, name } = req.body || {};
+      const { email, password, name, signupArm } = req.body || {};
       if (typeof email !== "string" || typeof password !== "string") {
         return res.status(400).json({ message: "Email and password are required" });
       }
@@ -157,6 +158,8 @@ export function registerAuthRoutes(app: Express): void {
         // Referral code (?ref=) and where they came from, if the client
         // stamped either before signup.
         await attributeNewSignup(user.id, req, res);
+        // Which version of sign-up they came through (Part H3).
+        await recordSignupArm(user.id, signupArm).catch((e) => console.error("[signup] arm:", e));
         res.status(201).json(sanitizeUser(user));
       });
     } catch (error) {
@@ -272,6 +275,88 @@ export function registerAuthRoutes(app: Express): void {
     } catch (error) {
       console.error("Reset-password error:", error);
       res.status(500).json({ message: "Failed to reset password" });
+    }
+  });
+
+  // Sign in with a link instead of a password (Part H3, server/signup-test.ts).
+  // Works for a new email (the account is made when the link is opened, so
+  // nobody gets an account for an inbox they don't have) and for an existing
+  // one, Google or password. Always the same answer, like forgot-password.
+  app.post("/api/auth/email-link", async (req, res) => {
+    const GENERIC: Record<string, unknown> = { message: "Check your email for a link to sign in." };
+    try {
+      const { email, signupArm } = req.body || {};
+      if (typeof email !== "string" || !EMAIL_RE.test(email.trim())) {
+        return res.status(400).json({ message: "Enter a valid email address" });
+      }
+      const normalizedEmail = email.trim().toLowerCase();
+      if (!resetRequestAllowed(`link:${normalizedEmail}`)) return res.json(GENERIC);
+      const raw = await createEmailLink(normalizedEmail, signupArm);
+      const link = `${publicAppUrl()}/auth/email?token=${raw}`;
+      if (resendConfigured()) {
+        sendViaResend({
+          to: normalizedEmail,
+          subject: "Your Destira sign-in link",
+          text: `Tap to sign in to Destira:\n\n${link}\n\nThis link works once and expires in 20 minutes. If you didn't ask for it, ignore this email.`,
+        }).catch((e) => console.error("[email-link] send failed:", e));
+      } else {
+        console.log(`[email-link] (no-op, RESEND_API_KEY not set) sign-in link for ${normalizedEmail}: ${link}`);
+        // Local development only: hand the link back so it can be tested.
+        if (process.env.NODE_ENV !== "production") GENERIC.devLink = `/auth/email?token=${raw}`;
+      }
+      res.json(GENERIC);
+    } catch (error) {
+      console.error("Email-link error:", error);
+      res.json(GENERIC);
+    }
+  });
+
+  app.post("/api/auth/email-link/verify", async (req: any, res) => {
+    try {
+      const { token } = req.body || {};
+      const claimed = typeof token === "string" ? await useEmailLink(token) : null;
+      if (!claimed) return res.status(400).json({ message: "That link has expired or was already used. Ask for a new one." });
+
+      let user = await authStorage.getUserByEmail(claimed.email);
+      const isNewUser = !user;
+      if (!user) {
+        try {
+          user = await authStorage.createUser({ email: claimed.email });
+        } catch (err: any) {
+          if (err?.code !== "23505") throw err;
+          user = await authStorage.getUserByEmail(claimed.email);
+        }
+        if (!user) throw new Error("user missing after create");
+        storage.startTrialSubscription(user.id).catch((err) => {
+          console.error("[email-link] failed to start trial subscription:", err);
+        });
+      }
+
+      const profile = await storage.getProfile(user.id);
+      if (profile?.moderationStatus === "banned" || profile?.moderationStatus === "suspended") {
+        return res.status(403).json({
+          message: profile.moderationStatus === "banned"
+            ? "This account has been removed for violating our terms."
+            : "This account is temporarily suspended.",
+        });
+      }
+      clearAttempts(claimed.email);
+
+      req.login(createSessionUser(user), async (err: any) => {
+        if (err) {
+          console.error("[email-link] req.login failed:", err);
+          return res.status(500).json({ message: "Couldn't sign you in. Try the link again." });
+        }
+        recordSignIn(req, user!.id, isNewUser ? "signup" : "email-link");
+        if (isNewUser) {
+          await attributeNewSignup(user!.id, req, res);
+          await recordSignupArm(user!.id, claimed.signupArm).catch((e) => console.error("[email-link] arm:", e));
+        }
+        res.json({ ...sanitizeUser(user!), isNewUser });
+      });
+    } catch (error) {
+      console.error("Email-link verify error:", error);
+      res.status(500).json({ message: "Couldn't sign you in. Try the link again." });
     }
   });
 

@@ -96,6 +96,17 @@ export const sn: Partial<Record<TKey, string>> = {
   "signup.addCity": "Isa guta rako.",
   "signup.saveFailed": "Hatina kukwanisa kuchengetedza izvozvo. Edza zvakare.",
 
+  "signup.emailLink": "Ndiendesere link yekupinda paemail",
+  "signup.checkEmail": "Tarisa email yako",
+  "signup.sentTo": "Takutumira link yekupinda ku{email}. Inoshanda kamwe chete, kwemaminitsi 20.",
+  "signup.resend": "Itumirazve",
+  "signup.linkFailed": "Hatina kukwanisa kutumira link. Edza zvakare.",
+  "link.signingIn": "Tiri kukupinza…",
+  "link.bad": "Link iyi yapera nguva kana kuti yatoshandiswa.",
+  "link.again": "Tora link itsva",
+  "ess.youEyebrow": "Zvekutanga",
+  "ess.youTitle": "Zita rako, zuva rekuzvarwa neguta",
+
   "pw.empty": "Mavara masere zvishoma",
   "pw.moreOne": "Rimwe vara rimwe chete",
   "pw.moreMany": "Mamwe mavara {n}",

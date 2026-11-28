@@ -9,6 +9,7 @@ import { GoogleSignInCancelled, googleSignInProblem, startGoogleSignIn } from "@
 import { ageFromDob, MIN_AGE } from "@shared/essentials";
 import { consumePendingInvite, resolvePendingInviteRoute } from "@/lib/pending-invite";
 import { useT } from "@/lib/i18n";
+import { useSignupArm } from "@/lib/signup-test";
 
 
 // Signup collects the account + the basics only. The soul-mapping questions —
@@ -19,7 +20,7 @@ const STORE_KEY = "vf_signup_progress";
 type Progress = {
   step: number;
   /** Inside step 1, one field per screen (brief 7.2): email, then password. */
-  sub?: "email" | "password";
+  sub?: "email" | "password" | "sent";
   email: string;
   name: string;
   dob: string; // yyyy-mm-dd
@@ -42,6 +43,12 @@ export default function Signup() {
   const { user, isLoading, signup, isSigningUp } = useAuth();
   const [, setLocation] = useLocation();
   const { t } = useT();
+  // Part H3: "short" makes the account after the password (or an emailed
+  // link) and asks name, birthday and city in Essentials instead.
+  const arm = useSignupArm();
+  const short = arm === "short";
+  const [linkBusy, setLinkBusy] = useState(false);
+  const [devLink, setDevLink] = useState<string | null>(null);
 
   const [progress, setProgress] = useState<Progress>(loadProgress);
   const [password, setPassword] = useState(""); // never persisted
@@ -81,10 +88,15 @@ export default function Signup() {
   // back to. Without `step` in the deps, this only fired once on mount and
   // never again, so clicking Back on step 2 (which just sets step:1) would
   // leave the stale create-account form showing instead of bouncing forward.
+  // Short sign-up: the account is all there is to this page; the rest is
+  // asked in Essentials.
   useEffect(() => {
-    if (!isLoading && user && step === 1) patch({ step: 2 });
+    if (!isLoading && user && step === 1) {
+      if (short) done();
+      else patch({ step: 2 });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user, isLoading, step]);
+  }, [user, isLoading, step, short]);
 
   const strength = passwordWords(password, t);
 
@@ -147,8 +159,9 @@ export default function Signup() {
       return;
     }
     try {
-      await signup({ email: email.trim(), password });
-      patch({ step: 2 });
+      await signup({ email: email.trim(), password, signupArm: arm ?? undefined });
+      // Short: the effect above moves on once the account is there.
+      if (!short) patch({ step: 2 });
     } catch (err) {
       const msg = err instanceof Error ? err.message.replace(/^\d+:\s*/, "") : "";
       if (msg.includes("exists")) {
@@ -157,6 +170,28 @@ export default function Signup() {
       } else {
         setError(t("signup.failed"));
       }
+    }
+  };
+
+  // Short sign-up: a one-time link by email instead of a password.
+  const sendLink = async () => {
+    setError(null);
+    setLinkBusy(true);
+    try {
+      const res = await fetch("/api/auth/email-link", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ email: email.trim(), signupArm: arm }),
+      });
+      if (!res.ok) throw new Error(String(res.status));
+      const body = await res.json().catch(() => null);
+      setDevLink(typeof body?.devLink === "string" ? body.devLink : null);
+      patch({ sub: "sent" });
+    } catch {
+      setError(t("signup.linkFailed"));
+    } finally {
+      setLinkBusy(false);
     }
   };
 
@@ -183,9 +218,12 @@ export default function Signup() {
   };
 
   const screen = step === 1 ? (sub === "email" ? 1 : 2) : 3;
-  const heading = step === 1 ? (sub === "email" ? t("signup.title") : t("signup.passwordTitle")) : t("signup.basicsTitle");
+  const heading =
+    step === 1 ? (sub === "email" ? t("signup.title") : sub === "sent" ? t("signup.checkEmail") : t("signup.passwordTitle")) : t("signup.basicsTitle");
   const subtitle =
-    step === 1
+    step === 1 && sub === "sent"
+      ? t("signup.sentTo", { email: maskEmail(email) })
+      : step === 1
       ? sub === "email"
         ? t("signup.free")
         : (
@@ -212,7 +250,7 @@ export default function Signup() {
       title={heading}
       titleTestId="text-signup-title"
       subtitle={subtitle}
-      progress={screen / 3}
+      progress={screen / (short ? 2 : 3)}
       footer={
         step === 1 ? (
           <>
@@ -313,7 +351,35 @@ export default function Signup() {
             {t("signup.privacyBefore")}{" "}
             <a href="/privacy" className="underline underline-offset-2">{t("signup.privacyLink")}</a>.
           </p>
+          {short && (
+            <button
+              type="button"
+              onClick={sendLink}
+              disabled={linkBusy}
+              className={AUTH_SECONDARY}
+              data-testid="button-signup-email-link"
+            >
+              {linkBusy && <Loader2 className="w-4 h-4 animate-spin" />}
+              {t("signup.emailLink")}
+            </button>
+          )}
         </form>
+      )}
+
+      {step === 1 && sub === "sent" && (
+        <div className="flex flex-col gap-4" data-testid="signup-link-sent">
+          {error && <p className="text-[13px] text-vf-ember" role="alert" data-testid="text-signup-error">{error}</p>}
+          <button type="button" onClick={sendLink} disabled={linkBusy} className={AUTH_SECONDARY} data-testid="button-signup-resend-link">
+            {linkBusy && <Loader2 className="w-4 h-4 animate-spin" />}
+            {t("signup.resend")}
+          </button>
+          {devLink && (
+            // Only when the server has no email service and isn't production.
+            <a href={devLink} className="text-[13px] text-vf-muted underline underline-offset-4" data-testid="link-dev-email-link">
+              Open the sign-in link (local testing)
+            </a>
+          )}
+        </div>
       )}
 
       {step === 2 && (

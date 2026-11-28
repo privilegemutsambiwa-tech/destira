@@ -8,6 +8,7 @@ import { db } from "../db";
 import { adminRoute } from "./auth";
 import { auditAdmin } from "./audit";
 import { FIRST_SESSION_EXPERIMENT } from "@shared/first-session";
+import { SIGNUP_EXPERIMENT } from "@shared/signup-test";
 
 export const FUNNEL_STEPS = ["visits", "signups", "basics", "liked", "matched", "messaged", "planned", "paid"] as const;
 /** Counted alongside the steps but not one of them: a member can verify at
@@ -17,8 +18,10 @@ const FUNNEL_COUNTS = [...FUNNEL_STEPS, ...FUNNEL_EXTRAS] as const;
 
 type Row = Record<(typeof FUNNEL_COUNTS)[number], number> & { key: string };
 
-async function cohort(days: number, by: "variant" | "source" | "first_session"): Promise<Row[]> {
-  // first_session: the Part H4 test's arm (server/first-session.ts).
+async function cohort(days: number, by: "variant" | "source" | "first_session" | "signup"): Promise<Row[]> {
+  // first_session: the Part H4 test's arm (server/first-session.ts);
+  // signup: the Part H3 test's (server/signup-test.ts).
+  const experiment = by === "signup" ? SIGNUP_EXPERIMENT : FIRST_SESSION_EXPERIMENT;
   const col =
     by === "variant" ? sql`coalesce(s.landing_variant, 'unknown')`
     : by === "source" ? sql`coalesce(s.source, 'unknown')`
@@ -28,7 +31,7 @@ async function cohort(days: number, by: "variant" | "source" | "first_session"):
       select u.id, ${col} as key
       from users u
       left join signup_sources s on s.user_id = u.id
-      left join experiment_arms ea on ea.user_id = u.id and ea.experiment = ${FIRST_SESSION_EXPERIMENT}
+      left join experiment_arms ea on ea.user_id = u.id and ea.experiment = ${experiment}
       where u.created_at >= now() - (${days} || ' days')::interval
     )
     select
@@ -47,13 +50,22 @@ async function cohort(days: number, by: "variant" | "source" | "first_session"):
     from c
     group by c.key
   `);
-  // Visits come before an account, so they have no test arm.
-  const visits = by === "first_session" ? { rows: [] } : await db.execute(sql`
-    select ${by === "variant" ? sql`variant` : sql`source`} as key, sum(visits)::int as visits
-    from landing_visits
-    where day >= current_date - ${days}::int
-    group by 1
-  `);
+  // Visits come before an account, so the first session test has none; the
+  // sign-up test's "visits" are people who opened each version of sign-up.
+  const visits =
+    by === "first_session" ? { rows: [] }
+    : by === "signup" ? await db.execute(sql`
+        select arm as key, sum(views)::int as visits
+        from signup_arm_views
+        where day >= current_date - ${days}::int
+        group by 1
+      `)
+    : await db.execute(sql`
+        select ${by === "variant" ? sql`variant` : sql`source`} as key, sum(visits)::int as visits
+        from landing_visits
+        where day >= current_date - ${days}::int
+        group by 1
+      `);
   const v = new Map<string, number>((visits.rows as any[]).map((x) => [String(x.key), Number(x.visits)]));
   const rows = new Map<string, Row>();
   for (const x of r.rows as any[]) {
@@ -104,10 +116,10 @@ async function signupTime(days: number): Promise<{ finished: number; medianSec: 
 
 /** The console Funnel for the last `days` days. */
 export async function funnelReport(days: number) {
-  const [byVariant, bySource, byFirstSession, signup] = await Promise.all([
-    cohort(days, "variant"), cohort(days, "source"), cohort(days, "first_session"), signupTime(days),
+  const [byVariant, bySource, byFirstSession, bySignupTest, signup] = await Promise.all([
+    cohort(days, "variant"), cohort(days, "source"), cohort(days, "first_session"), cohort(days, "signup"), signupTime(days),
   ]);
-  return { days, total: total(byVariant), byVariant, bySource, byFirstSession, signup };
+  return { days, total: total(byVariant), byVariant, bySource, byFirstSession, bySignupTest, signup };
 }
 
 export function registerAdminFunnelRoutes(app: Express) {

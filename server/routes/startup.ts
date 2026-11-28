@@ -17,6 +17,7 @@ import { places } from "@shared/schema";
 import { startOfficialStoriesSweep } from "../official-stories";
 import { runNightlyRollup, backfillRecentMetrics } from "../admin/metrics-rollup";
 import { sendDailyDigest, sendWeeklyDigest } from "../email/digest";
+import { ensureSignupTestTables } from "../signup-test";
 
 export async function startBackgroundWork() {
   // No guest login: a dating app can't have one shared account that any
@@ -148,6 +149,7 @@ export async function startBackgroundWork() {
   // A/B test arms (Part H4): the table on first boot.
   ensureExperimentArmsTable().catch((e) => console.error("[first-session] couldn't create experiment_arms:", e));
   ensureMemberLanguageTable().catch((e) => console.error("[language] couldn't create member_languages:", e));
+  ensureSignupTestTables().catch((e) => console.error("[signup-test] couldn't create its tables:", e));
   setInterval(() => {
     sweepVideoCalls().catch((e) => console.error("[video] sweep failed:", e));
   }, 30_000);

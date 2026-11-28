@@ -98,6 +98,17 @@ export const en = {
   "signup.addCity": "Add your city.",
   "signup.saveFailed": "Could not save that. Try again.",
 
+  "signup.emailLink": "Email me a sign-in link instead",
+  "signup.checkEmail": "Check your email",
+  "signup.sentTo": "We sent a sign-in link to {email}. It works once, for 20 minutes.",
+  "signup.resend": "Send it again",
+  "signup.linkFailed": "Couldn't send the link. Try again.",
+  "link.signingIn": "Signing you in…",
+  "link.bad": "That link has expired or was already used.",
+  "link.again": "Get a new link",
+  "ess.youEyebrow": "First things first",
+  "ess.youTitle": "Your name, birthday and city",
+
   "pw.empty": "At least 8 characters",
   "pw.moreOne": "1 more character",
   "pw.moreMany": "{n} more characters",

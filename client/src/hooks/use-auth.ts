@@ -76,7 +76,7 @@ export function useAuth() {
   });
 
   const signupMutation = useMutation({
-    mutationFn: async (data: { email: string; password: string; name?: string }) => {
+    mutationFn: async (data: { email: string; password: string; name?: string; signupArm?: string }) => {
       const res = await apiRequest("POST", "/api/auth/signup", data);
       return (await res.json()) as User;
     },

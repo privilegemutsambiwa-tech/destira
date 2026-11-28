@@ -66,6 +66,7 @@ import { registerStoriesRoutes } from "./routes/stories";
 import { registerAccountRoutes } from "./routes/account";
 import { registerEventsRoutes } from "./routes/events";
 import { startBackgroundWork } from "./routes/startup";
+import { registerSignupTestRoutes } from "./signup-test";
 
 export async function registerRoutes(
   httpServer: Server,
@@ -158,6 +159,8 @@ export async function registerRoutes(
   registerFirstSessionRoutes(app, getUserId);
   // A member's language (Part N, server/member-language.ts).
   registerMemberLanguageRoutes(app, getUserId);
+  // Shorter sign-up test (Part H3, server/signup-test.ts).
+  registerSignupTestRoutes(app);
 
   // The app's own routes, by area, in their original order.
   registerProfilesRoutes(app);

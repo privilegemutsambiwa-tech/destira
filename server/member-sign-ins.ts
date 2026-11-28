@@ -28,7 +28,7 @@ export function deviceOf(req: Request): string | null {
   return browser ?? os ?? "Other";
 }
 
-export async function recordSignIn(req: Request, userId: string, method: "password" | "google" | "signup"): Promise<void> {
+export async function recordSignIn(req: Request, userId: string, method: "password" | "google" | "signup" | "email-link"): Promise<void> {
   try {
     await db.insert(memberSignIns).values({ userId, method, network: networkOf(req), device: deviceOf(req) });
     // Now and then, drop what's older than we keep.

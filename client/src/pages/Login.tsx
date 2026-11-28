@@ -17,6 +17,10 @@ export default function Login() {
   const [company, setCompany] = useState(""); // honeypot
   const [error, setError] = useState<string | null>(null);
   const [googleLoading, setGoogleLoading] = useState(false);
+  // A one-time link by email, for accounts made with one (Part H3) or
+  // anyone who'd rather not type a password.
+  const [linkState, setLinkState] = useState<"idle" | "sending" | "sent">("idle");
+  const [devLink, setDevLink] = useState<string | null>(null);
   // Validate after the first blur, never on every keystroke (brief 7.2).
   const [emailTouched, setEmailTouched] = useState(false);
   const emailProblem = emailTouched && email.trim() && !EMAIL_RE.test(email.trim()) ? "That email looks incomplete." : null;
@@ -44,6 +48,31 @@ export default function Login() {
       goHome();
     } catch (e) {
       setError(passwordSignInProblem(e));
+    }
+  };
+
+  const sendLink = async () => {
+    setError(null);
+    if (!EMAIL_RE.test(email.trim())) {
+      setEmailTouched(true);
+      setError("Enter your email first, and we'll send the link there.");
+      return;
+    }
+    setLinkState("sending");
+    try {
+      const res = await fetch("/api/auth/email-link", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ email: email.trim() }),
+      });
+      if (!res.ok) throw new Error(String(res.status));
+      const body = await res.json().catch(() => null);
+      setDevLink(typeof body?.devLink === "string" ? body.devLink : null);
+      setLinkState("sent");
+    } catch {
+      setError("Couldn't send the link. Try again.");
+      setLinkState("idle");
     }
   };
 
@@ -161,6 +190,28 @@ export default function Login() {
           {isLoggingIn ? "Logging in…" : "Log in"}
         </button>
       </form>
+
+      {linkState === "sent" ? (
+        <p className="mt-5 text-[13.5px] text-vf-muted leading-[1.5]" role="status" data-testid="text-login-link-sent">
+          If {email.trim()} has a Destira account, or you're new, a sign-in link is on its way. It works once, for 20 minutes.
+          {devLink && (
+            <>
+              {" "}
+              <a href={devLink} className="underline underline-offset-4" data-testid="link-dev-email-link">Open it (local testing)</a>
+            </>
+          )}
+        </p>
+      ) : (
+        <button
+          type="button"
+          onClick={sendLink}
+          disabled={linkState === "sending"}
+          className="mt-5 w-full min-h-[44px] text-[14px] text-vf-muted underline underline-offset-4 hover:text-vf-text disabled:opacity-60"
+          data-testid="button-login-email-link"
+        >
+          {linkState === "sending" ? "Sending…" : "Email me a sign-in link instead"}
+        </button>
+      )}
     </AuthShell>
   );
 }

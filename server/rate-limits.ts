@@ -92,7 +92,7 @@ export function registerSignInRateLimits(app: Express) {
   // Reset requests are also limited per email (quietly, so it can't be used
   // to find out who has an account); this stops one place sending thousands.
   app.use(
-    ["/api/auth/forgot-password", "/api/auth/reset-password"],
+    ["/api/auth/forgot-password", "/api/auth/reset-password", "/api/auth/email-link"],
     limiter({ ...LIMITS.resetPerAddress, key: deviceOrIp, message: "Too many password reset tries. Please wait an hour and try again." }),
   );
 }

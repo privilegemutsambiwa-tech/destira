@@ -8,6 +8,14 @@ const PASSWORD = "Smoke-test-123!";
 test("pick a language on the welcome page; it carries through sign-up and onto the account", async ({ browser, baseURL }) => {
   const email = `smoke-lang-${Date.now()}@local.test`;
   const ctx = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 } });
+  // Today's sign-up (the shorter one has its own test, signup-test.spec.ts).
+  await ctx.addInitScript(() => {
+    try {
+      localStorage.setItem("vf_signup_arm", "classic");
+    } catch {
+      /* fine */
+    }
+  });
   const page = await ctx.newPage();
   try {
     await page.goto("/");
