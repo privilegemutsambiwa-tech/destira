@@ -8,7 +8,7 @@ import { pendingReferralCode } from "@/lib/attribution";
 import { trackCustom, trackPageView } from "@/lib/pixel";
 import { recordLandingVisit } from "@/lib/attribution";
 import type { LandingEvent } from "@/components/landing/events";
-import { FAQ, FaqItem } from "@/components/landing/faq";
+import { faqItems, FaqItem } from "@/components/landing/faq";
 import { useHeadline, HeroOffers, startGoogle, SignupButtons, ANDROID_DOWNLOAD, GetTheApp } from "@/components/landing/hero";
 import { usePhotos, PhotoTile, PhotoWall } from "@/components/landing/photos";
 import { Reveal, Eyebrow, SectionHeading, WhenNear } from "@/components/landing/shared";
@@ -63,7 +63,7 @@ function isInIframe() {
 
 // ── 8 · Made in Harare ───────────────────────────────────────────────
 
-const PLACES = ["Harare", "Bulawayo", "Mutare", "Gweru", "Masvingo", "Victoria Falls", "Zimbabweans abroad"];
+const PLACES = ["Harare", "Bulawayo", "Mutare", "Gweru", "Masvingo", "Victoria Falls"];
 
 // ── Page ─────────────────────────────────────────────────────────────
 
@@ -272,16 +272,16 @@ export default function Landing() {
                 <SignupButtons />
                 <GetTheApp className="mt-3" />
                 <p className="mt-3.5 text-[13px]" style={{ color: "rgba(245,240,234,0.66)" }}>
-                  Free · 18+ · About 2 minutes{" "}
+                  {t("landing.heroMeta")}{" "}
                   <span aria-hidden="true">·</span>{" "}
                   <button onClick={() => setLocation("/login")} className="underline underline-offset-2 hover:text-white" data-testid="hero-log-in">
-                    I have an account
+                    {t("landing.haveAccount")}
                   </button>
                 </p>
                 {members > 0 && (
                   <p className="mt-4 inline-flex items-center gap-2 text-[13.5px]" style={{ color: "#F5F0EA" }}>
                     <Users className="w-4 h-4 text-vf-mint" />
-                    Join {members.toLocaleString()}+ people already on Destira
+                    {t("landing.members", { n: members.toLocaleString() })}
                   </p>
                 )}
               </div>
@@ -301,15 +301,11 @@ export default function Landing() {
       <section className="py-16 sm:py-24 bg-vf-surface2/60" aria-labelledby="local-heading" data-testid="section-local">
         <div className="max-w-[1180px] mx-auto px-5 sm:px-6 grid grid-cols-1 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] gap-10 lg:gap-16 items-center">
           <Reveal>
-            <Eyebrow tone="ember">Made in Harare</Eyebrow>
-            <SectionHeading id="local-heading">Dating that feels like home.</SectionHeading>
-            <p className="mt-4 text-[16px] md:text-[17px] leading-[1.6] text-vf-muted max-w-[46ch]">
-              Destira started in Harare, for the way people date here. Your twin knows that family comes into it,
-              that faith might too, and that a great first date can be tea in Borrowdale or an early climb at
-              Domboshava.
-            </p>
+            <Eyebrow tone="ember">{t("local.eyebrow")}</Eyebrow>
+            <SectionHeading id="local-heading">{t("local.heading")}</SectionHeading>
+            <p className="mt-4 text-[16px] md:text-[17px] leading-[1.6] text-vf-muted max-w-[46ch]">{t("local.body")}</p>
             <div className="mt-6 flex flex-wrap gap-2" data-testid="local-places">
-              {PLACES.map((p) => (
+              {[...PLACES, t("local.abroad")].map((p) => (
                 <span key={p} className="inline-flex items-center gap-1.5 rounded-full border border-vf-line bg-vf-surface px-3.5 py-1.5 text-[13.5px] text-vf-text">
                   <MapPin className="w-3.5 h-3.5 text-vf-ember" aria-hidden="true" />
                   {p}
@@ -335,13 +331,11 @@ export default function Landing() {
           <div className="mt-16" data-testid="section-events">
             <div className="max-w-[1180px] mx-auto px-5 sm:px-6">
               <Reveal>
-                <Eyebrow>Happening soon</Eyebrow>
+                <Eyebrow>{t("events.eyebrow")}</Eyebrow>
                 <h3 id="events-heading" className="font-serif font-normal text-vf-text mt-3" style={{ fontSize: "clamp(26px, 3.4vw, 38px)", lineHeight: 1.1, letterSpacing: "-0.02em" }}>
-                  Meet people in real life, too.
+                  {t("events.heading")}
                 </h3>
-                <p className="mt-3 text-[16px] leading-[1.6] text-vf-muted max-w-[52ch]">
-                  Small gatherings hosted by Destira and its members. Tap one to see the details.
-                </p>
+                <p className="mt-3 text-[16px] leading-[1.6] text-vf-muted max-w-[52ch]">{t("events.body")}</p>
               </Reveal>
             </div>
             <WhenNear minHeight={340}>
@@ -361,29 +355,28 @@ export default function Landing() {
       <section className="px-5 sm:px-6 py-16 sm:py-24" aria-labelledby="safety-heading" data-testid="section-safety">
         <div className="max-w-[1180px] mx-auto">
           <Reveal>
-            <Eyebrow tone="mint">You stay in control</Eyebrow>
-            <SectionHeading id="safety-heading">Your twin works for you. Never as you.</SectionHeading>
+            <Eyebrow tone="mint">{t("safety.eyebrow")}</Eyebrow>
+            <SectionHeading id="safety-heading">{t("safety.heading")}</SectionHeading>
           </Reveal>
           <div className="mt-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {[
-              { icon: ShieldCheck, title: "Never speaks as you", body: "It never sends a message in your name or agrees to a date for you." },
-              { icon: SlidersHorizontal, title: "You set the limits", body: "Choose exactly which topics it may discuss. Change them any time." },
-              { icon: Flag, title: "Block and report", body: "Block anyone in a tap. Reports are reviewed by the Destira team." },
-              { icon: Lock, title: "Adults only, your data", body: "18+ only. We never sell your data, and you can delete everything." },
-            ].map((t, n) => (
-              <Reveal key={t.title} delay={n * 70}>
+              { icon: ShieldCheck, title: t("safety.1.title"), body: t("safety.1.body") },
+              { icon: SlidersHorizontal, title: t("safety.2.title"), body: t("safety.2.body") },
+              { icon: Flag, title: t("safety.3.title"), body: t("safety.3.body") },
+              { icon: Lock, title: t("safety.4.title"), body: t("safety.4.body") },
+            ].map((c, n) => (
+              <Reveal key={n} delay={n * 70}>
                 <div className="h-full rounded-[22px] border border-vf-line bg-vf-surface p-5">
-                  <t.icon className="w-6 h-6 text-vf-mint" />
-                  <div className="mt-4 text-[16.5px] font-semibold text-vf-text">{t.title}</div>
-                  <p className="mt-1.5 text-[14.5px] leading-[1.55] text-vf-muted">{t.body}</p>
+                  <c.icon className="w-6 h-6 text-vf-mint" />
+                  <div className="mt-4 text-[16.5px] font-semibold text-vf-text">{c.title}</div>
+                  <p className="mt-1.5 text-[14.5px] leading-[1.55] text-vf-muted">{c.body}</p>
                 </div>
               </Reveal>
             ))}
           </div>
           <Reveal>
             <p className="mt-8 text-[15px] leading-[1.6] text-vf-muted max-w-[60ch]" data-testid="text-no-placement">
-              <span className="text-vf-text">Nobody can pay to be seen first.</span> Nothing on Destira buys a better spot in
-              anyone's Discover. And nobody sees you on a map: at most a rough distance or a named place.
+              <span className="text-vf-text">{t("safety.noPayTitle")}</span> {t("safety.noPayBody")}
             </p>
           </Reveal>
         </div>
@@ -393,28 +386,28 @@ export default function Landing() {
       <section id="how-it-works" className="px-5 sm:px-6 py-16 sm:py-24 bg-vf-surface2/60" aria-labelledby="how-heading" data-testid="section-how">
         <div className="max-w-[1180px] mx-auto">
           <Reveal>
-            <Eyebrow>How it works</Eyebrow>
-            <SectionHeading id="how-heading">Less swiping. Better first dates.</SectionHeading>
+            <Eyebrow>{t("landing.howItWorks")}</Eyebrow>
+            <SectionHeading id="how-heading">{t("how.heading")}</SectionHeading>
           </Reveal>
           <div className="mt-10 grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6">
             {[
               {
                 icon: MessageCircle,
-                title: "Tell your twin who you are",
-                body: "Answer a few quick questions. Your twin learns what matters to you and what you won't compromise on.",
+                title: t("how.1.title"),
+                body: t("how.1.body"),
               },
               {
                 icon: Sparkles,
-                title: "Twins talk first",
-                body: "Your twin chats with other members' twins, then brings you the people you'd get on with, with the reasons shown.",
+                title: t("how.2.title"),
+                body: t("how.2.body"),
               },
               {
                 icon: CalendarHeart,
-                title: "You take it from there",
-                body: "Say hi to a match who already has something in common with you, or meet people at a small event nearby.",
+                title: t("how.3.title"),
+                body: t("how.3.body"),
               },
             ].map((s, n) => (
-              <Reveal key={s.title} delay={n * 90}>
+              <Reveal key={n} delay={n * 90}>
                 <div className="h-full rounded-[24px] border border-vf-line bg-vf-surface p-6" data-testid={`how-step-${n + 1}`}>
                   <div className="flex items-center justify-between">
                     <span className="w-11 h-11 rounded-full bg-vf-ember/10 text-vf-ember flex items-center justify-center">
@@ -444,12 +437,9 @@ export default function Landing() {
       <section className="px-5 sm:px-6 py-20 sm:py-28 bg-vf-surface2/60" aria-labelledby="talk-heading" data-testid="section-talk">
         <div className="max-w-[1080px] mx-auto grid grid-cols-1 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] gap-10 lg:gap-14 items-center">
           <Reveal>
-            <Eyebrow tone="mint">While you get on with your day</Eyebrow>
-            <SectionHeading id="talk-heading">Before you say hello, your twins already have.</SectionHeading>
-            <p className="mt-4 text-[16px] md:text-[17px] leading-[1.6] text-vf-muted max-w-[46ch]">
-              Your twin has the getting-to-know-you chat with other members' twins: the small talk, the deal-breakers,
-              the Saturday plans. You only hear about the people worth meeting, and why.
-            </p>
+            <Eyebrow tone="mint">{t("talk.eyebrow")}</Eyebrow>
+            <SectionHeading id="talk-heading">{t("talk.heading")}</SectionHeading>
+            <p className="mt-4 text-[16px] md:text-[17px] leading-[1.6] text-vf-muted max-w-[46ch]">{t("talk.body")}</p>
           </Reveal>
           <Reveal delay={100}>
             <WhenNear minHeight={420}>
@@ -464,12 +454,9 @@ export default function Landing() {
         <div className="max-w-[1080px] mx-auto grid grid-cols-1 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] gap-8 lg:gap-14 items-center">
           <div>
             <Reveal>
-              <Eyebrow tone="mint">Try it · 30 seconds</Eyebrow>
-              <SectionHeading id="quiz-heading">See what your twin would say about you.</SectionHeading>
-              <p className="mt-4 text-[16px] md:text-[17px] leading-[1.6] text-vf-muted max-w-[46ch]">
-                Three taps. These are real questions from Destira, so your answers carry straight into your account
-                when you join.
-              </p>
+              <Eyebrow tone="mint">{t("quiz.eyebrow")}</Eyebrow>
+              <SectionHeading id="quiz-heading">{t("quiz.heading")}</SectionHeading>
+              <p className="mt-4 text-[16px] md:text-[17px] leading-[1.6] text-vf-muted max-w-[46ch]">{t("quiz.body")}</p>
             </Reveal>
           </div>
           <Reveal delay={100}>
@@ -484,12 +471,9 @@ export default function Landing() {
       <section className="px-5 sm:px-6 py-16 sm:py-24 bg-vf-surface2/60" aria-labelledby="ask-heading" data-testid="section-ask">
         <div className="max-w-[1080px] mx-auto grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-14 items-center">
           <Reveal>
-            <Eyebrow tone="ember">No more cold openers</Eyebrow>
-            <SectionHeading id="ask-heading">Curious about someone? Ask their twin.</SectionHeading>
-            <p className="mt-4 text-[16px] md:text-[17px] leading-[1.6] text-vf-muted max-w-[48ch]">
-              Instead of “hey” and a long wait, ask what you actually want to know. Their twin answers honestly, and
-              politely declines anything they've kept private.
-            </p>
+            <Eyebrow tone="ember">{t("ask.eyebrow")}</Eyebrow>
+            <SectionHeading id="ask-heading">{t("ask.heading")}</SectionHeading>
+            <p className="mt-4 text-[16px] md:text-[17px] leading-[1.6] text-vf-muted max-w-[48ch]">{t("ask.body")}</p>
           </Reveal>
           <Reveal delay={100}>
             <WhenNear minHeight={420}>
@@ -503,22 +487,17 @@ export default function Landing() {
       <section className="px-5 sm:px-6 py-16 sm:py-24" aria-labelledby="why-heading" data-testid="section-why">
         <div className="max-w-[880px] mx-auto">
           <Reveal>
-            <Eyebrow>Why people switch</Eyebrow>
-            <SectionHeading id="why-heading">Not another swiping app.</SectionHeading>
+            <Eyebrow>{t("why.eyebrow")}</Eyebrow>
+            <SectionHeading id="why-heading">{t("why.heading")}</SectionHeading>
           </Reveal>
           <Reveal delay={100}>
             <div className="mt-8 rounded-[24px] border border-vf-line bg-vf-surface overflow-hidden">
               <div className="grid grid-cols-[1fr_1fr] sm:grid-cols-[0.8fr_1fr_1fr] text-[12px] font-mono uppercase tracking-[0.12em] border-b border-vf-line">
                 <div className="hidden sm:block p-4 text-vf-faint" />
-                <div className="p-4 text-vf-faint">Swiping apps</div>
+                <div className="p-4 text-vf-faint">{t("why.them")}</div>
                 <div className="p-4 text-vf-ember bg-vf-ember/[0.06]">Destira</div>
               </div>
-              {[
-                ["First message", "“Hey” and hoping", "Your twins already found common ground"],
-                ["Who you see", "Whoever swiped right", "People your twin talked to, with reasons"],
-                ["Your time", "Hours of swiping", "A few questions, then your twin does the work"],
-                ["Meeting up", "Up to you to arrange", "Events and groups to show up to"],
-              ].map(([label, them, us]) => (
+              {([1, 2, 3, 4] as const).map((i) => [t(`why.${i}.label`), t(`why.${i}.them`), t(`why.${i}.us`)]).map(([label, them, us]) => (
                 <div key={label} className="grid grid-cols-[1fr_1fr] sm:grid-cols-[0.8fr_1fr_1fr] border-b last:border-b-0 border-vf-line">
                   <div className="col-span-2 sm:col-span-1 px-4 pt-4 sm:p-4 text-[13px] font-semibold text-vf-text">{label}</div>
                   <div className="p-4 pt-2 sm:pt-4 text-[14px] text-vf-muted">{them}</div>
@@ -534,11 +513,11 @@ export default function Landing() {
       <section id="faq" className="px-5 sm:px-6 py-16 sm:py-24 bg-vf-surface2/60" aria-labelledby="faq-heading" data-testid="section-faq">
         <div className="max-w-[760px] mx-auto">
           <Reveal>
-            <Eyebrow>Questions</Eyebrow>
-            <SectionHeading id="faq-heading">Good to know.</SectionHeading>
+            <Eyebrow>{t("faq.eyebrow")}</Eyebrow>
+            <SectionHeading id="faq-heading">{t("faq.heading")}</SectionHeading>
           </Reveal>
           <div className="mt-6 border-t border-vf-line">
-            {FAQ.map((f) => (
+            {faqItems(t).map((f) => (
               <FaqItem key={f.q} q={f.q} a={f.a} />
             ))}
           </div>
@@ -562,13 +541,12 @@ export default function Landing() {
                 className="font-serif font-normal"
                 style={{ color: "#F5F0EA", fontSize: "clamp(40px, 7vw, 84px)", lineHeight: 1.02, letterSpacing: "-0.025em" }}
               >
-                Your person might <em className="italic" style={{ color: "#FF8A6B" }}>already be here.</em>
+                {t("closing.lead")} <em className="italic" style={{ color: "#FF8A6B" }}>{t("closing.accent")}</em>
               </h2>
             </Reveal>
             <Reveal delay={100}>
               <p className="mt-5 text-[16.5px] leading-[1.6] max-w-[46ch] mx-auto" style={{ color: "rgba(245,240,234,0.8)" }}>
-                Join free in about two minutes. Your twin gets to work as soon as you've answered a few questions, and
-                every evening at 19:00 there are three new people to meet.
+                {t("closing.body")}
               </p>
             </Reveal>
             <Reveal delay={180} className="w-full flex justify-center">
@@ -583,16 +561,16 @@ export default function Landing() {
         <div className="max-w-[1180px] mx-auto py-12 flex flex-col md:flex-row gap-10 md:gap-16 md:items-start md:justify-between">
           <div>
             <DestiraLockup orientation="horizontal" size={28} />
-            <p className="mt-4 text-[13px] text-vf-muted">Made in Harare. Open everywhere.</p>
+            <p className="mt-4 text-[13px] text-vf-muted">{t("footer.tagline")}</p>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-8 sm:gap-12 text-[14px]">
             <div className="flex flex-col gap-2.5">
               <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-vf-faint mb-1">Destira</span>
               <button onClick={() => setLocation("/signup")} className="text-left text-vf-muted hover:text-vf-text" data-testid="footer-link-signup">
-                Join free
+                {t("landing.joinFree")}
               </button>
               <button onClick={() => setLocation("/login")} className="text-left text-vf-muted hover:text-vf-text" data-testid="footer-link-login">
-                Log in
+                {t("landing.logIn")}
               </button>
               {!isNativeApp() && (
                 <a
@@ -601,24 +579,24 @@ export default function Landing() {
                   className="text-left text-vf-muted hover:text-vf-text"
                   data-testid="footer-link-android"
                 >
-                  Android app
+                  {t("app.android")}
                 </a>
               )}
             </div>
             <div className="flex flex-col gap-2.5">
-              <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-vf-faint mb-1">Learn</span>
-              <a href="#how-it-works" className="text-vf-muted hover:text-vf-text">How it works</a>
-              <a href="#faq" className="text-vf-muted hover:text-vf-text">FAQ</a>
+              <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-vf-faint mb-1">{t("footer.learn")}</span>
+              <a href="#how-it-works" className="text-vf-muted hover:text-vf-text">{t("landing.howItWorks")}</a>
+              <a href="#faq" className="text-vf-muted hover:text-vf-text">{t("landing.faq")}</a>
               {CITY_PAGES.map((c) => (
                 <a key={c.slug} href={cityPath(c)} className="text-vf-muted hover:text-vf-text" data-testid={`footer-link-city-${c.slug}`}>
-                  Dating in {c.name}
+                  {t("footer.city", { city: c.name })}
                 </a>
               ))}
             </div>
             <div className="flex flex-col gap-2.5">
-              <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-vf-faint mb-1">Legal</span>
-              <a href="/privacy" className="text-vf-muted hover:text-vf-text">Privacy</a>
-              <a href="/delete-account" className="text-vf-muted hover:text-vf-text">Delete account</a>
+              <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-vf-faint mb-1">{t("footer.legal")}</span>
+              <a href="/privacy" className="text-vf-muted hover:text-vf-text">{t("footer.privacy")}</a>
+              <a href="/delete-account" className="text-vf-muted hover:text-vf-text">{t("footer.delete")}</a>
             </div>
           </div>
         </div>
@@ -637,7 +615,7 @@ export default function Landing() {
           <button
             onClick={() => startGoogle().catch(() => setLocation("/signup"))}
             className="w-[52px] h-[52px] shrink-0 rounded-full bg-vf-surface border border-vf-line flex items-center justify-center btn-press"
-            aria-label="Continue with Google"
+            aria-label={t("auth.google")}
             tabIndex={showStickyBar ? 0 : -1}
           >
             <FcGoogle className="w-5 h-5" />
@@ -647,7 +625,7 @@ export default function Landing() {
             className="flex-1 inline-flex items-center justify-center gap-2 rounded-full bg-vf-ember text-white font-semibold h-[52px] text-[15.5px] btn-press"
             tabIndex={showStickyBar ? 0 : -1}
           >
-            Join Destira free <ArrowRight className="w-4 h-4" />
+            {t("sticky.join")} <ArrowRight className="w-4 h-4" />
           </button>
         </div>
       </div>

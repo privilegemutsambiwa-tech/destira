@@ -4,15 +4,18 @@
 import { useToast } from "@/hooks/use-toast";
 import { haptic } from "@/lib/haptics";
 import { avatarColor } from "@/lib/avatar-color";
+import { useT } from "@/lib/i18n";
 
 export function NextUp({ upcoming, currentName }: { upcoming: any[]; currentName: string | null | undefined }) {
   const { toast } = useToast();
+  const { t } = useT();
+  const who = (currentName || "").split(/\s+/)[0] || t("common.thisPerson");
   return (
       <section className="mb-10" data-testid="next-up">
         <div className="flex items-baseline justify-between gap-3 mb-3">
-          <div className="vf-label text-vf-faint">Next up</div>
+          <div className="vf-label text-vf-faint">{t("next.label")}</div>
           <div className="text-[12px] text-vf-faint" data-testid="text-next-up-hint">
-            Like or pass {(currentName || "").split(/\s+/)[0] || "this person"} to meet them
+            {t("next.hint", { name: who })}
           </div>
         </div>
         <div className="flex gap-3">
@@ -20,8 +23,8 @@ export function NextUp({ upcoming, currentName }: { upcoming: any[]; currentName
             const handleTap = () => {
               haptic.pass();
               toast({
-                title: `Like or pass ${(currentName || "").split(/\s+/)[0] || "this person"} first`,
-                description: "Everyone gets a yes or a no before the next person comes forward.",
+                title: t("next.toast", { name: who }),
+                description: t("next.toastBody"),
               });
             };
             return (
@@ -30,7 +33,7 @@ export function NextUp({ upcoming, currentName }: { upcoming: any[]; currentName
                 type="button"
                 onClick={handleTap}
                 className="relative w-[104px] h-[138px] rounded-[16px] overflow-hidden border border-vf-line bg-vf-surface2 shrink-0 text-left"
-                aria-label={`${p.displayName || "This person"} is next`}
+                aria-label={t("next.isNext", { name: p.displayName || t("common.ThisPerson") })}
                 data-testid={`card-upcoming-${p.userId}`}
               >
                 {p.coverPhotoUrl ? (

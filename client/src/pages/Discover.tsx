@@ -37,6 +37,7 @@ import { BlockReportDialog } from "@/components/discover/block-report-dialog";
 import { LikesUsedUp, DeckEmpty } from "@/components/discover/empty-states";
 import { DiscoverCardSkeleton } from "@/components/ui-vf/skeletons";
 import { type DeckKeyActions, useDeckKeys, useDeckOrder, perkRefusalGate } from "@/components/discover/use-deck";
+import { useT } from "@/lib/i18n";
 
 export default function Discover() {
   useMarkSeen("discover");
@@ -129,6 +130,7 @@ export default function Discover() {
   const { data: likesGate } = useGate("daily_likes");
   const [woLocation, setLocation] = useLocation();
   const { toast } = useToast();
+  const { t } = useT();
   const { data: ownProfile, isLoading: isOwnProfileLoading } = useProfile();
 
   // Mandatory-onboarding gate: gender and who they're seeking must be set
@@ -233,7 +235,7 @@ export default function Discover() {
       });
       const body = await res.json().catch(() => ({}));
       if (res.status === 403) return refusePerk("rewind", body);
-      if (!res.ok) return toast({ title: body?.message || "Couldn't bring them back" });
+      if (!res.ok) return toast({ title: body?.message || t("disc.cantBringBack") });
       const card = body.profile;
       forgetDecision(card.userId);
       setExtraCards((prev) => ({ ...prev, [card.userId]: card }));
@@ -241,9 +243,9 @@ export default function Discover() {
       toFront(card.userId);
       setExitDir(null);
       qc.setQueryData(["/api/discover/perks"], body.perks);
-      toast({ title: `${(card.displayName || "They").split(/\s+/)[0]} is back`, description: "Take another look." });
+      toast({ title: t("disc.isBack", { name: (card.displayName || t("disc.they")).split(/\s+/)[0] }), description: t("disc.lookAgain") });
     } catch {
-      toast({ title: "Couldn't bring them back", description: "Check your connection and try again.", variant: "destructive" });
+      toast({ title: t("disc.cantBringBack"), description: t("common.checkConnection"), variant: "destructive" });
     } finally {
       setRewinding(false);
     }
@@ -257,10 +259,10 @@ export default function Discover() {
       const body = await res.json().catch(() => ({}));
       if (res.status === 403) return refusePerk("boost", body);
       if (body?.perks) qc.setQueryData(["/api/discover/perks"], body.perks);
-      if (res.ok) toast({ title: "Boost on", description: "For 30 minutes you're at the front of decks near you." });
-      else toast({ title: body?.message || "Couldn't start your boost" });
+      if (res.ok) toast({ title: t("disc.boostOn"), description: t("disc.boostOnBody") });
+      else toast({ title: body?.message || t("disc.boostFailed") });
     } catch {
-      toast({ title: "Couldn't start your boost", variant: "destructive" });
+      toast({ title: t("disc.boostFailed"), variant: "destructive" });
     } finally {
       setBoosting(false);
     }
@@ -364,8 +366,8 @@ export default function Discover() {
     try {
       const interview = await startInterview.mutateAsync(currentProfile.userId);
       toast({
-        title: "Interview Started",
-        description: `Chat with ${currentProfile.displayName}'s AI Twin now.`,
+        title: t("disc.interviewStarted"),
+        description: t("disc.interviewBody", { name: currentProfile.displayName }),
       });
       setLocation(`/interviews/${interview.id}/chat?from=/discover`);
     } catch (err: any) {
@@ -373,8 +375,8 @@ export default function Discover() {
         setLocation(withFrom("/plans?feature=start_interview", "/discover"));
       } else {
         toast({
-          title: "Error",
-          description: err?.message || "Could not start interview.",
+          title: t("common.error"),
+          description: err?.message || t("disc.interviewFailed"),
           variant: "destructive",
         });
       }
@@ -424,10 +426,10 @@ export default function Discover() {
     setConfirm(null);
     try {
       await apiRequest("POST", `/api/users/block/${blockedId}`, {});
-      toast({ title: "Blocked", description: "They won't appear in your feed anymore." });
+      toast({ title: t("disc.blocked"), description: t("disc.blockedBody") });
       handleNext(blockedId);
     } catch {
-      toast({ title: "Could not block", variant: "destructive" });
+      toast({ title: t("disc.blockFailed"), variant: "destructive" });
     }
   };
 
@@ -441,10 +443,10 @@ export default function Discover() {
     setReportPhotoId(null);
     try {
       await apiRequest("POST", `/api/users/${reportedId}/report`, { reason, evidence });
-      toast({ title: "Report sent", description: "Our team will review it. They're now blocked too." });
+      toast({ title: t("disc.reported"), description: t("disc.reportedBody") });
       handleNext(reportedId);
     } catch {
-      toast({ title: "Could not send report", variant: "destructive" });
+      toast({ title: t("disc.reportFailed"), variant: "destructive" });
     }
   };
 
@@ -492,7 +494,7 @@ export default function Discover() {
       const body = await res.json().catch(() => ({}));
       if (res.status === 409 && body?.code === "liked_you") return handleLike();
       if (res.status === 403) return refusePerk("super_like", body);
-      if (!res.ok) return toast({ title: body?.message || "Couldn't send that super like" });
+      if (!res.ok) return toast({ title: body?.message || t("disc.superFailed") });
       likeDelivered(target.userId);
       setExitDir("right");
       haptic.like();
@@ -500,10 +502,10 @@ export default function Discover() {
       setUndoPass(null);
       handleNext(target.userId);
       if (body?.perks) qc.setQueryData(["/api/discover/perks"], body.perks);
-      const first = (target.displayName || "They").split(/\s+/)[0];
-      toast({ title: "Super like sent", description: `${first} will see you first, marked as a super like.` });
+      const first = (target.displayName || t("disc.they")).split(/\s+/)[0];
+      toast({ title: t("disc.superSent"), description: t("disc.superSentBody", { name: first }) });
     } catch {
-      toast({ title: "Couldn't send that super like", description: "Check your connection and try again.", variant: "destructive" });
+      toast({ title: t("disc.superFailed"), description: t("common.checkConnection"), variant: "destructive" });
     } finally {
       setSuperLiking(false);
     }
@@ -527,16 +529,16 @@ export default function Discover() {
         return;
       }
       toast({
-        title: "Liked!",
-        description: `${targetProfile.displayName} will be notified.`,
+        title: t("disc.liked"),
+        description: t("disc.likedBody", { name: targetProfile.displayName }),
       });
     } catch (err) {
       if (err instanceof LikeWaitingError) {
         // Saved on the device and sent when the connection is back, so the
         // card stays gone: the like counts, it just hasn't arrived yet.
-        toast({ title: "Like saved", description: err.message });
+        toast({ title: t("disc.likeSaved"), description: err.message });
       } else if (err instanceof Error && err.message?.includes("already exists")) {
-        toast({ title: "Already Connected", description: "You already have a match request with this person." });
+        toast({ title: t("disc.already"), description: t("disc.alreadyBody") });
       } else if (err instanceof UpgradeRequiredError) {
         // The like didn't actually happen — bring the card back rather than
         // leaving it removed from the deck until the next reload. The gate is
@@ -548,7 +550,7 @@ export default function Discover() {
         // Same reasoning — a like the server refused shouldn't silently vanish
         // the profile from the deck for the rest of the session.
         setDismissedIds((prev) => { const next = new Set(prev); next.delete(targetProfile.userId); return next; });
-        toast({ title: "Could not like", description: "Something went wrong. Please try again.", variant: "destructive" });
+        toast({ title: t("disc.likeFailed"), description: t("disc.likeFailedBody"), variant: "destructive" });
       }
     }
   };
@@ -615,7 +617,7 @@ export default function Discover() {
         <BoostControl perks={perks} onBoost={handleBoost} onBuy={() => setBuying("boost")} busy={boosting} />
         <div className="flex items-center justify-between px-1 mt-2 mb-8">
           <p className="vf-small text-vf-faint">
-            {eligibleForFilter.length - profiles.length + 1} of {eligibleForFilter.length}
+            {t("disc.position", { n: eligibleForFilter.length - profiles.length + 1, total: eligibleForFilter.length })}
           </p>
           <div className="flex items-center gap-1">
             <button
@@ -623,14 +625,14 @@ export default function Discover() {
               className="vf-small text-vf-faint hover:text-vf-text transition-colors min-h-[36px] px-2"
               data-testid="button-block-user"
             >
-              Block
+              {t("disc.block")}
             </button>
             <button
               onClick={() => setConfirm("report")}
               className="vf-small text-vf-faint hover:text-vf-text transition-colors inline-flex items-center gap-1 min-h-[36px] px-2"
               data-testid="button-report-user"
             >
-              <Flag className="w-3 h-3" /> Report
+              <Flag className="w-3 h-3" /> {t("disc.report")}
             </button>
           </div>
         </div>
@@ -671,7 +673,7 @@ export default function Discover() {
                 setViewingCardMeta(null);
                 setLocation(withFrom("/plans?feature=start_interview", "/discover"));
               } else {
-                toast({ title: "Could not start interview", description: err?.message, variant: "destructive" });
+                toast({ title: t("disc.interviewFailedTitle"), description: err?.message, variant: "destructive" });
               }
             }
           }}

@@ -7,21 +7,25 @@ import { resetLabel, type GateState } from "@/hooks/use-gate";
 import { gateCopy } from "@shared/entitlements";
 import { ExpandSearchOptions } from "./notes";
 import type { FilterChip } from "./top-bar";
+import { useT } from "@/lib/i18n";
 
 export function LikesUsedUp({ likesGate, copy, onSeePlans }: {
   likesGate: GateState;
   copy: ReturnType<typeof gateCopy>;
   onSeePlans: () => void;
 }) {
+  const { t } = useT();
+  const reset = resetLabel(likesGate.resetAt);
+  const resetTime = likesGate.resetAt ? new Date(likesGate.resetAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) : "";
   return (
       <div className="rounded-[24px] border border-vf-line bg-vf-surface" data-testid="discover-likes-exhausted">
         <EmptyState
-          title={`That's today's ${likesGate.limit != null ? `${likesGate.limit} ` : ""}likes.`}
+          title={likesGate.limit != null ? t("empty.likesN", { n: likesGate.limit }) : t("empty.likes")}
           body={
             <>
               <span className="block">{likesGate.line || copy.line}</span>
               <span className="block mt-2" data-testid="text-discover-paused">
-                New people {resetLabel(likesGate.resetAt) === "at midnight" || !likesGate.resetAt ? "tomorrow" : resetLabel(likesGate.resetAt)}. Or move up a plan to keep going now.
+                {t("empty.newPeople", { when: reset === "at midnight" || !reset ? t("empty.tomorrow") : t("empty.atTime", { time: resetTime }) })}
               </span>
             </>
           }
@@ -31,7 +35,7 @@ export function LikesUsedUp({ likesGate, copy, onSeePlans }: {
               onClick={onSeePlans}
               data-testid="button-discover-likes-upgrade"
             >
-              {likesGate.requiredTierName || copy.requiredTierName ? `See ${likesGate.requiredTierName || copy.requiredTierName}` : "See plans"}
+              {likesGate.requiredTierName || copy.requiredTierName ? t("empty.seeTier", { tier: (likesGate.requiredTierName || copy.requiredTierName)! }) : t("empty.seePlans")}
             </VfButton>
           }
         />
@@ -48,20 +52,21 @@ export function DeckEmpty({ filter, anyDecided, onSeeEveryone, userLat, userLng,
   onRewind: () => void;
   rewinding: boolean;
 }) {
+  const { t } = useT();
   return (
       <div className="rounded-[24px] border border-vf-line bg-vf-surface" data-testid="discover-empty">
         <EmptyState
-          title={filter === "nearby" ? "Nobody within 20 km right now." : anyDecided ? "That's everyone for now." : "No one here yet."}
+          title={filter === "nearby" ? t("empty.nearbyTitle") : anyDecided ? t("empty.allTitle") : t("empty.noneTitle")}
           body={
             filter === "nearby"
-              ? "See everyone instead, or look again later when people are around."
+              ? t("empty.nearbyBody")
               : anyDecided
-                ? "You've seen everyone who fits right now. New people join every day."
-                : "New people join every day. Finish your profile so they find you too."
+                ? t("empty.allBody")
+                : t("empty.noneBody")
           }
           action={
             filter !== "all" ? (
-              <VfButton variant="secondary" onClick={onSeeEveryone}>See everyone</VfButton>
+              <VfButton variant="secondary" onClick={onSeeEveryone}>{t("empty.seeEveryone")}</VfButton>
             ) : undefined
           }
         />
@@ -78,7 +83,7 @@ export function DeckEmpty({ filter, anyDecided, onSeeEveryone, userLat, userLng,
             data-testid="button-rewind-empty"
           >
             {rewinding ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
-            Bring back the last person you passed on
+            {t("dock.rewind")}
           </button>
         </div>
       </div>

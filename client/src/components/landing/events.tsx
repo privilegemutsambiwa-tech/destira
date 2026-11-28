@@ -5,6 +5,7 @@ import { ArrowRight, Lock, Users } from "lucide-react";
 import { useTonight } from "./hero";
 import { usePhotos } from "./photos";
 import { Reveal, Eyebrow, SectionHeading } from "./shared";
+import { useT } from "@/lib/i18n";
 
 // ── 6 · Happening soon ───────────────────────────────────────────────
 
@@ -33,6 +34,7 @@ function eventDay(iso: string) {
 
 export function EventCard({ e }: { e: LandingEvent }) {
   const [, setLocation] = useLocation();
+  const { t } = useT();
   const when = eventDay(e.startsAt);
   const place = [e.suburb, e.city].filter(Boolean).join(", ");
   return (
@@ -51,7 +53,7 @@ export function EventCard({ e }: { e: LandingEvent }) {
           <div className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-vf-muted mt-0.5">{when.mon}</div>
         </div>
         {e.isOfficial && (
-          <span className="absolute top-3 right-3 rounded-full bg-vf-ember text-white text-[11px] font-semibold px-2.5 py-1">Destira event</span>
+          <span className="absolute top-3 right-3 rounded-full bg-vf-ember text-white text-[11px] font-semibold px-2.5 py-1">{t("event.official")}</span>
         )}
       </div>
       <div className="p-4">
@@ -63,10 +65,10 @@ export function EventCard({ e }: { e: LandingEvent }) {
         <div className="mt-3 flex items-center justify-between text-[12.5px]">
           <span className="text-vf-muted">{e.costLine}</span>
           {e.isFull ? (
-            <span className="text-vf-ember font-medium">Full</span>
+            <span className="text-vf-ember font-medium">{t("event.full")}</span>
           ) : e.goingCount > 0 ? (
             <span className="inline-flex items-center gap-1 text-vf-text font-medium">
-              <Users className="w-3.5 h-3.5" /> {e.goingCount} going
+              <Users className="w-3.5 h-3.5" /> {t("event.going", { n: e.goingCount })}
             </span>
           ) : null}
         </div>
@@ -80,13 +82,14 @@ export function EventCard({ e }: { e: LandingEvent }) {
 // tiny blur-up placeholder, so this section costs no image bytes.
 
 const TEASER = [
-  { n: 59, reason: "You'd both rather talk it out than go quiet.", rot: -8, y: 18 },
-  { n: 39, reason: "Family comes first for both of you.", rot: 0, y: 0 },
-  { n: 64, reason: "One of you plans the date. Both of you let it wander.", rot: 8, y: 18 },
-];
+  { n: 59, reason: "tonight.r1", rot: -8, y: 18 },
+  { n: 39, reason: "tonight.r2", rot: 0, y: 0 },
+  { n: 64, reason: "tonight.r3", rot: 8, y: 18 },
+] as const;
 
 export function TonightsThreeTeaser() {
-  const t = useTonight();
+  const tonight = useTonight();
+  const { t } = useT();
   const [, setLocation] = useLocation();
   const photos = usePhotos();
   const cards = TEASER.map((c) => ({ ...c, p: photos?.byName.get(`hero-${c.n}`) }));
@@ -94,28 +97,27 @@ export function TonightsThreeTeaser() {
     <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-12 lg:gap-16 items-center">
       <div>
         <Reveal>
-          <Eyebrow tone="ember">Every evening · 19:00</Eyebrow>
+          <Eyebrow tone="ember">{t("tonight.eyebrow")}</Eyebrow>
           <SectionHeading id="tonight-heading">
-            Three people. Every evening. <em className="italic text-vf-ember">Chosen, not swiped.</em>
+            {t("tonight.heading")} <em className="italic text-vf-ember">{t("tonight.accent")}</em>
           </SectionHeading>
           <p className="mt-4 text-[16px] md:text-[17px] leading-[1.6] text-vf-muted max-w-[46ch]">
-            At seven, your twin brings you three people it has already talked to, each with the reason it thinks
-            you'd click. No endless feed. Just three good reasons to say hello.
+            {t("tonight.body")}
           </p>
         </Reveal>
         <Reveal delay={100}>
           <div className="mt-8 rounded-[24px] border border-vf-line bg-vf-surface px-5 py-4 inline-flex flex-col" data-testid="tonight-countdown">
-            {t.out ? (
+            {tonight.out ? (
               <>
-                <span className="font-display text-[34px] sm:text-[40px] leading-none text-vf-text">Out now</span>
-                <span className="mt-2 text-[13.5px] text-vf-muted">Tonight's three have arrived. The next three come tomorrow at 19:00.</span>
+                <span className="font-display text-[34px] sm:text-[40px] leading-none text-vf-text">{t("tonight.outNow")}</span>
+                <span className="mt-2 text-[13.5px] text-vf-muted">{t("tonight.arrived")}</span>
               </>
             ) : (
               <>
                 <span className="font-mono tabular-nums text-vf-text leading-none" style={{ fontSize: "clamp(38px, 7vw, 56px)", letterSpacing: "-0.02em" }}>
-                  {t.clock}
+                  {tonight.clock}
                 </span>
-                <span className="mt-2 text-[13.5px] text-vf-muted">until tonight's three · 19:00 Harare time</span>
+                <span className="mt-2 text-[13.5px] text-vf-muted">{t("tonight.until")}</span>
               </>
             )}
           </div>
@@ -125,7 +127,7 @@ export function TonightsThreeTeaser() {
               className="inline-flex items-center gap-2 rounded-full bg-vf-ember text-white font-semibold h-[52px] px-7 text-[15.5px] btn-press hover:bg-[var(--vf-ember-soft)] transition-colors"
               data-testid="button-tonight-join"
             >
-              Get your three <ArrowRight className="w-4 h-4" />
+              {t("tonight.cta")} <ArrowRight className="w-4 h-4" />
             </button>
           </div>
         </Reveal>
@@ -154,11 +156,11 @@ export function TonightsThreeTeaser() {
                 </div>
                 {i === 1 && (
                   <span className="absolute top-3 left-1/2 -translate-x-1/2 rounded-full px-2.5 py-1 font-mono text-[9.5px] uppercase tracking-[0.14em]" style={{ background: "rgba(12,9,16,0.6)", color: "#F5F0EA" }}>
-                    Example
+                    {t("tonight.example")}
                   </span>
                 )}
                 <p className={`absolute bottom-2.5 sm:bottom-3 text-[11.5px] sm:text-[13px] leading-[1.35] ${i === 0 ? "left-2.5 right-4 sm:left-3 sm:right-6" : i === 2 ? "left-4 right-2.5 sm:left-6 sm:right-3" : "left-2.5 right-2.5 sm:left-3 sm:right-3"}`} style={{ color: "#F5F0EA" }}>
-                  {c.reason}
+                  {t(c.reason)}
                 </p>
               </div>
             </div>

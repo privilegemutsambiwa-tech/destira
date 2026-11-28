@@ -23,14 +23,15 @@ import { avatarColor } from "@/lib/avatar-color";
 import { haptic } from "@/lib/haptics";
 import { PurchaseSheet } from "@/components/purchase-sheet";
 import { SINGLE_LABEL, SINGLE_PRICE_CENTS, singlePrice } from "@shared/single-purchases";
+import { useT } from "@/lib/i18n";
 
 type TabType = "waiting" | "asked";
 
 // One name per thing (docs/destira-upgrade-prompt.md §6.2): the tab bar says
 // Likes, so the page and its tabs say it too.
-const TABS: { label: string; value: TabType }[] = [
-  { label: "Liked you", value: "waiting" },
-  { label: "You liked", value: "asked" },
+const TABS: { label: "likes.likedYou" | "likes.youLiked"; value: TabType }[] = [
+  { label: "likes.likedYou", value: "waiting" },
+  { label: "likes.youLiked", value: "asked" },
 ];
 
 function InterestRow({
@@ -102,6 +103,7 @@ function InterestRow({
 }
 
 function MeetButton({ onClick, pending }: { onClick: () => void; pending?: boolean }) {
+  const { t } = useT();
   return (
     <button
       onClick={(e) => { e.stopPropagation(); onClick(); }}
@@ -109,12 +111,13 @@ function MeetButton({ onClick, pending }: { onClick: () => void; pending?: boole
       className="vf-press inline-flex items-center justify-center rounded-full bg-vf-ember text-vf-ink font-semibold px-4 min-h-[44px] text-[14px] transition-colors hover:bg-[var(--vf-ember-soft)] disabled:opacity-40"
       data-testid="button-meet"
     >
-      {pending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "Accept"}
+      {pending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : t("likes.accept")}
     </button>
   );
 }
 
 function PassButton({ onClick, pending }: { onClick: () => void; pending?: boolean }) {
+  const { t } = useT();
   return (
     <button
       onClick={(e) => { e.stopPropagation(); onClick(); }}
@@ -122,7 +125,7 @@ function PassButton({ onClick, pending }: { onClick: () => void; pending?: boole
       className="text-[13px] font-medium text-vf-muted hover:text-vf-text px-2.5 min-h-[44px] rounded-full transition-colors duration-150 hover:bg-[var(--vf-elevated)] disabled:opacity-40"
       data-testid="button-pass"
     >
-      Pass
+      {t("likes.pass")}
     </button>
   );
 }
@@ -144,7 +147,8 @@ function LikeCard({
   index: number;
 }) {
   const reduce = useReducedMotion();
-  const name: string = like.profile?.displayName || "Someone";
+  const { t } = useT();
+  const name: string = like.profile?.displayName || t("likes.someone");
   const first = name.split(/\s+/)[0];
   const photo: string | null = like.profile?.coverPhotoUrl || like.profile?.photoUrl || null;
   return (
@@ -159,7 +163,7 @@ function LikeCard({
         type="button"
         onClick={onOpen}
         className="absolute inset-0 w-full h-full text-left"
-        aria-label={`Open ${name}'s profile`}
+        aria-label={t("likes.open", { name })}
         data-testid={`row-like-${like.matchId}-open`}
       >
         {photo ? (
@@ -182,7 +186,7 @@ function LikeCard({
           className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 h-6 px-2 rounded-full text-[11.5px] font-semibold bg-vf-ember text-vf-ink"
           data-testid={`badge-super-${like.matchId}`}
         >
-          <Star className="w-3 h-3" fill="currentColor" strokeWidth={0} /> Super like
+          <Star className="w-3 h-3" fill="currentColor" strokeWidth={0} /> {t("likes.superLike")}
         </span>
       )}
       <div className="absolute left-2 right-2 bottom-2 flex gap-2">
@@ -191,7 +195,7 @@ function LikeCard({
           disabled={busy}
           className="vf-press w-11 h-11 shrink-0 rounded-full flex items-center justify-center backdrop-blur-md disabled:opacity-50"
           style={{ background: "rgba(12,9,16,.55)", color: "#F5F0EA", border: "1px solid rgba(255,255,255,.18)" }}
-          aria-label={`Pass on ${first}`}
+          aria-label={t("dock.pass", { name: first })}
           data-testid="button-pass"
         >
           <X className="w-5 h-5" />
@@ -200,10 +204,10 @@ function LikeCard({
           onClick={onLike}
           disabled={busy}
           className="vf-press flex-1 h-11 rounded-full inline-flex items-center justify-center gap-1.5 bg-vf-ember text-vf-ink font-semibold text-[14px] disabled:opacity-50"
-          aria-label={`Like ${first} back`}
+          aria-label={t("likes.likeBackLabel", { name: first })}
           data-testid="button-meet"
         >
-          <Heart className="w-4 h-4" fill="currentColor" strokeWidth={0} /> Like back
+          <Heart className="w-4 h-4" fill="currentColor" strokeWidth={0} /> {t("likes.likeBack")}
         </button>
       </div>
     </motion.div>
@@ -212,6 +216,7 @@ function LikeCard({
 
 /** Free members: the count is real, the faces wait (§7.11). */
 function MaskedLikes({ count, onPlans, onBuy }: { count: number; onPlans: () => void; onBuy: () => void }) {
+  const { t } = useT();
   const tiles = Math.min(Math.max(count, 2), 6);
   return (
     <div data-testid="masked-asks">
@@ -231,16 +236,16 @@ function MaskedLikes({ count, onPlans, onBuy }: { count: number; onPlans: () => 
       </div>
       <div className="mt-5 rounded-[20px] border border-vf-gold/35 bg-vf-gold/[0.06] p-5">
         <p className="vf-h3 text-vf-text">
-          {count === 1 ? "Someone likes you." : `${count} people like you.`}
+          {count === 1 ? t("likes.count1") : t("likes.countN", { n: count })}
         </p>
         <p className="vf-small text-vf-muted mt-1.5">
-          They're also mixed into your Discover: like them there and it's a match straight away. Spark shows you exactly who, so you can decide here.
+          {t("likes.maskedBody")}
         </p>
         <VfButton variant="premium" size="sm" className="mt-4" onClick={onPlans} data-testid="button-see-who-asked">
-          See Spark
+          {t("likes.seeSpark")}
         </VfButton>
         <button type="button" onClick={onBuy} className="block mt-3 vf-small text-vf-muted underline underline-offset-2 hover:text-vf-text" data-testid="button-buy-likes-pass">
-          Or just see them for 24 hours, {singlePrice("likes_pass")}
+          {t("likes.buyPass", { price: singlePrice("likes_pass") })}
         </button>
       </div>
     </div>
@@ -248,12 +253,13 @@ function MaskedLikes({ count, onPlans, onBuy }: { count: number; onPlans: () => 
 }
 
 function ErrorState({ onRetry }: { onRetry: () => void }) {
+  const { t } = useT();
   return (
     <div className="text-center py-20 px-6">
-      <p className="font-serif text-vf-text mb-2" style={{ fontSize: "22px" }}>Couldn't load this.</p>
-      <p className="text-sm text-vf-muted max-w-xs mx-auto">Check your connection and try again.</p>
+      <p className="font-serif text-vf-text mb-2" style={{ fontSize: "22px" }}>{t("likes.cantLoad")}</p>
+      <p className="text-sm text-vf-muted max-w-xs mx-auto">{t("common.checkConnection")}</p>
       <button onClick={onRetry} className="mt-4 text-sm font-medium text-vf-ember" data-testid="button-retry">
-        Try again
+        {t("common.tryAgain")}
       </button>
     </div>
   );
@@ -261,6 +267,7 @@ function ErrorState({ onRetry }: { onRetry: () => void }) {
 
 function LikesEmpty({ title, body }: { title: string; body: string }) {
   const [, setLocation] = useLocation();
+  const { t } = useT();
   return (
     <div className="pb-6">
       <EmptyState
@@ -269,11 +276,11 @@ function LikesEmpty({ title, body }: { title: string; body: string }) {
         body={body}
         action={
           <VfButton variant="secondary" onClick={() => setLocation("/discover")} data-testid="link-discover">
-            Go to Discover
+            {t("likes.goDiscover")}
           </VfButton>
         }
       />
-      <PeopleWhoFit from="/matches" title="Meanwhile, three people who fit" />
+      <PeopleWhoFit from="/matches" title={t("likes.meanwhile")} />
     </div>
   );
 }
@@ -282,6 +289,7 @@ export default function Matches() {
   const [activeTab, setActiveTab] = useState<TabType>("waiting");
   const [, setLocation] = useLocation();
   const { toast } = useToast();
+  const { t } = useT();
   const [celebrating, setCelebrating] = useState<{
     matchId: number;
     otherUserId?: string;
@@ -312,7 +320,7 @@ export default function Matches() {
   const waitingCount = likes.length + pendingRequests.length + intros.length;
   const waitingLoading = incomingLoading || crLoading;
 
-  const err = () => toast({ title: "Something went wrong", variant: "destructive" });
+  const err = () => toast({ title: t("common.somethingWrong"), variant: "destructive" });
 
   const acceptLike = async (like: any) => {
     try {
@@ -320,7 +328,7 @@ export default function Matches() {
       setCelebrating({
         matchId: r?.matchId ?? like.matchId,
         otherUserId: like.fromUserId,
-        name: like.profile?.displayName || "them",
+        name: like.profile?.displayName || t("first.them"),
         photoUrl: like.profile?.coverPhotoUrl || like.profile?.photoUrl,
       });
     } catch {
@@ -352,7 +360,7 @@ export default function Matches() {
         setCelebrating({
           matchId: r.matchId,
           otherUserId: req.requesterId,
-          name: req.senderNickname || "them",
+          name: req.senderNickname || t("first.them"),
           photoUrl: req.senderAvatarUrl,
         });
       }
@@ -373,17 +381,18 @@ export default function Matches() {
     <LayoutShell>
       <div className="mb-5">
         <h1 className="vf-h1 text-vf-text" data-testid="text-interest-title">
-          Likes
+          {t("likes.title")}
         </h1>
       </div>
 
       <UnderlineTabs
-        label="Likes"
+        label={t("likes.title")}
         className="mb-6"
         value={activeTab}
         onChange={setActiveTab}
         options={TABS.map((tab) => ({
           ...tab,
+          label: t(tab.label),
           count: tab.value === "waiting" ? waitingCount : asks.length,
           testId: `tab-${tab.value}`,
         }))}
@@ -406,14 +415,14 @@ export default function Matches() {
           <ErrorState onRetry={() => refetchIncoming()} />
         ) : waitingCount === 0 ? (
           <LikesEmpty
-            title="Nobody's waiting on you yet."
-            body="Your twin is talking to people tonight. When someone likes you, they show up here."
+            title={t("likes.emptyIn")}
+            body={t("likes.emptyInBody")}
           />
         ) : (
           <div data-testid="list-waiting">
             {intros.length > 0 && (
               <div className="mb-6" data-testid="list-intros">
-                <div className="vf-label text-vf-faint mb-2">Introductions</div>
+                <div className="vf-label text-vf-faint mb-2">{t("likes.intros")}</div>
                 <div className="flex flex-col gap-3">
                   {intros.map((intro) => (
                     <IntroCard
@@ -451,18 +460,18 @@ export default function Matches() {
             )}
             {incoming?.likesPassUntil && (
               <p className="mt-3 vf-small text-vf-faint" data-testid="likes-pass-until">
-                You can see who liked you until {new Date(incoming.likesPassUntil).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })}.
+                {t("likes.passUntil", { when: new Date(incoming.likesPassUntil).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" }) })}
               </p>
             )}
             {pendingRequests.length > 0 && (
               <div className="mt-6">
-                <div className="vf-label text-vf-faint mb-2">Want to chat</div>
+                <div className="vf-label text-vf-faint mb-2">{t("likes.wantChat")}</div>
                 {pendingRequests.map((req: any) => (
                   <InterestRow
                     key={`req-${req.id}`}
-                    name={req.senderNickname || "Someone"}
+                    name={req.senderNickname || t("likes.someone")}
                     photoUrl={req.senderAvatarUrl}
-                    sub="Asked to chat from a Lounge"
+                    sub={t("likes.fromLounge")}
                     testId={`row-request-${req.id}`}
                     right={
                       <>
@@ -495,28 +504,28 @@ export default function Matches() {
           <ErrorState onRetry={() => refetchOutgoing()} />
         ) : asks.length === 0 ? (
           <LikesEmpty
-            title="You haven't liked anyone yet."
-            body="When you like someone, they show up here with where it stands."
+            title={t("likes.emptyOut")}
+            body={t("likes.emptyOutBody")}
           />
         ) : (
           <div data-testid="list-asked">
             {asks.map((ask: any) => {
               const status =
                 ask.status === "matched"
-                  ? { label: "They said yes", action: () => setLocation(`/chat/${ask.matchId}?from=/matches`) }
+                  ? { label: t("likes.saidYes"), action: () => setLocation(`/chat/${ask.matchId}?from=/matches`) }
                   : ask.status === "pending"
-                    ? { label: "Waiting", action: null }
-                    : { label: "Passed", action: null };
+                    ? { label: t("likes.waiting"), action: null }
+                    : { label: t("likes.passed"), action: null };
               const her = ask.profile?.gender === "Female";
               return (
                 <InterestRow
                   key={`ask-${ask.matchId}`}
-                  name={ask.profile?.displayName || "Someone"}
+                  name={ask.profile?.displayName || t("likes.someone")}
                   age={ask.profile?.age}
                   photoUrl={ask.profile?.coverPhotoUrl || ask.profile?.photoUrl}
-                  sub={ask.status === "matched" ? "It's mutual" : ask.status === "pending" ? "Waiting for them" : "Not this time"}
+                  sub={ask.status === "matched" ? t("likes.mutual") : ask.status === "pending" ? t("likes.waitingThem") : t("likes.notThisTime")}
                   onOpen={ask.toUserId ? () => setLocation(withFrom(`/u/${ask.toUserId}`, "/matches")) : undefined}
-                  hoverLabel={status.action ? undefined : her ? "Her profile →" : "Their profile →"}
+                  hoverLabel={status.action ? undefined : her ? t("likes.herProfile") : t("likes.theirProfile")}
                   testId={`row-ask-${ask.matchId}`}
                   right={
                     status.action ? (
@@ -525,7 +534,7 @@ export default function Matches() {
                         className="vf-press text-[14px] font-medium text-vf-ember hover:text-vf-text px-3 min-h-[44px] transition-colors"
                         data-testid="button-open-chat"
                       >
-                        Chat →
+                        {t("likes.chat")}
                       </button>
                     ) : (
                       <span className="vf-label text-vf-faint">{status.label}</span>
@@ -551,15 +560,15 @@ export default function Matches() {
         onOpenChange={setBuyingPass}
         kind="likes_pass"
         refId={1}
-        title="See who liked you"
+        title={t("likes.passSheet")}
         label={SINGLE_LABEL.likes_pass}
         cents={SINGLE_PRICE_CENTS.likes_pass}
-        note="Everyone who likes you, with names and photos, for the next 24 hours. Nothing renews."
+        note={t("likes.passNote")}
         onPaid={() => {
           setBuyingPass(false);
           qc.invalidateQueries({ queryKey: ["/api/likes/incoming"] });
           qc.invalidateQueries({ queryKey: ["/api/gate", "see_who_asked"] });
-          toast({ title: "Here they are", description: "You can see who liked you for the next 24 hours." });
+          toast({ title: t("likes.hereThey"), description: t("likes.hereTheyBody") });
         }}
       />
     </LayoutShell>
@@ -581,7 +590,8 @@ type Intro = {
 /** A Crown introduction: who, their note, and two plain choices. Declining
  *  is silent; they aren't told. */
 function IntroCard({ intro, onOpen, onAccept, onDecline, busy }: { intro: Intro; onOpen: () => void; onAccept: () => void; onDecline: () => void; busy: boolean }) {
-  const name = intro.displayName || "Someone";
+  const { t } = useT();
+  const name = intro.displayName || t("likes.someone");
   return (
     <div className="rounded-[20px] p-[1.5px]" style={{ background: CROWN_GRADIENT }} data-testid={`card-intro-${intro.matchId}`}>
       <div className="rounded-[18.5px] bg-vf-surface p-4">
@@ -597,20 +607,20 @@ function IntroCard({ intro, onOpen, onAccept, onDecline, busy }: { intro: Intro;
               <CrownBadge userId={intro.fromUserId} size={22} />
             </div>
             <div className="text-[12.5px] text-vf-muted truncate">
-              {intro.isVerified ? "Verified" : ""}{intro.isVerified && intro.location ? " · " : ""}{intro.location ?? ""}
+              {intro.isVerified ? t("common.verified") : ""}{intro.isVerified && intro.location ? " · " : ""}{intro.location ?? ""}
             </div>
           </div>
         </button>
         <p className="mt-3 text-[15px] text-vf-text leading-[1.5] whitespace-pre-line" data-testid="text-intro-note">"{intro.note}"</p>
         <div className="mt-4 flex gap-2">
           <VfButton variant="secondary" className="flex-1" disabled={busy} onClick={onDecline} data-testid={`button-decline-intro-${intro.matchId}`}>
-            Not for me
+            {t("likes.notForMe")}
           </VfButton>
           <VfButton className="flex-1" disabled={busy} onClick={onAccept} leading={<Heart className="w-4 h-4" fill="currentColor" strokeWidth={0} />} data-testid={`button-accept-intro-${intro.matchId}`}>
-            Like back
+            {t("likes.likeBack")}
           </VfButton>
         </div>
-        <p className="mt-2 text-[11.5px] text-vf-faint text-center">If it's not for you, they won't be told.</p>
+        <p className="mt-2 text-[11.5px] text-vf-faint text-center">{t("likes.notTold")}</p>
       </div>
     </div>
   );

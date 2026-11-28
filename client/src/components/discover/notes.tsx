@@ -7,12 +7,14 @@ import { apiRequest } from "@/lib/queryClient";
 import { useLocation } from "wouter";
 import { useToast } from "@/hooks/use-toast";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useT } from "@/lib/i18n";
 
 /** Discover's notes (docs/destira-upgrade-prompt.md §5.4): one at a time,
  *  below the deck, never above a person. Same server-side dismissals and the
  *  same conditions the three separate strips used to have. */
 export function DiscoverNotes() {
   const [, navigate] = useLocation();
+  const { t } = useT();
   const { data: r } = useTwinReadiness();
   const { data: completion } = useProfileCompletion();
   const nextTask = completion?.tasks.find((t: { completed: boolean }) => !t.completed);
@@ -21,9 +23,9 @@ export function DiscoverNotes() {
       kind: "twin_disclosure_intro",
       priority: NOTE_PRIORITY.safety,
       tone: "twin",
-      eyebrow: "Your twin",
-      body: "Your twin talks to people who are deciding about you. You choose what it may say.",
-      action: { label: "Set the boundaries", onClick: () => navigate("/twin-disclosure"), testId: "link-disclosure-intro" },
+      eyebrow: t("notes.twin"),
+      body: t("notes.disclosure"),
+      action: { label: t("notes.setBoundaries"), onClick: () => navigate("/twin-disclosure"), testId: "link-disclosure-intro" },
       testId: "strip-disclosure-intro",
     },
     {
@@ -31,25 +33,23 @@ export function DiscoverNotes() {
       priority: NOTE_PRIORITY.setup,
       when: !!r && !r.discoverStripDismissed && r.pct < 50,
       tone: "twin",
-      eyebrow: "Your twin",
-      body: r
-        ? `I'm answering interviews with ${r.answeredCount === 1 ? "one answer" : `${r.answeredCount} answers`} to work from. A few more and I can speak for you properly.`
-        : null,
-      action: { label: "Answer a few more", onClick: () => navigate("/onboarding"), testId: "link-readiness-strip" },
+      eyebrow: t("notes.twin"),
+      body: r ? (r.answeredCount === 1 ? t("notes.ready1") : t("notes.readyN", { n: r.answeredCount })) : null,
+      action: { label: t("notes.answerMore"), onClick: () => navigate("/onboarding"), testId: "link-readiness-strip" },
       testId: "strip-readiness",
     },
     {
       kind: "profile_completion_nudge",
       priority: NOTE_PRIORITY.tip,
       when: !!completion && completion.score < 80,
-      eyebrow: `Profile ${completion?.score ?? 0}%`,
+      eyebrow: t("notes.profile", { n: completion?.score ?? 0 }),
       body: (
         <>
-          A complete profile gets more likes and shows up more
+          {t("notes.profileBody")}
           {nextTask ? <>: {nextTask.benefit.toLowerCase()}.</> : "."}
         </>
       ),
-      action: { label: "Finish your profile", onClick: () => navigate("/profile"), testId: "link-profile-completion" },
+      action: { label: t("notes.finishProfile"), onClick: () => navigate("/profile"), testId: "link-profile-completion" },
       testId: "strip-profile-completion",
     },
   ];
@@ -66,22 +66,23 @@ export function ExpandSearchOptions({ userLat, userLng }: { userLat: number | nu
   const { data, isLoading } = useDiscoverExpandOptions(true, userLat, userLng);
   const qc = useQueryClient();
   const { toast } = useToast();
+  const { t } = useT();
   const apply = useMutation({
     mutationFn: (body: Record<string, number>) => apiRequest("POST", "/api/settings/discovery", body),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["/api/profiles/me"] });
       qc.invalidateQueries({ queryKey: ["/api/profiles/discover"] });
       qc.invalidateQueries({ queryKey: ["/api/profiles/discover/expand-options"] });
-      toast({ title: "Search widened" });
+      toast({ title: t("expand.done") });
     },
-    onError: () => toast({ title: "Couldn't update that", variant: "destructive" }),
+    onError: () => toast({ title: t("expand.failed"), variant: "destructive" }),
   });
 
   if (isLoading || !data || (!data.distance && !data.age)) return null;
 
   return (
     <div className="mt-6 pt-6 border-t border-vf-line flex flex-col gap-3">
-      <p className="text-[13px] text-vf-muted">Nobody left within your current preferences. Want to see more?</p>
+      <p className="text-[13px] text-vf-muted">{t("expand.none")}</p>
       <div className="flex flex-col gap-2">
         {data.distance?.options.map((o) => (
           <button
@@ -91,7 +92,7 @@ export function ExpandSearchOptions({ userLat, userLng }: { userLat: number | nu
             className="h-11 rounded-full border border-vf-line text-[13.5px] text-vf-text hover:border-vf-text/25 transition-colors disabled:opacity-50"
             data-testid={`button-expand-distance-${o.km}`}
           >
-            Extend to {o.km}km away <span className="text-vf-muted">(+{o.additionalCount})</span>
+            {t("expand.distance", { km: o.km })} <span className="text-vf-muted">(+{o.additionalCount})</span>
           </button>
         ))}
         {data.age?.options.map((o) => (
@@ -102,7 +103,7 @@ export function ExpandSearchOptions({ userLat, userLng }: { userLat: number | nu
             className="h-11 rounded-full border border-vf-line text-[13.5px] text-vf-text hover:border-vf-text/25 transition-colors disabled:opacity-50"
             data-testid={`button-expand-age-${o.min}-${o.max}`}
           >
-            Widen age range to {o.min}–{o.max} <span className="text-vf-muted">(+{o.additionalCount})</span>
+            {t("expand.age", { min: o.min, max: o.max })} <span className="text-vf-muted">(+{o.additionalCount})</span>
           </button>
         ))}
       </div>

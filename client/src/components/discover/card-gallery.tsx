@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, Maximize2 } from "lucide-react";
 import { PhotoLightbox } from "@/components/photo-lightbox";
 import { avatarColor } from "@/lib/avatar-color";
 import { dataSaverOn, photoForSaver } from "@/lib/data-saver";
+import { useT } from "@/lib/i18n";
 
 export function formatDistance(km: number): string {
   if (km < 1) return "Less than 1km away";
@@ -18,12 +19,12 @@ export function formatDistance(km: number): string {
 // from things that are true (server/click-reasons.ts).
 
 /** "Good evening", by the member's own clock. */
-export function greetingFor(d: Date): string {
+export function greetingFor(d: Date): "greet.late" | "greet.morning" | "greet.afternoon" | "greet.evening" {
   const h = d.getHours();
-  if (h < 5) return "Up late";
-  if (h < 12) return "Good morning";
-  if (h < 17) return "Good afternoon";
-  return "Good evening";
+  if (h < 5) return "greet.late";
+  if (h < 12) return "greet.morning";
+  if (h < 17) return "greet.afternoon";
+  return "greet.evening";
 }
 
 export type GalleryPhoto = {
@@ -40,6 +41,7 @@ export type GalleryPhoto = {
 // segment ticks up top, tap the left/right third, arrow keys, hover chevrons on
 // desktop. Stepping never advances the profile; it only moves within this card.
 export function CardGallery({ photos, initial, seed }: { photos: GalleryPhoto[]; initial: string; seed?: string }) {
+  const { t } = useT();
   const [idx, setIdx] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const count = photos.length;
@@ -115,20 +117,20 @@ export function CardGallery({ photos, initial, seed }: { photos: GalleryPhoto[];
           <button
             type="button"
             onClick={() => go(-1)}
-            aria-label="Previous photo"
+            aria-label={t("card.prevPhoto")}
             className="absolute left-0 top-14 bottom-0 w-1/3 z-10 focus:outline-none"
           />
           <button
             type="button"
             onClick={() => go(1)}
-            aria-label="Next photo"
+            aria-label={t("card.nextPhoto")}
             className="absolute right-0 top-14 bottom-0 w-1/3 z-10 focus:outline-none"
           />
 
           <button
             type="button"
             onClick={() => go(-1)}
-            aria-label="Previous photo"
+            aria-label={t("card.prevPhoto")}
             className="hidden md:flex absolute left-2 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
             style={{ background: "rgba(0,0,0,0.45)", backdropFilter: "blur(6px)" }}
           >
@@ -137,7 +139,7 @@ export function CardGallery({ photos, initial, seed }: { photos: GalleryPhoto[];
           <button
             type="button"
             onClick={() => go(1)}
-            aria-label="Next photo"
+            aria-label={t("card.nextPhoto")}
             className="hidden md:flex absolute right-2 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
             style={{ background: "rgba(0,0,0,0.45)", backdropFilter: "blur(6px)" }}
           >
@@ -153,7 +155,7 @@ export function CardGallery({ photos, initial, seed }: { photos: GalleryPhoto[];
       <button
         type="button"
         onClick={(e) => { e.stopPropagation(); setLightboxOpen(true); }}
-        aria-label="View full photo"
+        aria-label={t("card.fullPhoto")}
         className="absolute bottom-3 left-3 z-20 w-8 h-8 rounded-full flex items-center justify-center"
         style={{ background: "rgba(0,0,0,0.45)", backdropFilter: "blur(6px)" }}
         data-testid="button-expand-photo"

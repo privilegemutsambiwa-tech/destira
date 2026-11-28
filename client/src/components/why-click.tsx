@@ -8,6 +8,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { useQuery } from "@tanstack/react-query";
 import { ResonanceGlyph, VfButton, VfSheet } from "@/components/ui-vf";
 import { ease } from "@/lib/motion";
+import { useT } from "@/lib/i18n";
 
 export type ClickReason = { kind: string; text: string };
 
@@ -29,19 +30,20 @@ export function WhyYouMightClick({ name, reasons, onAsk }: { name: string; reaso
   const [open, setOpen] = useState(false);
   const reduce = useReducedMotion();
   if (!reasons.length) return null;
-  const first = name.trim().split(/\s+/)[0] || "them";
+  const { t } = useT();
+  const first = name.trim().split(/\s+/)[0] || t("first.them");
   return (
     <div data-testid="why-click">
       <div className="flex items-center justify-between gap-3 mb-2.5">
         <div className="vf-label text-vf-mint flex items-center gap-1.5">
-          <ResonanceGlyph size={16} /> Why you might click
+          <ResonanceGlyph size={16} /> {t("click.eyebrow")}
         </div>
         <button
           onClick={() => setOpen(true)}
           className="vf-small text-vf-muted hover:text-vf-text transition-colors min-h-[32px] px-1"
           data-testid="button-why-click"
         >
-          Why these?
+          {t("click.whyThese")}
         </button>
       </div>
       <ul className="flex flex-col gap-2">
@@ -62,12 +64,12 @@ export function WhyYouMightClick({ name, reasons, onAsk }: { name: string; reaso
         open={open}
         onOpenChange={setOpen}
         tone="twin"
-        eyebrow="Why you might click"
-        title={`You and ${first}`}
+        eyebrow={t("click.eyebrow")}
+        title={t("click.title", { name: first })}
         data-testid="sheet-why-click"
         footer={
           <VfButton variant="twin" fullWidth onClick={() => { setOpen(false); onAsk(); }}>
-            Ask {first.length > 10 ? "their" : `${first}'s`} twin
+            {first.length > 10 ? t("click.askTheir") : t("click.askNamed", { name: first })}
           </VfButton>
         }
       >
@@ -80,11 +82,10 @@ export function WhyYouMightClick({ name, reasons, onAsk }: { name: string; reaso
           ))}
         </ul>
         <p className="vf-small text-vf-muted">
-          Destira doesn't give people a compatibility score. A number like that would be a guess. These are only things that are true:
-          what you both put on your profiles, and whether they've been around lately.
+          {t("click.noScore")}
         </p>
         <p className="vf-small text-vf-muted mt-3">
-          To get a feel for how {first} thinks, ask their twin. It answers from what {first} told it.
+          {t("click.feel", { name: first })}
         </p>
       </VfSheet>
     </div>

@@ -11,6 +11,7 @@ import { Link } from "wouter";
 import { useProfile } from "@/hooks/use-profiles";
 import { greetingFor } from "./card-gallery";
 import { StoriesCarousel } from "./stories-carousel";
+import { useT } from "@/lib/i18n";
 
 // One read a day, so there is no feed to filter — the only scope that has
 // backend support today is distance. "Within 20km" toggles between the
@@ -26,6 +27,7 @@ export function getInitialFilter(): FilterChip {
 }
 
 function ScopePill({ active, onToggle }: { active: boolean; onToggle: () => void }) {
+  const { t } = useT();
   return (
     <button
       onClick={onToggle}
@@ -37,7 +39,7 @@ function ScopePill({ active, onToggle }: { active: boolean; onToggle: () => void
       }`}
       data-testid="chip-nearby"
     >
-      <MapPin className="w-3.5 h-3.5" /> Within 20 km
+      <MapPin className="w-3.5 h-3.5" /> {t("disc.nearby")}
     </button>
   );
 }
@@ -46,6 +48,7 @@ function ScopePill({ active, onToggle }: { active: boolean; onToggle: () => void
  *  a greeting, the twin orb; then the scope and the first-day chip;
  *  Tonight's three as one row or one line; stories only when new. */
 export function DiscoverTopBar({ filter, onScope, name }: { filter: FilterChip; onScope: () => void; name: string | null }) {
+  const { t } = useT();
   const now = new Date();
   const date = now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
   const { data: seats } = useMySeats();
@@ -57,7 +60,7 @@ export function DiscoverTopBar({ filter, onScope, name }: { filter: FilterChip; 
         <div className="flex-1 min-w-0">
           <div className="vf-label text-vf-faint" data-testid="text-discover-date">{date}</div>
           <h1 className="vf-h1 text-vf-text mt-1 truncate" data-testid="text-discover-greeting">
-            {greetingFor(now)}{name ? `, ${name}` : ""}
+            {t(greetingFor(now))}{name ? `, ${name}` : ""}
           </h1>
         </div>
         <TwinOrbButton />
@@ -70,7 +73,7 @@ export function DiscoverTopBar({ filter, onScope, name }: { filter: FilterChip; 
               className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-vf-mint/40 text-vf-mint text-[13px] cursor-pointer hover:bg-vf-mint/[0.08]"
               data-testid="chip-friends"
             >
-              <Users className="w-3.5 h-3.5" /> Friends
+              <Users className="w-3.5 h-3.5" /> {t("disc.friends")}
             </span>
           </Link>
         )}
@@ -86,13 +89,14 @@ export function DiscoverTopBar({ filter, onScope, name }: { filter: FilterChip; 
 // The way out of "Within 20km" — the pill toggles it too, but a nearby-only
 // deck should have an obvious back, the same as every other scoped screen.
 export function BackToEveryone({ onBack }: { onBack: () => void }) {
+  const { t } = useT();
   return (
     <button
       onClick={onBack}
       className="inline-flex items-center gap-1 -ml-1 mb-3 text-[13px] text-vf-muted hover:text-vf-text transition-colors"
       data-testid="button-discover-back"
     >
-      <ChevronLeft className="w-4 h-4" /> Back to everyone
+      <ChevronLeft className="w-4 h-4" /> {t("disc.backToEveryone")}
     </button>
   );
 }

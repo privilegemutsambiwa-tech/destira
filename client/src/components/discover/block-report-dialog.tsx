@@ -2,6 +2,7 @@
 // reason and the photo it's about.
 
 import type { GalleryPhoto } from "./card-gallery";
+import { useT } from "@/lib/i18n";
 
 export function BlockReportDialog({
   confirm, name, photos, reportReason, setReportReason, reportPhotoId, setReportPhotoId, onClose, onConfirm,
@@ -16,6 +17,8 @@ export function BlockReportDialog({
   onClose: () => void;
   onConfirm: () => void;
 }) {
+  const { t } = useT();
+  const who = name || t("common.thisPerson");
   return (
       <div
         className="fixed inset-0 flex items-center justify-center z-[100] p-4"
@@ -27,26 +30,26 @@ export function BlockReportDialog({
           onClick={(e) => e.stopPropagation()}
         >
           <h2 className="font-serif font-normal text-[20px] text-vf-text mb-1.5">
-            {confirm === "block" ? `Block ${name || "this person"}?` : `Report ${name || "this person"}?`}
+            {confirm === "block" ? t("report.blockQ", { name: who }) : t("report.reportQ", { name: who })}
           </h2>
           <p className="text-[13.5px] leading-relaxed text-vf-muted mb-4">
             {confirm === "block"
-              ? "They won't see you in Discover and you won't see them. You can undo this in Settings."
-              : "This sends a record to our team for review. It also blocks them."}
+              ? t("report.blockBody")
+              : t("report.reportBody")}
           </p>
           {confirm === "report" && (
             <>
               <textarea
                 value={reportReason}
                 onChange={(e) => setReportReason(e.target.value)}
-                placeholder="What's going on? (optional)"
+                placeholder={t("report.reason")}
                 rows={3}
                 className="w-full mb-3 rounded-[12px] bg-vf-surface2 border border-vf-line p-3 text-[14px] text-vf-text placeholder:text-vf-faint resize-none outline-none focus:border-vf-text/25"
                 data-testid="input-report-reason"
               />
               {photos.some((p) => p.id != null) && (
                 <div className="mb-4">
-                  <p className="text-[12px] text-vf-faint mb-2">Is it a specific photo? (optional)</p>
+                  <p className="text-[12px] text-vf-faint mb-2">{t("report.photo")}</p>
                   <div className="flex gap-2 flex-wrap">
                     {photos.filter((p) => p.id != null).map((p) => (
                       <button
@@ -74,14 +77,14 @@ export function BlockReportDialog({
               className="flex-1 h-11 rounded-full border border-vf-text/14 text-[14px] text-vf-muted hover:text-vf-text transition-colors"
               data-testid="button-confirm-cancel"
             >
-              Cancel
+              {t("common.cancel")}
             </button>
             <button
               onClick={onConfirm}
               className="flex-1 h-11 rounded-full text-[14px] font-semibold bg-vf-ember text-vf-ink hover:bg-[var(--vf-ember-soft)] transition-colors"
               data-testid="button-confirm-action"
             >
-              {confirm === "block" ? "Block" : "Send report"}
+              {confirm === "block" ? t("disc.block") : t("report.send")}
             </button>
           </div>
         </div>

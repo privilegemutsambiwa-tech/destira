@@ -3,13 +3,17 @@
 import { useRef, useEffect, useState } from "react";
 import { HeartHandshake, RotateCcw } from "lucide-react";
 import { trackEvent } from "@/lib/pixel";
-import { LANDING_QUIZ, saveQuizAnswers, twinNote, type QuizAnswers } from "@/lib/landing-quiz";
+import { quizFor, saveQuizAnswers, twinNote, type QuizAnswers } from "@/lib/landing-quiz";
+import { useT } from "@/lib/i18n";
+import type { TKey } from "@shared/i18n";
 import { SignupButtons } from "./hero";
 import { usePrefersReducedMotion, Eyebrow } from "./shared";
 
 // ── 3 · The quiz ─────────────────────────────────────────────────────
 
 export function TwinQuiz() {
+  const { t } = useT();
+  const LANDING_QUIZ = quizFor(t);
   const [answers, setAnswers] = useState<QuizAnswers>({});
   const [i, setI] = useState(0);
   const started = useRef(false);
@@ -36,7 +40,7 @@ export function TwinQuiz() {
     setI(0);
   };
 
-  const note = done ? twinNote(answers) : null;
+  const note = done ? twinNote(answers, t) : null;
   const q = LANDING_QUIZ[Math.min(i, LANDING_QUIZ.length - 1)];
 
   return (
@@ -48,7 +52,7 @@ export function TwinQuiz() {
       {!done ? (
         <div key={i} className="animate-in fade-in slide-in-from-right-4 duration-300">
           <div className="flex items-center justify-between">
-            <Eyebrow tone="mint">Question {i + 1} of {LANDING_QUIZ.length}</Eyebrow>
+            <Eyebrow tone="mint">{t("quiz.progress", { n: i + 1, total: LANDING_QUIZ.length })}</Eyebrow>
             <div className="flex gap-1.5" aria-hidden="true">
               {LANDING_QUIZ.map((_, n) => (
                 <span key={n} className={`h-1.5 rounded-full transition-all ${n <= i ? "w-6 bg-vf-mint" : "w-3 bg-vf-text/15"}`} />
@@ -77,7 +81,7 @@ export function TwinQuiz() {
           </div>
           {i > 0 && (
             <button onClick={() => setI((n) => n - 1)} className="mt-4 text-[13px] text-vf-muted underline underline-offset-2">
-              Back
+              {t("common.back")}
             </button>
           )}
         </div>
@@ -85,22 +89,21 @@ export function TwinQuiz() {
         <div className="animate-in fade-in zoom-in-95 duration-500" data-testid="quiz-result">
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-vf-mint animate-pulse" aria-hidden="true" />
-            <Eyebrow tone="mint">Your twin's first note about you</Eyebrow>
+            <Eyebrow tone="mint">{t("quiz.noteEyebrow")}</Eyebrow>
           </div>
           <p className="font-serif text-vf-text mt-4" style={{ fontSize: "clamp(22px, 2.8vw, 28px)", lineHeight: 1.25 }}>
             “{note!.about}”
           </p>
           <p className="mt-4 text-[15.5px] leading-[1.6] text-vf-muted">
-            It would look for <span className="text-vf-text font-medium">{note!.looksFor}</span>, and talk to their twin
-            before you ever have to.
+            {t("quiz.looksForBefore")} <span className="text-vf-text font-medium">{note!.looksFor}</span>
+            {t("quiz.looksForAfter")}
           </p>
           <div className="mt-6 rounded-[16px] bg-vf-mint/10 border border-vf-mint/20 px-4 py-3 text-[14px] leading-[1.5] text-vf-text">
-            <b className="font-semibold">Your 3 answers are saved.</b> Create your free account and your twin starts with
-            them, already part-way to its first introductions.
+            <b className="font-semibold">{t("quiz.savedBold")}</b> {t("quiz.savedRest")}
           </div>
           <SignupButtons className="mt-5" testId="quiz" />
           <button onClick={restart} className="mt-4 text-[13px] text-vf-muted underline underline-offset-2">
-            Start over
+            {t("quiz.restart")}
           </button>
         </div>
       )}
@@ -112,34 +115,22 @@ export function TwinQuiz() {
 // A fictional member's twin, so visitors can feel how it answers, including
 // how it declines a topic its owner hasn't switched on.
 
-const ASK_EXAMPLES: { q: string; a: string; refused?: boolean }[] = [
-  {
-    q: "What's she like on a free weekend?",
-    a: "Saturday mornings she's at the Avondale market before nine. Afternoons are for her sister's kids. She keeps Sunday slow on purpose.",
-  },
-  {
-    q: "What would be a deal-breaker?",
-    a: "Someone who goes quiet instead of saying what's wrong. She'd rather have the hard conversation early than guess for a week.",
-  },
-  {
-    q: "How much does she earn?",
-    a: "That's not something she's switched on for me to discuss. If it matters, it's a question for her, later, in person.",
-    refused: true,
-  },
-  {
-    q: "Would we get on?",
-    a: "Probably on the things that matter: you both say what's bothering you straight away. You'd differ on pace. She plans, you improvise.",
-  },
+const ASK_EXAMPLES: { q: TKey; a: TKey; refused?: boolean }[] = [
+  { q: "ask.q1", a: "ask.a1" },
+  { q: "ask.q2", a: "ask.a2" },
+  { q: "ask.q3", a: "ask.a3", refused: true },
+  { q: "ask.q4", a: "ask.a4" },
 ];
 
 export function AskATwin() {
+  const { t } = useT();
   const reduce = usePrefersReducedMotion();
   const [active, setActive] = useState<number | null>(null);
   const [typed, setTyped] = useState("");
 
   useEffect(() => {
     if (active == null) return;
-    const full = ASK_EXAMPLES[active].a;
+    const full = t(ASK_EXAMPLES[active].a);
     if (reduce) {
       setTyped(full);
       return;
@@ -152,9 +143,10 @@ export function AskATwin() {
       if (n >= full.length) window.clearInterval(id);
     }, 16);
     return () => window.clearInterval(id);
-  }, [active, reduce]);
+  }, [active, reduce, t]);
 
-  const ex = active != null ? ASK_EXAMPLES[active] : null;
+  const ex0 = active != null ? ASK_EXAMPLES[active] : null;
+  const ex = ex0 ? { q: t(ex0.q), a: t(ex0.a), refused: ex0.refused } : null;
 
   return (
     <div className="rounded-[28px] border border-vf-line bg-vf-surface p-5 sm:p-7" data-testid="ask-a-twin">
@@ -169,8 +161,8 @@ export function AskATwin() {
           <span className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-vf-mint border-2 border-vf-surface" />
         </div>
         <div>
-          <div className="text-[15px] font-semibold text-vf-text">Rufaro's twin</div>
-          <div className="text-[12.5px] text-vf-muted">An example member · answers only what she allows</div>
+          <div className="text-[15px] font-semibold text-vf-text">{t("ask.twin")}</div>
+          <div className="text-[12.5px] text-vf-muted">{t("ask.sub")}</div>
         </div>
       </div>
 
@@ -192,21 +184,21 @@ export function AskATwin() {
             </div>
           </>
         ) : (
-          <p className="text-[14.5px] text-vf-muted">Tap a question below to ask her twin.</p>
+          <p className="text-[14.5px] text-vf-muted">{t("ask.tap")}</p>
         )}
       </div>
 
       <div className="mt-4 flex flex-wrap gap-2">
         {ASK_EXAMPLES.map((e, n) => (
           <button
-            key={e.q}
+            key={n}
             onClick={() => setActive(n)}
             className={`rounded-full border px-3.5 py-2 text-[13.5px] transition-colors btn-press ${
               active === n ? "border-vf-ember bg-vf-ember/10 text-vf-text" : "border-vf-line text-vf-text hover:border-vf-ember/50"
             }`}
             data-testid={`ask-chip-${n}`}
           >
-            {e.q}
+            {t(e.q)}
           </button>
         ))}
       </div>
@@ -218,15 +210,16 @@ export function AskATwin() {
 // An example conversation between two members' twins. It plays once when it
 // scrolls into view (all at once under reduced motion) and can be replayed.
 
-const TALK: { from: "r" | "t"; text: string }[] = [
-  { from: "r", text: "Rufaro's at the Avondale market before nine most Saturdays. Is Tendai a morning person?" },
-  { from: "t", text: "He'd tell you no. He's at the gym by six, though, and he'd go anywhere for good coffee." },
-  { from: "r", text: "What does he do when something's bothering him?" },
-  { from: "t", text: "Says it the same day. He hates going quiet on people." },
-  { from: "r", text: "So does she. I think these two should meet." },
+const TALK: { from: "r" | "t"; text: TKey }[] = [
+  { from: "r", text: "talk.m1" },
+  { from: "t", text: "talk.m2" },
+  { from: "r", text: "talk.m3" },
+  { from: "t", text: "talk.m4" },
+  { from: "r", text: "talk.m5" },
 ];
 
 export function TwinsTalking() {
+  const { t } = useT();
   const reduce = usePrefersReducedMotion();
   const ref = useRef<HTMLDivElement>(null);
   const [run, setRun] = useState(0); // bumps to (re)start playback
@@ -260,7 +253,7 @@ export function TwinsTalking() {
     let at = 300;
     TALK.forEach((m, i) => {
       timers.push(window.setTimeout(() => setTyping(true), at));
-      at += Math.min(1500, 500 + m.text.length * 12);
+      at += Math.min(1500, 500 + t(m.text).length * 12);
       timers.push(
         window.setTimeout(() => {
           setTyping(false);
@@ -288,12 +281,12 @@ export function TwinsTalking() {
             </span>
           </div>
           <div>
-            <div className="text-[14.5px] font-semibold text-vf-text">Rufaro's twin and Tendai's twin</div>
-            <div className="text-[12px] text-vf-muted">An example conversation</div>
+            <div className="text-[14.5px] font-semibold text-vf-text">{t("talk.title")}</div>
+            <div className="text-[12px] text-vf-muted">{t("talk.example")}</div>
           </div>
         </div>
         {done && !reduce && (
-          <button onClick={() => setRun((n) => n + 1)} className="shrink-0 w-9 h-9 rounded-full border border-vf-line flex items-center justify-center text-vf-muted hover:text-vf-text btn-press" aria-label="Play the conversation again">
+          <button onClick={() => setRun((n) => n + 1)} className="shrink-0 w-9 h-9 rounded-full border border-vf-line flex items-center justify-center text-vf-muted hover:text-vf-text btn-press" aria-label={t("talk.replay")}>
             <RotateCcw className="w-4 h-4" />
           </button>
         )}
@@ -307,7 +300,7 @@ export function TwinsTalking() {
                 m.from === "t" ? "rounded-br-[6px] bg-vf-ember/[0.12]" : "rounded-bl-[6px] bg-vf-mint/[0.14]"
               }`}
             >
-              {m.text}
+              {t(m.text)}
             </div>
           </div>
         ))}
@@ -333,8 +326,8 @@ export function TwinsTalking() {
           <HeartHandshake className="w-6 h-6" />
         </span>
         <div className="min-w-0">
-          <div className="text-[14.5px] font-semibold text-vf-text">Introduced to both of them</div>
-          <div className="text-[13px] leading-[1.45] text-vf-muted">Both say what's wrong straight away. Both love an early Saturday.</div>
+          <div className="text-[14.5px] font-semibold text-vf-text">{t("talk.introTitle")}</div>
+          <div className="text-[13px] leading-[1.45] text-vf-muted">{t("talk.introBody")}</div>
         </div>
       </div>
     </div>

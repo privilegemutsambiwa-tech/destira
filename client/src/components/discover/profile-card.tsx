@@ -7,6 +7,7 @@ import { CrownBadge } from "@/components/crown-badge";
 import { DetailChips } from "@/components/detail-chips";
 import { WhyYouMightClick, type ClickReason } from "@/components/why-click";
 import { CardGallery, formatDistance, type GalleryPhoto } from "./card-gallery";
+import { useT } from "@/lib/i18n";
 
 export function ProfileCard({
   profile, exitDir, photos, nearby, isVeryClose, distanceKm, hasStories, onViewStory,
@@ -27,6 +28,7 @@ export function ProfileCard({
   aboutText: string;
   onFullProfile: () => void;
 }) {
+  const { t } = useT();
   return (
       <AnimatePresence mode="wait" custom={exitDir}>
         <motion.div
@@ -67,7 +69,7 @@ export function ProfileCard({
                 data-testid="badge-nearby-now"
               >
                 <div className="w-2 h-2 rounded-full" style={{ background: "#B9D86E", boxShadow: "0 0 6px #B9D86E" }} />
-                <span className="text-[11px] font-semibold" style={{ color: "#B9D86E" }}>Nearby now</span>
+                <span className="text-[11px] font-semibold" style={{ color: "#B9D86E" }}>{t("card.nearbyNow")}</span>
               </div>
             )}
             {isVeryClose && !nearby && (
@@ -77,7 +79,7 @@ export function ProfileCard({
                 data-testid="badge-very-close"
               >
                 <MapPin className="w-3 h-3" style={{ color: "#8FE3C7" }} />
-                <span className="text-[11px] font-semibold" style={{ color: "#8FE3C7" }}>Under 1 km</span>
+                <span className="text-[11px] font-semibold" style={{ color: "#8FE3C7" }}>{t("card.under1km")}</span>
               </div>
             )}
 
@@ -87,7 +89,7 @@ export function ProfileCard({
                 className="absolute top-3 left-3 w-11 h-11 rounded-full p-[2px] vf-press"
                 style={{ background: "hsl(var(--vf-ember))" }}
                 data-testid="card-story-ring"
-                aria-label={`View ${profile.displayName || "their"} story`}
+                aria-label={t("card.viewStory", { name: profile.displayName || t("card.their") })}
               >
                 <div className="w-full h-full rounded-full overflow-hidden bg-vf-surface2 flex items-center justify-center">
                   {profile.coverPhotoUrl || profile.user?.profileImageUrl ? (
@@ -115,7 +117,7 @@ export function ProfileCard({
                   className="inline-flex items-center gap-1.5 mb-2 mr-2 px-2.5 py-1 rounded-full text-[12px] font-semibold bg-vf-ember text-vf-ink"
                   data-testid="label-super-liked"
                 >
-                  <Star className="w-3 h-3" fill="currentColor" strokeWidth={0} /> Super liked you
+                  <Star className="w-3 h-3" fill="currentColor" strokeWidth={0} /> {t("card.superLikedYou")}
                 </div>
               )}
               {(profile as any).spotlight && (
@@ -124,7 +126,7 @@ export function ProfileCard({
                   style={{ color: "#F5E3B0", background: "rgba(26,20,24,0.55)", border: "1px solid rgba(233,185,73,0.45)", backdropFilter: "blur(6px)" }}
                   data-testid="label-spotlight"
                 >
-                  Crown Spotlight
+                  {t("card.spotlight")}
                 </div>
               )}
               <h2
@@ -135,7 +137,7 @@ export function ProfileCard({
                 <span className="truncate">{profile.displayName}{profile.age ? `, ${profile.age}` : ""}</span>
                 {profile.isVerified && (
                   <span
-                    title="Verified"
+                    title={t("common.verified")}
                     data-testid="badge-verified"
                     className="inline-flex items-center justify-center rounded-full shrink-0 border border-white/25"
                     style={{ width: 22, height: 22, background: "rgba(255,255,255,0.16)", backdropFilter: "blur(6px)" }}
@@ -166,7 +168,7 @@ export function ProfileCard({
 
             {answers.length > 0 ? (
               <div>
-                <div className="vf-label text-vf-faint mb-1">In their words</div>
+                <div className="vf-label text-vf-faint mb-1">{t("card.inTheirWords")}</div>
                 <div className="flex flex-col">
                   {answers.map((a, i) => (
                     <div
@@ -182,11 +184,11 @@ export function ProfileCard({
               </div>
             ) : (
               <div>
-                <div className="vf-label text-vf-faint mb-2">In their words</div>
+                <div className="vf-label text-vf-faint mb-2">{t("card.inTheirWords")}</div>
                 {aboutText ? (
                   <p className="font-display italic text-[22px] leading-[1.35] text-vf-text">"{aboutText}"</p>
                 ) : (
-                  <p className="vf-body text-vf-muted">Nothing shared yet. Their twin can tell you more.</p>
+                  <p className="vf-body text-vf-muted">{t("card.nothingYet")}</p>
                 )}
               </div>
             )}

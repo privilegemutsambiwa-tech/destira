@@ -1,11 +1,24 @@
 // Language (Part N): English by default, with chiShona and isiNdebele.
 // One dictionary per language, keyed the same; a key a language hasn't got
 // yet shows in English, so a half-done language never shows blanks.
-import { en, type TKey } from "./en";
-import { sn } from "./sn";
-import { nd } from "./nd";
+// Screens added later keep their own dictionaries in ./areas (each complete
+// in all three languages) and are merged in here.
+import { en as baseEn } from "./en";
+import { sn as baseSn } from "./sn";
+import { nd as baseNd } from "./nd";
+import { landing } from "./areas/landing";
+import { onboarding, ONB_SOURCE } from "./areas/onboarding";
+import { app } from "./areas/app";
 
-export type { TKey } from "./en";
+export const AREAS = { landing, onboarding, app } as const;
+
+const en = { ...baseEn, ...landing.en, ...onboarding.en, ...app.en };
+const sn: Partial<Record<TKey, string>> = Object.assign({}, baseSn, ...Object.values(AREAS).map((a) => a.sn));
+const nd: Partial<Record<TKey, string>> = Object.assign({}, baseNd, ...Object.values(AREAS).map((a) => a.nd));
+
+export type TKey = keyof typeof en;
+/** Every English string, all areas included (for tests and translators). */
+export const EN_ALL: Readonly<Record<TKey, string>> = en;
 export type Lang = "en" | "sn" | "nd";
 export const DEFAULT_LANG: Lang = "en";
 
@@ -39,4 +52,17 @@ export function optionLabel(lang: Lang, group: string, value: string, fallback: 
 /** Keys missing from a language: what's left for a translator. */
 export function missingKeys(lang: Lang): TKey[] {
   return (Object.keys(en) as TKey[]).filter((k) => !DICTS[lang][k]);
+}
+
+/** A twin question, shown in this language when it's still worded as
+ *  seeded (answers stay stored in English). */
+export function questionText(lang: Lang, orderIndex: number, text: string): string {
+  return ONB_SOURCE[orderIndex]?.text === text ? translate(lang, `onb.q${orderIndex}` as TKey) : text;
+}
+
+/** One of a twin question's options, shown in this language; the value
+ *  saved is always the English one passed in. */
+export function questionOption(lang: Lang, orderIndex: number, option: string): string {
+  const i = ONB_SOURCE[orderIndex]?.options.indexOf(option) ?? -1;
+  return i >= 0 ? translate(lang, `onb.q${orderIndex}.o${i}` as TKey) : option;
 }

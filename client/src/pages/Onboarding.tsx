@@ -16,6 +16,8 @@ import { useToast } from "@/hooks/use-toast";
 import { takeQuizAnswers } from "@/lib/landing-quiz";
 import { DestiraLoadingScreen } from "@/components/brand/logo";
 import { TwinOrbGrowing } from "@/components/twin-orb";
+import { useT } from "@/lib/i18n";
+import { questionOption, questionText } from "@shared/i18n";
 
 const EYEBROW = "font-mono text-[10.5px] uppercase tracking-[0.16em] text-vf-faint";
 const INPUT =
@@ -36,6 +38,7 @@ export default function Onboarding() {
   const [, setLocation] = useLocation();
   const { logout } = useAuth();
   const { toast } = useToast();
+  const { lang, t: tr } = useT();
   const { data, isLoading } = useOnboarding();
   const saveAnswer = useSaveOnboardingAnswer();
   const complete = useCompleteOnboarding();
@@ -115,7 +118,7 @@ export default function Onboarding() {
       });
       setLocation("/meet-your-twin");
     } catch (e: any) {
-      toast({ title: e?.message || "Couldn't finish", variant: "destructive" });
+      toast({ title: e?.message || tr("onb.couldntFinish"), variant: "destructive" });
     }
   };
 
@@ -131,13 +134,13 @@ export default function Onboarding() {
       );
       return true;
     } catch (e: any) {
-      toast({ title: e?.message || "Couldn't save that", variant: "destructive" });
+      toast({ title: e?.message || tr("onb.couldntSave"), variant: "destructive" });
       return false;
     }
   };
 
   if (isLoading || !data) {
-    return <DestiraLoadingScreen message="Getting your questions" />;
+    return <DestiraLoadingScreen message={tr("onb.loading")} />;
   }
 
   // ── NICKNAME ─────────────────────────────────────────────────────────
@@ -159,23 +162,22 @@ export default function Onboarding() {
     return (
       <Shell>
         <div className="rounded-[24px] border border-vf-line bg-vf-surface p-7 sm:p-9">
-          <div className={EYEBROW}>Before you start</div>
+          <div className={EYEBROW}>{tr("onb.dealEyebrow")}</div>
           <h1
             className="font-serif font-normal text-vf-text mt-3"
             style={{ fontSize: "30px", lineHeight: 1.15, letterSpacing: "-0.01em" }}
           >
-            Your twin only knows what you tell it.
+            {tr("onb.dealTitle")}
           </h1>
           <p className="text-[15px] text-vf-muted leading-[1.65] mt-4 max-w-[46ch]">
-            Ten questions, about six minutes. You can skip any of them and answer later — but a
-            twin with two answers will guess, and you'll feel it in who you're shown.
+            {tr("onb.dealBody")}
           </p>
 
           <label className="flex items-center justify-between gap-4 mt-6 py-3 border-t border-vf-line">
             <span className="text-[14px] text-vf-soft">
-              Show my profile to others
+              {tr("onb.public")}
               <span className="block text-[12px] text-vf-faint mt-0.5">
-                Off means people can't find you in Discover yet.
+                {tr("onb.publicNote")}
               </span>
             </span>
             <Toggle on={isPublic} onChange={setIsPublic} />
@@ -187,7 +189,7 @@ export default function Onboarding() {
               className="inline-flex items-center justify-center rounded-full bg-vf-ember text-vf-ink font-bold h-12 text-[15px] btn-press transition-colors hover:bg-[var(--vf-ember-soft)]"
               data-testid="button-answer-now"
             >
-              Answer them now
+              {tr("onb.answerNow")}
             </button>
             <button
               onClick={finishAndLeave}
@@ -195,7 +197,7 @@ export default function Onboarding() {
               className="text-[13px] text-vf-muted hover:text-vf-text transition-colors disabled:opacity-50"
               data-testid="button-skip-for-now"
             >
-              {complete.isPending ? "One moment…" : "Skip for now"}
+              {complete.isPending ? tr("common.oneMoment") : tr("onb.skipForNow")}
             </button>
           </div>
         </div>
@@ -236,13 +238,13 @@ export default function Onboarding() {
           className="min-h-[44px] text-[13px] text-vf-muted hover:text-vf-text transition-colors disabled:opacity-50"
           data-testid="button-finish-later"
         >
-          Finish later
+          {tr("onb.finishLater")}
         </button>
       </div>
-      <div className="flex flex-col items-center mb-6" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label="Your twin, taking shape">
+      <div className="flex flex-col items-center mb-6" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={tr("onb.progressLabel")}>
         <TwinOrbGrowing progress={pct / 100} />
         <div className="mt-1 font-mono text-[12px] tracking-[0.14em] text-vf-faint" data-testid="text-question-count">
-          {idx + 1} of {questions.length}
+          {tr("onb.count", { n: idx + 1, total: questions.length })}
         </div>
       </div>
 
@@ -259,7 +261,7 @@ export default function Onboarding() {
             className="font-display text-vf-text text-[28px] sm:text-[32px] leading-[1.15] tracking-[-0.01em]"
             data-testid="text-question"
           >
-            {q.text}
+            {questionText(lang, q.orderIndex, q.text)}
           </h1>
 
           {q.answerType === "multiple_choice" && q.options ? (
@@ -268,13 +270,15 @@ export default function Onboarding() {
               options={q.options}
               selected={choice[q.id] ?? []}
               onToggle={(opt) => toggleOption(q, opt)}
+              label={(opt) => questionOption(lang, q.orderIndex, opt)}
+              hint={(n) => tr("onb.pickUpTo", { max: MULTI_SELECT_MAX, n })}
             />
           ) : (
             <>
               <textarea
                 value={text[q.id] ?? ""}
                 onChange={(e) => setText((t) => ({ ...t, [q.id]: e.target.value }))}
-                placeholder="In your own words…"
+                placeholder={tr("onb.ownWords")}
                 className="mt-7 w-full min-h-[140px] bg-transparent border-0 border-b-2 border-vf-line focus:border-vf-ember rounded-none outline-none text-[16px] leading-[1.6] text-vf-text placeholder:text-vf-faint resize-none px-0"
                 autoFocus
                 data-testid="input-answer"
@@ -298,7 +302,7 @@ export default function Onboarding() {
               className="text-[13px] text-vf-muted hover:text-vf-text transition-colors disabled:opacity-50"
               data-testid="button-skip-one"
             >
-              Skip this one
+              {tr("onb.skipOne")}
             </button>
             <button
               onClick={goNext}
@@ -307,7 +311,7 @@ export default function Onboarding() {
               data-testid="button-next"
             >
               {busy && <Loader2 className="w-4 h-4 animate-spin" />}
-              {isLast ? "Finish" : "Next"}
+              {isLast ? tr("onb.finish") : tr("onb.next")}
             </button>
           </div>
         </motion.div>
@@ -345,7 +349,7 @@ export default function Onboarding() {
         try {
           await saveAnswer.mutateAsync({ questionId: question.id, selectedOptions: next });
         } catch (e: any) {
-          toast({ title: e?.message || "Couldn't save that", variant: "destructive" });
+          toast({ title: e?.message || tr("onb.couldntSave"), variant: "destructive" });
           return;
         }
         if (question.id !== questions[idx]?.id) return; // moved on some other way already
@@ -372,20 +376,24 @@ function ChoiceGrid({
   options,
   selected,
   onToggle,
+  label,
+  hint,
 }: {
   question: OnboardingQuestion;
   options: string[];
   selected: string[];
   onToggle: (opt: string) => void;
+  label: (opt: string) => string;
+  hint: (selectedCount: number) => string;
 }) {
   const isMulti = MULTI_SELECT_ORDER_INDEXES.has(question.orderIndex);
-  const isPillStyle = options.every((o) => o.length <= 20);
+  const isPillStyle = options.every((o) => o.length <= 20 && label(o).length <= 24);
 
   return (
     <div className="mt-7">
       {isMulti && (
         <div className={`${EYEBROW} mb-3`} data-testid="text-multiselect-hint">
-          Pick up to {MULTI_SELECT_MAX} · {selected.length} selected
+          {hint(selected.length)}
         </div>
       )}
       <div className={isPillStyle ? "flex flex-wrap gap-2" : "flex flex-col gap-2.5"}>
@@ -409,7 +417,7 @@ function ChoiceGrid({
               data-testid={`option-${opt}`}
             >
               {on && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
-              {opt}
+              {label(opt)}
             </button>
           ) : (
             <button
@@ -434,7 +442,7 @@ function ChoiceGrid({
               >
                 {on && <Check className="w-3 h-3 text-vf-ink" strokeWidth={3.5} />}
               </span>
-              {opt}
+              {label(opt)}
             </button>
           );
         })}
@@ -479,6 +487,7 @@ function NicknameStep({
   onNext: () => void;
   onExit: () => void;
 }) {
+  const { t } = useT();
   const debouncedValue = useDebouncedValue(value);
   const { data: check, isFetching } = useCheckNickname(debouncedValue);
   const [touched, setTouched] = useState(false);
@@ -490,15 +499,15 @@ function NicknameStep({
 
   return (
     <div className="rounded-[24px] border border-vf-line bg-vf-surface p-7 sm:p-9">
-      <div className={EYEBROW}>Your name in the Lounge</div>
+      <div className={EYEBROW}>{t("onb.nickEyebrow")}</div>
       <h1
         className="font-serif font-normal text-vf-text mt-3"
         style={{ fontSize: "28px", lineHeight: 1.2, letterSpacing: "-0.01em" }}
       >
-        Pick a nickname.
+        {t("onb.nickTitle")}
       </h1>
       <p className="text-[14px] text-vf-muted leading-[1.6] mt-3">
-        It's how you show up in group chats. Short, unique, and it stays with you.
+        {t("onb.nickBody")}
       </p>
 
       <div className="relative mt-6">
@@ -513,7 +522,7 @@ function NicknameStep({
           maxLength={20}
           autoFocus
           className={`${INPUT} pl-8`}
-          aria-label="Nickname"
+          aria-label={t("onb.nickLabel")}
               data-testid="input-nickname"
         />
         <span className="absolute right-3.5 top-1/2 -translate-y-1/2">
@@ -525,17 +534,17 @@ function NicknameStep({
         role={showError || showTaken ? "alert" : undefined}
       >
         {showError
-          ? "3–20 characters: letters, numbers and underscores."
+          ? t("onb.nickRule")
           : showTaken
-            ? "That one's taken."
+            ? t("onb.nickTaken")
             : ok
-              ? "Available."
-              : "3–20 characters: letters, numbers and underscores."}
+              ? t("onb.nickFree")
+              : t("onb.nickRule")}
       </p>
 
       {showTaken && Array.isArray(check?.suggestions) && check!.suggestions.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 mt-3">
-          <span className="text-[12px] text-vf-faint">Try</span>
+          <span className="text-[12px] text-vf-faint">{t("onb.nickTry")}</span>
           {check!.suggestions.map((s: string) => (
             <button
               key={s}
@@ -550,7 +559,7 @@ function NicknameStep({
 
       <div className="flex items-center justify-between mt-8">
         <button onClick={onExit} className="text-[13px] text-vf-muted hover:text-vf-text transition-colors" data-testid="button-exit">
-          Exit
+          {t("onb.exit")}
         </button>
         <button
           onClick={onNext}
@@ -558,7 +567,7 @@ function NicknameStep({
           className="inline-flex items-center justify-center rounded-full bg-vf-ember text-vf-ink font-bold h-11 px-7 text-[14px] btn-press transition-colors hover:bg-[var(--vf-ember-soft)] disabled:opacity-40"
           data-testid="button-nickname-next"
         >
-          Continue
+          {t("common.continue")}
         </button>
       </div>
     </div>

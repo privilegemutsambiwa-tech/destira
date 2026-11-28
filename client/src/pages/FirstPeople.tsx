@@ -14,6 +14,7 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { haptic } from "@/lib/haptics";
 import { FIRST_PEOPLE_COUNT } from "@shared/first-session";
+import { useT } from "@/lib/i18n";
 
 interface Person {
   userId: string;
@@ -28,6 +29,7 @@ interface Person {
 export default function FirstPeople() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
+  const { t } = useT();
   const createMatch = useCreateMatch();
   const [gone, setGone] = useState<Set<string>>(new Set());
   const [liked, setLiked] = useState<string | null>(null);
@@ -66,13 +68,13 @@ export default function FirstPeople() {
     haptic.like();
     try {
       await createMatch.mutateAsync(p.userId);
-      setLiked(p.displayName || "them");
+      setLiked(p.displayName || t("first.them"));
     } catch (e) {
       if (e instanceof LikeWaitingError) {
-        setLiked(p.displayName || "them");
+        setLiked(p.displayName || t("first.them"));
         return;
       }
-      toast({ title: "Couldn't send that like", description: e instanceof Error ? e.message : undefined, variant: "destructive" });
+      toast({ title: t("first.likeFailed"), description: e instanceof Error ? e.message : undefined, variant: "destructive" });
     }
   };
 
@@ -84,7 +86,7 @@ export default function FirstPeople() {
   if (isLoading || (!liked && people.length === 0)) {
     return (
       <div className="min-h-dvh bg-vf-ink flex items-center justify-center" data-testid="page-first-people-loading">
-        <Loader2 className="w-6 h-6 animate-spin text-vf-muted" aria-label="Loading" />
+        <Loader2 className="w-6 h-6 animate-spin text-vf-muted" aria-label={t("common.loading")} />
       </div>
     );
   }
@@ -94,9 +96,9 @@ export default function FirstPeople() {
       <div className="max-w-[560px] mx-auto">
         {liked ? (
           <section className="py-10" data-testid="first-people-liked">
-            <h1 className="font-serif font-normal text-[34px] leading-[1.1]">You liked {liked}.</h1>
+            <h1 className="font-serif font-normal text-[34px] leading-[1.1]">{t("first.liked", { name: liked })}</h1>
             <p className="mt-3 text-[16px] leading-[1.6] text-vf-muted">
-              If they like you back, it's a match. Next, a few questions so your twin learns how you talk. It says hello for you, so a first message is never blank.
+              {t("first.likedBody")}
             </p>
             <button
               onClick={moveOn}
@@ -104,14 +106,14 @@ export default function FirstPeople() {
               className="mt-7 h-12 px-6 rounded-full bg-vf-ember text-vf-ink font-semibold text-[15px] hover:bg-[var(--vf-ember-soft)] transition-colors disabled:opacity-60"
               data-testid="button-first-people-continue"
             >
-              {leaving ? "One moment…" : "Set up my twin"}
+              {leaving ? t("common.oneMoment") : t("first.setUp")}
             </button>
           </section>
         ) : (
           <>
-            <h1 className="font-serif font-normal text-[34px] leading-[1.1]">People who fit, right now</h1>
+            <h1 className="font-serif font-normal text-[34px] leading-[1.1]">{t("first.title")}</h1>
             <p className="mt-3 text-[15.5px] leading-[1.6] text-vf-muted">
-              {people.length === 1 ? "Someone" : `${people.length === 2 ? "Two" : "Three"} people`} on Destira who want what you want. Like one, and we'll set up your twin next.
+              {t(people.length === 1 ? "first.sub1" : people.length === 2 ? "first.sub2" : "first.sub3")}
             </p>
             <ul className="mt-7 flex flex-col gap-4">
               {people.map((p) => (
@@ -125,7 +127,7 @@ export default function FirstPeople() {
                   </div>
                   <div className="min-w-0 flex-1 flex flex-col">
                     <div className="text-[17px] font-semibold truncate">
-                      {p.displayName || "Someone"}{p.age ? `, ${p.age}` : ""}
+                      {p.displayName || t("first.someone")}{p.age ? `, ${p.age}` : ""}
                     </div>
                     {p.location && <div className="text-[13.5px] text-vf-muted truncate">{p.location}</div>}
                     {!!p.reasons?.length && (
@@ -140,18 +142,18 @@ export default function FirstPeople() {
                         onClick={() => like(p)}
                         disabled={createMatch.isPending}
                         className="h-10 px-4 rounded-full bg-vf-ember text-vf-ink font-semibold text-[14px] inline-flex items-center gap-1.5 hover:bg-[var(--vf-ember-soft)] transition-colors disabled:opacity-60"
-                        aria-label={`Like ${p.displayName || "them"}`}
+                        aria-label={t("first.likeLabel", { name: p.displayName || t("first.them") })}
                         data-testid={`button-first-like-${p.userId}`}
                       >
-                        <Heart className="w-4 h-4" /> Like
+                        <Heart className="w-4 h-4" /> {t("first.like")}
                       </button>
                       <button
                         onClick={() => pass(p)}
                         className="h-10 px-4 rounded-full border border-vf-line text-vf-muted text-[14px] hover:text-vf-text transition-colors"
-                        aria-label={`Not for me: ${p.displayName || "them"}`}
+                        aria-label={t("first.passLabel", { name: p.displayName || t("first.them") })}
                         data-testid={`button-first-pass-${p.userId}`}
                       >
-                        Not for me
+                        {t("first.pass")}
                       </button>
                     </div>
                   </div>
@@ -164,7 +166,7 @@ export default function FirstPeople() {
               className="mt-6 min-h-[44px] text-[14px] text-vf-muted underline underline-offset-4 hover:text-vf-text"
               data-testid="button-first-people-skip"
             >
-              Set up my twin first
+              {t("first.skip")}
             </button>
           </>
         )}

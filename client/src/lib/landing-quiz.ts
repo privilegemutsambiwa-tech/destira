@@ -4,6 +4,8 @@
 // the first time Onboarding loads after sign-up. Option text must match the
 // seed exactly; Onboarding skips anything that no longer does.
 
+import { translate, type TKey, type TVars } from "@shared/i18n";
+
 export interface QuizQuestion {
   orderIndex: number;
   prompt: string;
@@ -43,26 +45,46 @@ export const LANDING_QUIZ: QuizQuestion[] = [
   },
 ];
 
-/** What the twin would look for, from the conflict answer. */
-const LOOKS_FOR: Record<string, string> = {
-  "Right away — I need the air clear": "someone who won't take directness personally",
-  "I sit with it, then raise it calmly": "someone patient enough to wait for the right moment",
-  "I process alone first — I don't always raise it": "someone who gives you room before the conversation",
-  "Depends entirely on what it is": "someone easy to read and easy to talk to",
+/** What the twin would look for, from the conflict answer (by option). */
+const LOOKS_FOR: Record<string, 0 | 1 | 2 | 3> = {
+  "Right away — I need the air clear": 0,
+  "I sit with it, then raise it calmly": 1,
+  "I process alone first — I don't always raise it": 2,
+  "Depends entirely on what it is": 3,
 };
 
 export type QuizAnswers = Record<number, string>; // orderIndex -> option value
 
+type T = (key: TKey, vars?: TVars) => string;
+const english: T = (k, v) => translate("en", k, v);
+
+/** The quiz as the visitor reads it (Part N): prompts, labels and traits
+ *  in their language. The stored values stay the English seed text. */
+export function quizFor(t: T = english): QuizQuestion[] {
+  return LANDING_QUIZ.map((q, qi) => ({
+    ...q,
+    prompt: t(`quiz.q${qi}` as TKey),
+    options: q.options.map((o, oi) => ({
+      ...o,
+      label: t(`quiz.q${qi}.o${oi}` as TKey),
+      trait: t(`quiz.q${qi}.o${oi}.trait` as TKey),
+    })),
+  }));
+}
+
 /** The twin's first note about the visitor, in plain words. */
-export function twinNote(answers: QuizAnswers): { about: string; looksFor: string } {
-  const traits = LANDING_QUIZ.map((q) => q.options.find((o) => o.value === answers[q.orderIndex])?.trait).filter(Boolean) as string[];
+export function twinNote(answers: QuizAnswers, t: T = english): { about: string; looksFor: string } {
+  const traits = quizFor(t).map((q) => q.options.find((o) => o.value === answers[q.orderIndex])?.trait).filter(Boolean) as string[];
   const about =
     traits.length === 3
-      ? `Someone who ${traits[0]}, ${traits[1]}, and ${traits[2]}.`
-      : traits.length
-        ? `Someone who ${traits.join(" and ")}.`
-        : "";
-  const looksFor = LOOKS_FOR[answers[43]] ?? "someone who fits how you actually live";
+      ? t("quiz.note3", { a: traits[0], b: traits[1], c: traits[2] })
+      : traits.length === 2
+        ? t("quiz.note2", { a: traits[0], b: traits[1] })
+        : traits.length
+          ? t("quiz.note1", { a: traits[0] })
+          : "";
+  const lf = LOOKS_FOR[answers[43]];
+  const looksFor = lf != null ? t(`quiz.q2.o${lf}.looks` as TKey) : t("quiz.looksDefault");
   return { about, looksFor };
 }
 
