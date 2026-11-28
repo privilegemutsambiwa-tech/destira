@@ -8,6 +8,7 @@ import * as officialEvents from "../official-events";
 import { runOfficialAutopilot } from "../official-autopilot";
 import { ensureVideoCallsTable, sweepVideoCalls } from "../video-calls";
 import { ensureDateSafetyTable, startSafetyCheckSweep } from "../date-safety";
+import { ensureExperimentArmsTable } from "../first-session";
 import * as onboarding from "../onboarding";
 import * as payments from "../payments";
 import * as proximity from "../services/twin-proximity-alerts";
@@ -143,6 +144,8 @@ export async function startBackgroundWork() {
   ensureDateSafetyTable()
     .then(() => startSafetyCheckSweep())
     .catch((e) => console.error("[date-safety] couldn't create date_safety_checks:", e));
+  // A/B test arms (Part H4): the table on first boot.
+  ensureExperimentArmsTable().catch((e) => console.error("[first-session] couldn't create experiment_arms:", e));
   setInterval(() => {
     sweepVideoCalls().catch((e) => console.error("[video] sweep failed:", e));
   }, 30_000);

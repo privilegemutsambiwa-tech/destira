@@ -5,6 +5,7 @@ import { and } from "drizzle-orm";
 import { registerGrowthRoutes } from "./growth-routes";
 import { registerVideoCallRoutes } from "./video-calls";
 import { registerDateSafetyRoutes } from "./date-safety";
+import { registerFirstSessionRoutes } from "./first-session";
 import { registerCityPageRoutes } from "./city-pages";
 import { withClickReasons } from "./click-reasons";
 import * as payments from "./payments";
@@ -152,6 +153,8 @@ export async function registerRoutes(
   registerVideoCallRoutes(app, getUserId);
   // Date safety kit: "All good?" an hour into a date (server/date-safety.ts).
   registerDateSafetyRoutes(app, getUserId);
+  // First session test: 3 people before the twin questions (server/first-session.ts).
+  registerFirstSessionRoutes(app, getUserId);
 
   // The app's own routes, by area, in their original order.
   registerProfilesRoutes(app);

@@ -7,6 +7,7 @@ import { sql } from "drizzle-orm";
 import { db } from "../db";
 import { adminRoute } from "./auth";
 import { auditAdmin } from "./audit";
+import { FIRST_SESSION_EXPERIMENT } from "@shared/first-session";
 
 export const FUNNEL_STEPS = ["visits", "signups", "basics", "liked", "matched", "messaged", "planned", "paid"] as const;
 /** Counted alongside the steps but not one of them: a member can verify at
@@ -16,13 +17,18 @@ const FUNNEL_COUNTS = [...FUNNEL_STEPS, ...FUNNEL_EXTRAS] as const;
 
 type Row = Record<(typeof FUNNEL_COUNTS)[number], number> & { key: string };
 
-async function cohort(days: number, by: "variant" | "source"): Promise<Row[]> {
-  const col = by === "variant" ? sql`coalesce(s.landing_variant, 'unknown')` : sql`coalesce(s.source, 'unknown')`;
+async function cohort(days: number, by: "variant" | "source" | "first_session"): Promise<Row[]> {
+  // first_session: the Part H4 test's arm (server/first-session.ts).
+  const col =
+    by === "variant" ? sql`coalesce(s.landing_variant, 'unknown')`
+    : by === "source" ? sql`coalesce(s.source, 'unknown')`
+    : sql`coalesce(ea.arm, 'not_in_test')`;
   const r = await db.execute(sql`
     with c as (
       select u.id, ${col} as key
       from users u
       left join signup_sources s on s.user_id = u.id
+      left join experiment_arms ea on ea.user_id = u.id and ea.experiment = ${FIRST_SESSION_EXPERIMENT}
       where u.created_at >= now() - (${days} || ' days')::interval
     )
     select
@@ -41,7 +47,8 @@ async function cohort(days: number, by: "variant" | "source"): Promise<Row[]> {
     from c
     group by c.key
   `);
-  const visits = await db.execute(sql`
+  // Visits come before an account, so they have no test arm.
+  const visits = by === "first_session" ? { rows: [] } : await db.execute(sql`
     select ${by === "variant" ? sql`variant` : sql`source`} as key, sum(visits)::int as visits
     from landing_visits
     where day >= current_date - ${days}::int
@@ -97,8 +104,10 @@ async function signupTime(days: number): Promise<{ finished: number; medianSec: 
 
 /** The console Funnel for the last `days` days. */
 export async function funnelReport(days: number) {
-  const [byVariant, bySource, signup] = await Promise.all([cohort(days, "variant"), cohort(days, "source"), signupTime(days)]);
-  return { days, total: total(byVariant), byVariant, bySource, signup };
+  const [byVariant, bySource, byFirstSession, signup] = await Promise.all([
+    cohort(days, "variant"), cohort(days, "source"), cohort(days, "first_session"), signupTime(days),
+  ]);
+  return { days, total: total(byVariant), byVariant, bySource, byFirstSession, signup };
 }
 
 export function registerAdminFunnelRoutes(app: Express) {

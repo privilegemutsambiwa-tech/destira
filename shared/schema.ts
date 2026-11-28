@@ -2492,6 +2492,22 @@ export const dateSafetyChecks = pgTable(
   ],
 );
 
+// A/B tests (shared/first-session.ts, Part H4): which arm each member is in,
+// set once and never changed. Created at boot (server/first-session.ts).
+export const experimentArms = pgTable(
+  "experiment_arms",
+  {
+    id: serial("id").primaryKey(),
+    userId: varchar("user_id").notNull(),
+    experiment: text("experiment").notNull(),
+    arm: text("arm").notNull(),
+    assignedAt: timestamp("assigned_at").notNull().defaultNow(),
+    /** First session test: when they left the "3 people" screen. */
+    doneAt: timestamp("done_at"),
+  },
+  (t) => [uniqueIndex("experiment_arms_user_idx").on(t.userId, t.experiment)],
+);
+
 export type AdminUser = typeof adminUsers.$inferSelect;
 export type AdminAuditLogEntry = typeof adminAuditLog.$inferSelect;
 export type Report = typeof reports.$inferSelect;

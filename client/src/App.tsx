@@ -31,6 +31,7 @@ import { AppUpdatePrompt } from "@/components/app-update-prompt";
 import { AppLockGate } from "@/components/app-lock";
 import { CommandPalette } from "@/components/command-palette";
 import { IncomingCallWatcher } from "@/components/incoming-call";
+import { firstSessionNext } from "@/lib/first-session";
 // lazy(), plus a way to fetch the screen's code ahead of time. Once fetched,
 // the screen renders straight away instead of flashing the full-page loading
 // logo while its code arrives (seconds on a slow connection, the first time
@@ -55,6 +56,7 @@ const ResetPassword = screen(() => import("@/pages/ResetPassword"));
 const Signup = screen(() => import("@/pages/Signup"));
 const AuthCallback = screen(() => import("@/pages/AuthCallback"));
 const Onboarding = screen(() => import("@/pages/Onboarding"));
+const FirstPeople = screen(() => import("@/pages/FirstPeople"));
 const MeetYourTwin = screen(() => import("@/pages/MeetYourTwin"));
 const Invite = screen(() => import("@/pages/Invite"));
 const PrivacyPolicy = screen(() => import("@/pages/Legal").then((m) => ({ default: m.PrivacyPolicy })));
@@ -221,7 +223,9 @@ function AuthenticatedHome() {
         // Matching essentials come first — before the soul-mapping questions.
         setLocation("/essentials");
       } else if (!profile.onboardingCompleted) {
-        setLocation("/onboarding");
+        // The twin questions, or for the first session test's "people
+        // first" arm, 3 people before them (server/first-session.ts).
+        firstSessionNext().then(setLocation);
       } else {
         setLocation("/discover");
       }
@@ -275,6 +279,9 @@ function Router() {
       </Route>
       <Route path="/onboarding">
         <ProtectedRoute component={Onboarding} />
+      </Route>
+      <Route path="/first-people">
+        <ProtectedRoute component={FirstPeople} />
       </Route>
       <Route path="/meet-your-twin">
         <ProtectedRoute component={MeetYourTwin} />

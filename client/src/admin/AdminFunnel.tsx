@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { adminGet } from "./api";
 import { PageHeader, LABEL, MONO, LINE, SURFACE, MUTED, FAINT, TEXT, EMBER } from "./AdminShell";
+import { ARM_LABEL } from "@shared/first-session";
 
 // The sign-up funnel (server/admin/funnel.ts): landing visit → sign-up →
 // basics → first like → first match → first message → a date planned →
@@ -54,6 +55,8 @@ const SOURCE_NAME: Record<string, string> = {
   other_site: "Another website",
   unknown: "Not recorded",
 };
+
+const FIRST_SESSION_NAME: Record<string, string> = { ...ARM_LABEL, not_in_test: "Not in the test (signed up before it, or already set up)" };
 
 const pct = (a: number, b: number) => (b > 0 ? `${Math.round((a / b) * 100)}%` : "–");
 // More sign-ups than visits means visits weren't being counted yet for some
@@ -126,6 +129,13 @@ export default function AdminFunnel() {
 
           <Table title="By landing headline" rows={data.byVariant} names={HEADLINE_NAME} />
           <Table title="By where they came from" rows={data.bySource} names={SOURCE_NAME} />
+          <Table
+            title="First session test: 3 people before the twin, or the twin first"
+            rows={data.byFirstSession}
+            names={FIRST_SESSION_NAME}
+            note="Half of new members see 3 real people right after the basics, the rest go to the twin questions first. Compare Liked, Matched and Messaged ÷ Basics between the two."
+            noVisits
+          />
         </>
       )}
     </div>
@@ -156,21 +166,24 @@ function SignupTimeCard({ s }: { s: SignupTime | undefined }) {
   );
 }
 
-function Table({ title, rows, names }: { title: string; rows: Row[]; names: Record<string, string> }) {
+function Table({ title, rows, names, note, noVisits }: { title: string; rows: Row[]; names: Record<string, string>; note?: string; noVisits?: boolean }) {
   if (!rows?.length) return null;
+  const steps = noVisits ? STEPS.filter((s) => s.key !== "visits") : STEPS;
   return (
-    <div style={{ marginTop: 22 }}>
+    <div style={{ marginTop: 22 }} data-testid={noVisits ? "funnel-first-session" : undefined}>
       <div style={{ ...LABEL, color: MUTED, marginBottom: 8 }}>{title}</div>
+      {note && <p style={{ fontSize: 12.5, color: FAINT, margin: "0 0 8px" }}>{note}</p>}
       <div style={{ overflowX: "auto", border: `1px solid ${LINE}`, borderRadius: 10, background: SURFACE }}>
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, color: TEXT }}>
           <thead>
             <tr>
               <th style={th}>{""}</th>
-              {STEPS.map((s) => (
+              {steps.map((s) => (
                 <th key={s.key} style={{ ...th, textAlign: "right" }} title={`${s.label}: ${s.hint}`}>{s.short}</th>
               ))}
               <th style={{ ...th, textAlign: "right" }} title="Verified with a selfie">Verified</th>
-              <th style={{ ...th, textAlign: "right" }} title="Signed up ÷ landing visits. Blank while there are more sign-ups than counted visits.">Visit→sign-up</th>
+              {!noVisits && <th style={{ ...th, textAlign: "right" }} title="Signed up ÷ landing visits. Blank while there are more sign-ups than counted visits.">Visit→sign-up</th>}
+              {noVisits && <th style={{ ...th, textAlign: "right" }} title="Sent a like ÷ did the basics">Basics→liked</th>}
               <th style={{ ...th, textAlign: "right" }} title="Paid ÷ signed up">Sign-up→paid</th>
             </tr>
           </thead>
@@ -178,11 +191,12 @@ function Table({ title, rows, names }: { title: string; rows: Row[]; names: Reco
             {rows.map((r) => (
               <tr key={r.key} style={{ borderTop: `1px solid ${LINE}` }}>
                 <td style={{ ...td, fontWeight: 600, whiteSpace: "nowrap" }}>{names[r.key] ?? r.key}</td>
-                {STEPS.map((s) => (
+                {steps.map((s) => (
                   <td key={s.key} style={{ ...td, ...MONO, textAlign: "right" }}>{r[s.key].toLocaleString()}</td>
                 ))}
                 <td style={{ ...td, ...MONO, textAlign: "right" }}>{r.verified.toLocaleString()}</td>
-                <td style={{ ...td, ...MONO, textAlign: "right", color: MUTED }}>{visitPct(r.signups, r.visits)}</td>
+                {!noVisits && <td style={{ ...td, ...MONO, textAlign: "right", color: MUTED }}>{visitPct(r.signups, r.visits)}</td>}
+                {noVisits && <td style={{ ...td, ...MONO, textAlign: "right", color: MUTED }}>{pct(r.liked, r.basics)}</td>}
                 <td style={{ ...td, ...MONO, textAlign: "right", color: MUTED }}>{pct(r.paid, r.signups)}</td>
               </tr>
             ))}

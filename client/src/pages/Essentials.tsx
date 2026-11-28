@@ -21,6 +21,7 @@ import {
 } from "@shared/essentials";
 import { FAITH_OPTIONS, MARRIAGE_OPTIONS, WANTS_CHILDREN_OPTIONS } from "@shared/profile-details";
 import { FormSkeleton } from "@/components/ui-vf/skeletons";
+import { firstSessionNext } from "@/lib/first-session";
 
 const EYEBROW = "font-mono text-[10.5px] uppercase tracking-[0.16em] text-vf-faint";
 
@@ -181,7 +182,9 @@ export default function Essentials() {
       // Came in through "Save my seat" on a shared event: land them on that
       // event (where the seat gets saved) before the questions, not after.
       const rsvpEventId = peekPendingRsvp();
-      setLocation(rsvpEventId ? `/events/${rsvpEventId}` : "/onboarding");
+      if (rsvpEventId) setLocation(`/events/${rsvpEventId}`);
+      // The twin questions, or 3 people first (Part H4, server/first-session.ts).
+      else firstSessionNext().then(setLocation);
     } else {
       setIdx(to);
     }
