@@ -18,10 +18,14 @@ import { Filesystem, Directory } from "@capacitor/filesystem";
 import { closeTopOverlay } from "./back-button";
 
 // android/.../DestiraNativePlugin.java
-const DestiraNative = registerPlugin<{
+// Registered once, here: a second registerPlugin of the same name logs a
+// warning on every page load.
+export const DestiraNative = registerPlugin<{
   hasFirebase(): Promise<{ value: boolean }>;
   /** App 1.4+ only: stops screenshots and screen recording while set. */
   setSecure(opts: { enabled: boolean }): Promise<void>;
+  /** App 1.4+ only (review-prompt.ts). */
+  requestReview(): Promise<void>;
 }>("DestiraNative");
 
 /** The installed app's build number (android versionCode); 0 on the web. */

@@ -6,13 +6,9 @@
 // Google decides whether the card actually shows (it limits how often), and
 // never tells us if they rated, so "asked" is all we can record.
 // Phone app 1.4+ only (DestiraNativePlugin.requestReview); a no-op elsewhere.
-// (Same native plugin as native.ts; Capacitor hands back the one already
-// registered, with a console note.)
-import { registerPlugin } from "@capacitor/core";
+// (The same native plugin native.ts registers.)
 import { App } from "@capacitor/app";
-import { isNativeApp } from "./native";
-
-const ReviewNative = registerPlugin<{ requestReview(): Promise<void> }>("DestiraNative");
+import { DestiraNative as ReviewNative, isNativeApp } from "./native";
 
 const ASKED = "destira.review.asked";
 const BAD = "destira.review.bad-at";
