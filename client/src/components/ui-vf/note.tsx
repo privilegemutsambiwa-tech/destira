@@ -24,7 +24,8 @@ export type NoteKind =
   | "profile_photos_nudge"
   | "profile_completion_nudge"
   | "lounge_intro_tip"
-  | "events_intro_tip";
+  | "events_intro_tip"
+  | "friends_invite";
 
 export const NOTE_PRIORITY = { safety: 30, setup: 20, tip: 10 } as const;
 

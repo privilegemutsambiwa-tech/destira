@@ -63,6 +63,7 @@ function OptionRow({
     <button
       type="button"
       onClick={onClick}
+      aria-pressed={selected}
       data-testid={testId}
       className={`w-full text-left rounded-[14px] px-4 py-3.5 min-h-[56px] flex items-center justify-between gap-3 transition-colors ${
         selected
@@ -103,13 +104,17 @@ export default function Essentials() {
   const [selfDescribe, setSelfDescribe] = useState("");
   const [seeking, setSeeking] = useState<string[]>([]);
   const [intent, setIntent] = useState<string>("");
-  const [mode, setMode] = useState<string>("");
-  // Came from a Destira Friends ad (?v=friends): show Friends first.
+  // Both comes first and is already picked, so new members find Friends
+  // without hunting in Settings; Love or Friends is one tap away. Came from
+  // a Destira Friends ad (?v=friends): Friends first and picked instead.
   const [modeOptions] = useState(() => {
     let v = "";
     try { v = sessionStorage.getItem("destira.v") ?? ""; } catch { /* storage blocked */ }
-    return v === "friends" ? [...LOOKING_FOR_OPTIONS].sort((x, y) => (y.value === "friends" ? 1 : 0) - (x.value === "friends" ? 1 : 0)) : [...LOOKING_FOR_OPTIONS];
+    const first = v === "friends" ? "friends" : "both";
+    const rank = (x: string) => (x === first ? 0 : x === "both" ? 1 : x === "love" ? 2 : 3);
+    return [...LOOKING_FOR_OPTIONS].sort((x, y) => rank(x.value) - rank(y.value));
   });
+  const [mode, setMode] = useState<string>(() => modeOptions[0].value);
   const [ageMinText, setAgeMinText] = useState(String(MIN_AGE));
   const [ageMaxText, setAgeMaxText] = useState("35");
   const [ageTouched, setAgeTouched] = useState(false);
@@ -461,6 +466,15 @@ export default function Essentials() {
               />
             ))}
           </div>
+          <button
+            type="button"
+            onClick={() => pickMode(mode)}
+            disabled={!mode || saving}
+            className="mt-6 w-full h-12 rounded-full bg-vf-ember text-vf-ink font-medium text-[14px] disabled:opacity-50"
+            data-testid="button-mode-continue"
+          >
+            {t("common.continue")}
+          </button>
         </div>
       )}
 

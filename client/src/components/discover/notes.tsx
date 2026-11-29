@@ -8,6 +8,7 @@ import { useLocation } from "wouter";
 import { useToast } from "@/hooks/use-toast";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useT } from "@/lib/i18n";
+import { useProfile, useUpdateProfile } from "@/hooks/use-profiles";
 
 /** Discover's notes (docs/destira-upgrade-prompt.md §5.4): one at a time,
  *  below the deck, never above a person. Same server-side dismissals and the
@@ -18,6 +19,12 @@ export function DiscoverNotes() {
   const { data: r } = useTwinReadiness();
   const { data: completion } = useProfileCompletion();
   const nextTask = completion?.tasks.find((t: { completed: boolean }) => !t.completed);
+  const { toast } = useToast();
+  const { data: me } = useProfile();
+  const updateProfile = useUpdateProfile();
+  // Joined before Friends existed: nothing saved, so they're Love only and
+  // never saw the choice. Anyone who picked Love in Essentials isn't asked.
+  const neverChose = !!me && !(me as any).lookingFor;
   const notes: NoteSpec[] = [
     {
       kind: "twin_disclosure_intro",
@@ -27,6 +34,28 @@ export function DiscoverNotes() {
       body: t("notes.disclosure"),
       action: { label: t("notes.setBoundaries"), onClick: () => navigate("/twin-disclosure"), testId: "link-disclosure-intro" },
       testId: "strip-disclosure-intro",
+    },
+    {
+      kind: "friends_invite",
+      // Asked once, then never again, so it may go before the twin note
+      // (which comes back by itself a week after it's closed).
+      priority: NOTE_PRIORITY.safety + 1,
+      when: neverChose,
+      eyebrow: t("notes.friendsEyebrow"),
+      body: t("notes.friendsBody"),
+      action: {
+        label: t("notes.friendsOn"),
+        onClick: () =>
+          updateProfile.mutate(
+            { userId: me!.userId, data: { lookingFor: "both" } as any },
+            {
+              onSuccess: () => toast({ title: t("notes.friendsDone") }),
+              onError: () => toast({ title: t("common.somethingWrong"), variant: "destructive" }),
+            },
+          ),
+        testId: "button-friends-invite",
+      },
+      testId: "note-friends-invite",
     },
     {
       kind: "discover_readiness_strip",

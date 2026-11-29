@@ -146,6 +146,8 @@ export async function completeOnboarding(
 
 // ── reminder dismissals (per-user, time-boxed, cross-device) ──
 const DISMISS_DAYS = 7;
+// Asked once: "Not now" or "Turn it on" settles it for good.
+const ASK_ONCE: readonly string[] = ["friends_invite"];
 
 export async function isReminderDismissed(userId: string, kind: string): Promise<boolean> {
   const [row] = await db
@@ -156,7 +158,8 @@ export async function isReminderDismissed(userId: string, kind: string): Promise
 }
 
 export async function dismissReminder(userId: string, kind: string): Promise<void> {
-  const until = new Date(Date.now() + DISMISS_DAYS * 24 * 60 * 60 * 1000);
+  const days = ASK_ONCE.includes(kind) ? 365 * 100 : DISMISS_DAYS;
+  const until = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
   await db
     .insert(reminderDismissals)
     .values({ userId, kind, dismissedUntil: until, updatedAt: new Date() })
