@@ -23,16 +23,24 @@ export function onPushNudge(handler: (reason: PushNudgeReason) => void): () => v
 }
 
 // ── snoozes (per device; losing them only means asking again) ──────────
+// Mirrored in memory so a close still holds for the rest of the visit when
+// storage is blocked or throws (private mode, embedded browsers).
+const memorySnoozes = new Map<string, number>();
+
 export function snoozedUntil(key: string): boolean {
+  let until = memorySnoozes.get(key) ?? 0;
   try {
-    return Number(localStorage.getItem(key) ?? 0) > Date.now();
+    until = Math.max(until, Number(localStorage.getItem(key) ?? 0));
   } catch {
-    return false;
+    /* ignore */
   }
+  return until > Date.now();
 }
 export function snooze(key: string, days: number) {
+  const until = Date.now() + days * 24 * 60 * 60 * 1000;
+  memorySnoozes.set(key, until);
   try {
-    localStorage.setItem(key, String(Date.now() + days * 24 * 60 * 60 * 1000));
+    localStorage.setItem(key, String(until));
   } catch {
     /* ignore */
   }

@@ -2,11 +2,24 @@ import { useState } from "react";
 import { X } from "lucide-react";
 import { useGeolocation } from "@/hooks/use-geolocation";
 import { usePushSubscribe } from "@/hooks/use-push";
+import { snooze, snoozedUntil } from "@/lib/engagement-prompts";
 
+// "asked" once they've turned it on (use-geolocation reads it); "declined" is
+// the old permanent no from before closing became a snooze — still honoured.
 const STORAGE_KEY = "location_permission_asked";
+const SNOOZE_KEY = "vf_location_ask_snooze_until";
+const SNOOZE_DAYS = 14;
+
+function alreadyAnswered(): boolean {
+  try {
+    return !!localStorage.getItem(STORAGE_KEY);
+  } catch {
+    return false;
+  }
+}
 
 export function LocationPermissionModal() {
-  const [visible, setVisible] = useState(() => !localStorage.getItem(STORAGE_KEY));
+  const [visible, setVisible] = useState(() => !alreadyAnswered() && !snoozedUntil(SNOOZE_KEY));
   const { enable } = useGeolocation();
   const { subscribe } = usePushSubscribe();
 
@@ -18,8 +31,9 @@ export function LocationPermissionModal() {
     setVisible(false);
   };
 
+  // The X and "Not now" both snooze, like the other moment-based asks.
   const handleDismiss = () => {
-    localStorage.setItem(STORAGE_KEY, "declined");
+    snooze(SNOOZE_KEY, SNOOZE_DAYS);
     setVisible(false);
   };
 
