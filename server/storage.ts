@@ -30,7 +30,7 @@ import { basicsAnswered, type ProfileDetails } from "@shared/profile-details";
 import { ADVANCED_PREF_KEYS, effectivePrefs } from "@shared/match-prefs";
 import { matchScoreExpr } from "./matching";
 import type { PhotoRole } from "@shared/schema";
-import { eq, or, and, ne, asc, desc, ilike, sql, count, gt, gte, lt, lte, inArray, notInArray, isNotNull, isNull, type SQL } from "drizzle-orm";
+import { eq, or, and, ne, asc, desc, ilike, like, sql, count, gt, gte, lt, lte, inArray, notInArray, isNotNull, isNull, type SQL } from "drizzle-orm";
 import { wantsLove } from "@shared/friends";
 
 export class PhotoNotFoundError extends Error {
@@ -257,6 +257,7 @@ export interface IStorage {
   createNotification(userId: string, type: string, title: string, body: string, url?: string): Promise<TwinNotification>;
   getNotifications(userId: string): Promise<TwinNotification[]>;
   markNotificationRead(id: number, userId: string): Promise<void>;
+  markNotificationsReadForPath(userId: string, path: string): Promise<void>;
   getUnreadNotificationCount(userId: string): Promise<number>;
 
   createSubscription(userId: string, tier: string, stripeSubId?: string): Promise<Subscription>;
@@ -1963,6 +1964,17 @@ export class DatabaseStorage implements IStorage {
 
   async markNotificationRead(id: number, userId: string): Promise<void> {
     await db.update(twinNotifications).set({ read: true }).where(and(eq(twinNotifications.id, id), eq(twinNotifications.userId, userId)));
+  }
+
+  // Opening a chat or a room is reading what the Activity list said about
+  // it: its "replied to you" and "mentioned you" rows (url = the screen,
+  // maybe with ?msg=) stop counting as unread. "/chat/1" never matches "/chat/12".
+  async markNotificationsReadForPath(userId: string, path: string): Promise<void> {
+    await db.update(twinNotifications).set({ read: true }).where(and(
+      eq(twinNotifications.userId, userId),
+      eq(twinNotifications.read, false),
+      or(eq(twinNotifications.url, path), like(twinNotifications.url, `${path}?%`)),
+    ));
   }
 
   async getUnreadNotificationCount(userId: string): Promise<number> {

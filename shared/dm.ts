@@ -41,6 +41,28 @@ export interface DmMessageView {
   reactions: { userId: string; emoji: string }[];
   /** A "Let's meet" card (contentType date). */
   plan: DatePlanView | null;
+  /** The message this one answers, as a short quote. */
+  replyTo: DmReplyQuote | null;
+}
+
+/** What a reply shows of the message it answers. */
+export interface DmReplyQuote {
+  id: number;
+  senderId: string;
+  /** Text, or a label for a photo or voice note; empty once unsent. */
+  preview: string;
+  contentType: DmContentType;
+  unsent: boolean;
+}
+
+/** The quote's line: what a reply shows of the message it answers. */
+export function replyPreview(m: { content?: string | null; contentType?: string | null; unsent?: boolean }): string {
+  if (m.unsent) return "Message unsent";
+  if (m.contentType === "photo") return "Photo";
+  if (m.contentType === "voice") return "Voice note";
+  if (m.contentType === "date") return "Let's meet";
+  const t = (m.content ?? "").trim().replace(/\s+/g, " ");
+  return t.length > 140 ? `${t.slice(0, 139)}…` : t;
 }
 
 export function canStillChange(createdAt: string | Date | null | undefined, now = Date.now()): boolean {

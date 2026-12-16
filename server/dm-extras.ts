@@ -18,7 +18,7 @@ import { plansForMessages } from "./dates";
 import { directMessages, dmReactions, type DirectMessage } from "@shared/schema";
 import {
   DM_EDIT_WINDOW_MS, DM_REACTIONS, DM_TEXT_MAX, PHOTO_MAX_BYTES, VOICE_MAX_BYTES, VOICE_MAX_MS,
-  type DmContentType, type DmMessageView,
+  replyPreview, type DmContentType, type DmMessageView, type DmReplyQuote,
 } from "@shared/dm";
 
 export const DM_MEDIA_PREFIX = "dm-";
@@ -55,6 +55,20 @@ export async function presentDirectMessages(rows: DirectMessage[], viewerId: str
         .from(dmReactions).where(inArray(dmReactions.messageId, ids))
     : [];
   const plans = await plansForMessages(rows);
+  // The messages these reply to: usually in rows already, else looked up
+  // (same chat only, so a quote can't reach into someone else's).
+  const inRows = new Map(rows.map((r) => [r.id, r]));
+  const missing = Array.from(new Set(rows.map((r) => r.replyToMessageId).filter((id): id is number => !!id && !inRows.has(id))));
+  if (missing.length) {
+    for (const m of await db.select().from(directMessages).where(inArray(directMessages.id, missing))) inRows.set(m.id, m);
+  }
+  const quote = (m: DirectMessage): DmReplyQuote | null => {
+    const o = m.replyToMessageId ? inRows.get(m.replyToMessageId) : undefined;
+    if (!o || o.matchId !== m.matchId) return null;
+    const unsent = !!o.unsentAt || !!o.isDeletedByAdmin;
+    const contentType = (o.contentType as DmContentType) || "text";
+    return { id: o.id, senderId: o.senderId, contentType, unsent, preview: replyPreview({ content: o.content, contentType, unsent }) };
+  };
   const byMessage = new Map<number, { userId: string; emoji: string }[]>();
   for (const r of reactions) {
     const list = byMessage.get(r.messageId) ?? [];
@@ -84,6 +98,7 @@ export async function presentDirectMessages(rows: DirectMessage[], viewerId: str
       durationMs: typeof meta.durationMs === "number" ? meta.durationMs : null,
       reactions: unsent ? [] : byMessage.get(m.id) ?? [],
       plan: plans.get(m.id) ?? null,
+      replyTo: unsent ? null : quote(m),
     };
   });
 }
@@ -133,7 +148,15 @@ async function loadOwnMessage(res: Response, messageId: number, userId: string):
   return m;
 }
 
+/** Replies need direct_messages.reply_to_message_id. Added here at start-up
+ *  as well as by scripts/migrate-dm-replies.ts, so a deploy that skips the
+ *  script can't break every chat. Safe to run any number of times. */
+export async function ensureDmReplyColumn(): Promise<void> {
+  await db.execute(sql`ALTER TABLE direct_messages ADD COLUMN IF NOT EXISTS reply_to_message_id integer`);
+}
+
 export function registerDmExtraRoutes(app: Express, getUserId: (req: any) => string | null) {
+  ensureDmReplyColumn().catch((e) => console.error("[dm] reply column check failed:", e));
   // ── photos and voice notes ──
   app.post("/api/messages/:matchId/media", (req, res, next) => {
     mediaUpload.single("file")(req, res, (err: any) => {

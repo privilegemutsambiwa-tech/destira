@@ -200,6 +200,8 @@ export function useInterviews() {
 export function useChatThreads(filter?: string) {
   return useQuery({
     queryKey: ["/api/chat/threads", filter],
+    staleTime: 10_000,
+    refetchInterval: 30_000,
     queryFn: async () => {
       const url = filter && filter !== "all" ? `/api/chat/threads?filter=${filter}` : "/api/chat/threads";
       const res = await fetch(url, { credentials: "include" });
@@ -423,6 +425,8 @@ export function useMarkThreadRead() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/chat/threads"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/notifications/unread-count"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/notifications"] });
     },
   });
 }
@@ -473,7 +477,7 @@ function myUserId(queryClient: ReturnType<typeof useQueryClient>) {
 
 // `clientId` lets the outbox retry this exact message without the server
 // keeping two copies if the first attempt did arrive.
-type DirectSend = string | { content: string; clientId?: string };
+type DirectSend = string | { content: string; clientId?: string; replyToMessageId?: number };
 const sendParts = (v: DirectSend) => (typeof v === "string" ? { content: v } : v);
 
 export function useSendDirectMessage(matchId: number) {
@@ -506,6 +510,10 @@ export function useSendDirectMessage(matchId: number) {
 export function useGroups(search?: string, filter?: string) {
   return useQuery({
     queryKey: ["/api/lounge/groups", search, filter],
+    // Unread badges and last messages: fresh each visit, and every 30s
+    // while the list is on screen (never in the background).
+    staleTime: 10_000,
+    refetchInterval: 30_000,
     queryFn: async () => {
       const params = new URLSearchParams();
       if (search) params.set("search", search);
@@ -672,11 +680,12 @@ export function useSendGroupMessage(groupId: number) {
   });
 }
 
-// Fire-and-forget: advances the caller's own read watermark for a group
-// thread. No cache invalidation of its own — nothing on screen depends on
-// the caller's OWN read state, only on what other people's read states add
-// up to (useGroupMessageReadInfo, queried on demand from "Message info").
+// Advances the caller's own read watermark for a group thread. The room's
+// unread badge on the Lounge list clears straight away (not when the list
+// is next fetched), and the Activity bell drops the room's "replied to you"
+// and "mentioned you" (the server marks those read with it).
 export function useMarkGroupSeen(groupId: number) {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (messageId: number) => {
       await fetch(`/api/groups/${groupId}/seen`, {
@@ -685,6 +694,15 @@ export function useMarkGroupSeen(groupId: number) {
         body: JSON.stringify({ messageId }),
         credentials: "include",
       });
+    },
+    onMutate: () => {
+      queryClient.setQueriesData({ queryKey: ["/api/lounge/groups"] }, (old: any) =>
+        Array.isArray(old) ? old.map((g: any) => (g?.id === groupId && g.unreadCount ? { ...g, unreadCount: 0 } : g)) : old,
+      );
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/notifications/unread-count"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/notifications"] });
     },
   });
 }

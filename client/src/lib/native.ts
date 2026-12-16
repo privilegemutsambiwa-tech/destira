@@ -15,6 +15,7 @@ import { StatusBar, Style } from "@capacitor/status-bar";
 import { Browser } from "@capacitor/browser";
 import { Share } from "@capacitor/share";
 import { Filesystem, Directory } from "@capacitor/filesystem";
+import { navigate } from "wouter/use-browser-location";
 import { closeTopOverlay } from "./back-button";
 
 // android/.../DestiraNativePlugin.java
@@ -147,10 +148,11 @@ function addPushListeners() {
       body: JSON.stringify({ token: value, platform: Capacitor.getPlatform() === "ios" ? "ios" : "android" }),
     }).catch(() => {});
   });
-  // A tap on a notification opens the screen it is about.
+  // A tap on a notification opens the screen it is about, inside the app
+  // that's already running: no reload, so the chat is there at once.
   PushNotifications.addListener("pushNotificationActionPerformed", ({ notification }) => {
     const url = (notification.data as { url?: string } | undefined)?.url;
-    if (url && url.startsWith("/")) window.location.assign(url);
+    if (url && url.startsWith("/") && !url.startsWith("//")) navigate(url);
   });
 }
 

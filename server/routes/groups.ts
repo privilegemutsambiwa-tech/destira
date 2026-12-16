@@ -524,6 +524,7 @@ export function registerGroupsRoutes(app: Express) {
     try {
       if (!(await storage.isGroupMember(groupId, userId))) return res.sendStatus(403);
       await storage.markGroupMessagesSeen(groupId, userId, messageId);
+      await storage.markNotificationsReadForPath(userId, `/lounge/group/${groupId}`);
       res.sendStatus(204);
     } catch (e) {
       res.status(500).json({ message: "Failed to update read status" });

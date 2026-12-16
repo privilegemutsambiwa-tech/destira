@@ -8,11 +8,15 @@
 // and it switches itself off wherever the page does shrink.
 //
 // How: when a text field gets focus and the page hasn't shrunk a moment
-// later, the keyboard must be overlaying it. We can't measure the keyboard
-// from here, so we reserve a typical keyboard's height (about 40% of the
-// screen in portrait) and let CSS lift full-height screens by that much
-// (index.css: html.vf-kb-overlay). Too much leaves a small gap above the
-// keyboard; too little would hide the field again, so it errs high.
+// later, the keyboard must be overlaying it. We then reserve the keyboard's
+// height and let CSS lift full-height screens by that much (index.css:
+// html.vf-kb-overlay), so a chat's composer sits on top of the keyboard.
+//
+// The height: measured where the web view can tell us (the VirtualKeyboard
+// API), and remembered on this phone once known. Otherwise a typical
+// keyboard's share of the page (36%). That used to be 42% of the whole
+// screen, which on most phones left a band of empty page between the
+// composer and the keyboard (reported on a Samsung, Dec 2026).
 import { isNativeApp } from "./native";
 
 const TEXT_INPUT = /^(text|search|email|url|tel|password|number)$/;
@@ -45,6 +49,33 @@ function trackKeyboardOpen() {
   new MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ["class"] });
 }
 
+/** A typical keyboard (keys, suggestion strip) as a share of the page. */
+const TYPICAL_SHARE = 0.36;
+const STORE_KEY = "vf-kb-height";
+
+type VirtualKeyboardLike = EventTarget & { overlaysContent: boolean; boundingRect: DOMRect };
+const virtualKeyboard = (): VirtualKeyboardLike | null =>
+  ((navigator as unknown as { virtualKeyboard?: VirtualKeyboardLike }).virtualKeyboard ?? null);
+
+const orientationKey = () => `${STORE_KEY}:${window.innerWidth > window.innerHeight ? "land" : "port"}:${window.innerWidth}`;
+
+function rememberedHeight(): number | null {
+  try {
+    const v = Number(localStorage.getItem(orientationKey()));
+    return Number.isFinite(v) && v > 120 ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+function rememberHeight(px: number) {
+  try {
+    localStorage.setItem(orientationKey(), String(Math.round(px)));
+  } catch {
+    /* private mode: just this time */
+  }
+}
+
 export function initKeyboardOverlay() {
   trackKeyboardOpen();
   if (!isNativeApp() || !/android/i.test(navigator.userAgent)) return;
@@ -58,6 +89,21 @@ export function initKeyboardOverlay() {
     root.classList.remove("vf-kb-overlay");
     root.style.removeProperty("--vf-kb");
   };
+  const lift = (kb: number) => {
+    root.style.setProperty("--vf-kb", `${Math.round(kb)}px`);
+    root.classList.add("vf-kb-overlay");
+  };
+
+  // Where the web view reports the keyboard's real size, use it exactly,
+  // and remember it for next time.
+  const vk = virtualKeyboard();
+  const measure = () => {
+    const h = vk?.boundingRect?.height ?? 0;
+    if (h <= 120 || resizes) return;
+    rememberHeight(h);
+    if (root.classList.contains("vf-kb-overlay")) lift(h);
+  };
+  vk?.addEventListener("geometrychange", measure);
 
   window.addEventListener("resize", () => {
     // A real shrink while a field is focused means the native fix is in.
@@ -74,9 +120,13 @@ export function initKeyboardOverlay() {
     check = window.setTimeout(() => {
       const el = document.activeElement;
       if (!isTextField(el) || window.innerHeight < baseline - 120) return;
-      const kb = Math.round(Math.max(window.screen.height, baseline) * 0.42);
-      root.style.setProperty("--vf-kb", `${kb}px`);
-      root.classList.add("vf-kb-overlay");
+      // From here on the keyboard overlays the page: ask the web view to
+      // report its size (only where it can; harmless elsewhere).
+      if (vk && !vk.overlaysContent) {
+        try { vk.overlaysContent = true; } catch { /* not supported */ }
+      }
+      const measured = vk?.boundingRect?.height ?? 0;
+      lift(measured > 120 ? measured : rememberedHeight() ?? baseline * TYPICAL_SHARE);
       // Bring the field itself into the space that's left.
       requestAnimationFrame(() => el.scrollIntoView({ block: "nearest" }));
     }, 380);

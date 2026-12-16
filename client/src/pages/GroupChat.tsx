@@ -31,8 +31,12 @@ import { enqueue, isConnectionError } from "@/lib/outbox";
 import { OutboxBubbles } from "@/components/outbox-bubbles";
 import { ChatSkeleton } from "@/components/ui-vf/skeletons";
 import { haptic } from "@/lib/haptics";
+import { clearTrayFor } from "@/lib/inbox-fresh";
 import { type MessageAction, REACTION_ICONS, REACTIONS, INK, SURFACE2, ELEVATED, LINE, MUTED, FAINT, TEXT, EMBER, MINT, SERIF, MONO, genderLabel, withMentions, formatTime, formatDateSeparator, isSameDay } from "@/components/group-chat/chat-utils";
 import { PollBubble, PollComposerDialog, GameBubble, MessageInfoDialog } from "@/components/group-chat/chat-bubbles";
+import { SwipeReplyRow } from "@/components/swipe-reply-row";
+import { mentionHandle } from "@shared/lounge";
+import { MemberCardSheet, type RoomMemberCard } from "@/components/group-chat/member-card";
 
 export default function GroupChatPage({ params }: { params?: { groupId?: string } }) {
   const groupId = Number(params?.groupId);
@@ -76,6 +80,9 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
   const [hasJoined, setHasJoined] = useState(false);
   const [highlightedMsgId, setHighlightedMsgId] = useState<number | null>(highlightMsgId);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  // Tapping someone's name or picture: message them privately, and more.
+  const [memberCard, setMemberCard] = useState<RoomMemberCard | null>(null);
   const [showPhotoSource, setShowPhotoSource] = useState(false);
 
   const isMember = group?.isMember || hasJoined;
@@ -115,14 +122,63 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
   const latestMessageId = messages?.filter((m: any) => m.id > 0).slice(-1)[0]?.id ?? null;
   useEffect(() => {
     if (isMember && latestMessageId !== null) markSeen.mutate(latestMessageId);
+    // Its "replied to you" and "mentioned you" leave the phone's tray too.
+    if (document.visibilityState === "visible") void clearTrayFor(`lounge-${groupId}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isMember, latestMessageId]);
+
+  // The Lounge list's badges and previews: fresh on the way back.
+  useEffect(() => () => {
+    queryClient.invalidateQueries({ queryKey: ["/api/lounge/groups"] });
+  }, [queryClient]);
 
   const messagesMap = useMemo(() => {
     const map: Record<number, any> = {};
     messages?.forEach((m: any) => { map[m.id] = m; });
     return map;
   }, [messages]);
+
+  const startReply = (msg: any) => {
+    setReplyTo(msg);
+    setActiveMessageId(null);
+    haptic.tick();
+    requestAnimationFrame(() => inputRef.current?.focus());
+  };
+
+  // The quote above a reply goes to the message it answers.
+  const jumpTo = (messageId: number) => {
+    const el = document.getElementById(`msg-${messageId}`);
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    setHighlightedMsgId(messageId);
+    window.setTimeout(() => setHighlightedMsgId((cur) => (cur === messageId ? null : cur)), 1800);
+  };
+
+  // A private chat with someone from the room: paid plans only (server/gate.ts,
+  // group_chat_request). Ember opens the chat straight away; Spark and Flame
+  // send a request they accept; Free sees what unlocks it.
+  const startPrivateChat = (targetId: string) => {
+    setActiveMessageId(null);
+    setMemberCard(null);
+    paywall.guard("group_chat_request", async () => {
+      try {
+        const result = await createChatRequest.mutateAsync({ targetId, groupId });
+        if (result.status === "matched" || result.status === "already_matched") {
+          const matchId = result.match?.id;
+          if (matchId && (result.status === "matched" || result.match?.status === "matched")) {
+            setLocation(`/chat/${matchId}?from=/lounge/group/${groupId}`);
+          } else {
+            toast({ title: "You two are already connected", description: "Look for them in Likes or Chats." });
+          }
+        } else {
+          toast({ title: "Request sent", description: "They'll get a message to accept your private chat." });
+        }
+      } catch (err) {
+        const m = err instanceof Error ? err.message : "Failed to send request.";
+        toast({ title: "Couldn't send that", description: m.replace(/^\d+:\s*/, ""), variant: "destructive" });
+      }
+    });
+  };
 
   const handleSend = async () => {
     if (!input.trim() || slow.left > 0) return;
@@ -330,6 +386,7 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
                   </div>
                 )}
 
+                <SwipeReplyRow enabled={!!isMember && !isDeleted && !msg.pending} onReply={() => startReply(msg)}>
                 <div
                   id={`msg-${msg.id}`}
                   className={`flex ${isMe ? "justify-end" : "justify-start"} ${groupedWithPrev ? "mb-0.5" : "mb-2"} transition-all duration-500`}
@@ -340,19 +397,25 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
                     groupedWithPrev ? (
                       <div className="w-8 mr-2 shrink-0" />
                     ) : (
-                      <div
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); setMemberCard({ userId: msg.userId, nickname: msg.nickname, gender: msg.gender, subscriptionTier: msg.subscriptionTier }); }}
                         className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 mr-2 self-end"
                         style={{ background: avatarColor(msg.userId), fontSize: "12px", fontWeight: 600, color: "#FFFFFF" }}
+                        aria-label={`${msg.nickname || "Member"}: options`}
+                        data-testid={`avatar-${msg.id}`}
                       >
                         {initials}
-                      </div>
+                      </button>
                     )
                   )}
 
                   <div className="max-w-[75%]">
                     {!isMe && !groupedWithPrev && (
-                      <span
-                        className="flex items-center gap-1 ml-1 mb-0.5"
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); setMemberCard({ userId: msg.userId, nickname: msg.nickname, gender: msg.gender, subscriptionTier: msg.subscriptionTier }); }}
+                        className="flex items-center gap-1 ml-1 mb-0.5 text-left"
                         style={{ fontSize: "12.5px", color: MUTED, fontWeight: 500 }}
                         data-testid={`nickname-${msg.id}`}
                       >
@@ -369,7 +432,7 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
                             · {genderLabel(msg.gender)}
                           </span>
                         )}
-                      </span>
+                      </button>
                     )}
 
                     <Popover
@@ -412,6 +475,9 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
                         >
                           {repliedMsg && !isDeleted && (
                             <div
+                              role="button"
+                              onClick={(e) => { e.stopPropagation(); jumpTo(repliedMsg.id); }}
+                              data-testid={`reply-quote-${msg.id}`}
                               className="mb-1.5 p-1.5"
                               style={{
                                 borderRadius: "6px",
@@ -473,7 +539,7 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
                               {
                                 icon: <Reply className="w-4 h-4 mr-2" />,
                                 label: "Reply",
-                                onClick: () => { setReplyTo(msg); setActiveMessageId(null); },
+                                onClick: () => startReply(msg),
                                 testId: `action-reply-${msg.id}`,
                               },
                               {
@@ -514,28 +580,8 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
                               }] : []),
                               ...(!isMe ? [{
                                 icon: <MessageSquarePlus className="w-4 h-4 mr-2" />,
-                                label: "Request Private Chat",
-                                onClick: () => {
-                                  paywall.guard("group_chat_request", async () => {
-                                    try {
-                                      const result = await createChatRequest.mutateAsync({ targetId: msg.userId, groupId });
-                                      if (result.status === "matched" || result.status === "already_matched") {
-                                        const matchId = result.match?.id;
-                                        if (matchId) {
-                                          setLocation(`/chat/${matchId}?from=/lounge/group/${groupId}`);
-                                        } else {
-                                          toast({ title: "You can now chat privately!" });
-                                        }
-                                      } else {
-                                        toast({ title: "Request sent!", description: "They'll be notified of your request." });
-                                      }
-                                    } catch (err) {
-                                      const msg = err instanceof Error ? err.message : "Failed to send request.";
-                                      toast({ title: "Error", description: msg, variant: "destructive" });
-                                    }
-                                  });
-                                  setActiveMessageId(null);
-                                },
+                                label: "Message privately",
+                                onClick: () => startPrivateChat(msg.userId),
                                 testId: `action-chat-request-${msg.id}`,
                               }] : []),
                               ...(!isMe ? [{
@@ -601,6 +647,7 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
                     </p>
                   </div>
                 </div>
+                </SwipeReplyRow>
               </div>
             );
           })
@@ -710,6 +757,7 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
                 <Dices className="w-4 h-4" />
               </button>
               <input
+                ref={inputRef}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 placeholder="Type a message..."
@@ -759,6 +807,17 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
       <MessageInfoDialog groupId={groupId} messageId={messageInfoId} onClose={() => setMessageInfoId(null)} />
       <RemoveMessageSheet groupId={groupId} message={removeTarget} onClose={() => setRemoveTarget(null)} />
       {paywall.sheet}
+      <MemberCardSheet
+        member={memberCard}
+        isMe={memberCard?.userId === user?.id}
+        onClose={() => setMemberCard(null)}
+        onMessage={(id) => startPrivateChat(id)}
+        onMention={(nickname) => {
+          setMemberCard(null);
+          setInput((cur) => `${cur}${cur && !cur.endsWith(" ") ? " " : ""}@${mentionHandle(nickname)} `);
+          requestAnimationFrame(() => inputRef.current?.focus());
+        }}
+      />
 
       <Dialog open={!!reportTarget} onOpenChange={(v) => { if (!v) { setReportTarget(null); setReportReason(""); } }}>
         <DialogContent>

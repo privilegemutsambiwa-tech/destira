@@ -2,7 +2,9 @@ import { Fragment } from "react";
 import { motion } from "framer-motion";
 import { parseDestiraLink } from "@/lib/link-preview";
 import { LinkPreviewCard } from "@/components/link-preview-card";
-import { DmSpecialBody, MessageActions, ReactionChips } from "@/components/dm-message";
+import { Reply } from "lucide-react";
+import { DmSpecialBody, MessageActions, ReactionChips, ReplyQuote } from "@/components/dm-message";
+import { useSwipeReply } from "@/hooks/use-swipe-reply";
 import { DateCard } from "@/components/date-plan";
 import { dayLabel, sameDay, timeLabel, when } from "./chat-utils";
 
@@ -31,6 +33,8 @@ export function MessageRow({
   onEdit,
   onUnsend,
   onReport,
+  onReply,
+  onJumpTo,
 }: {
   msg: any;
   prev?: any;
@@ -51,6 +55,8 @@ export function MessageRow({
   onEdit: () => void;
   onUnsend: () => void;
   onReport: () => void;
+  onReply: () => void;
+  onJumpTo: (messageId: number) => void;
 }) {
   const isMe = msg.senderId === myId;
   const at = when(msg);
@@ -62,6 +68,8 @@ export function MessageRow({
   const joinsNext = !!next && nextAt && sameDay(at, nextAt) && next.senderId === msg.senderId && nextAt.getTime() - at.getTime() < 5 * 60_000;
   const link = parseDestiraLink(msg.content);
   const showTime = showActions;
+  const canReply = !msg.pending && !msg.unsentAt && !msg.isDeletedByAdmin;
+  const swipe = useSwipeReply(onReply, canReply);
   const seen = isMyLast && otherLastReadAt && otherLastReadAt.getTime() >= at.getTime();
   const corner = isMe
     ? `rounded-[20px] ${joinsPrev ? "rounded-tr-[6px]" : ""} ${joinsNext ? "rounded-br-[6px]" : ""}`
@@ -75,8 +83,30 @@ export function MessageRow({
         initial={reduce ? false : { opacity: 0, y: 6 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.18 }}
-        className={`flex flex-col ${isMe ? "items-end" : "items-start"} ${joinsPrev ? "mt-0.5" : newDay ? "" : "mt-3"}`}
+        className={`relative flex flex-col ${isMe ? "items-end" : "items-start"} ${joinsPrev ? "mt-0.5" : newDay ? "" : "mt-3"}`}
+        {...swipe.handlers}
       >
+        {swipe.offset > 0 && (
+          <span
+            className="absolute left-0 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full flex items-center justify-center bg-vf-surface border border-vf-line text-vf-muted"
+            style={{ opacity: Math.min(1, swipe.offset / 56) }}
+            aria-hidden
+          >
+            <Reply className="w-4 h-4" />
+          </span>
+        )}
+        <div
+          className={`flex flex-col w-full ${isMe ? "items-end" : "items-start"}`}
+          style={swipe.offset ? { transform: `translateX(${swipe.offset}px)` } : { transition: "transform 160ms ease-out" }}
+        >
+        {msg.replyTo && !msg.unsentAt && (
+          <ReplyQuote
+            quote={msg.replyTo}
+            who={msg.replyTo.senderId === myId ? "You" : otherFirst}
+            isMe={isMe}
+            onTap={() => onJumpTo(msg.replyTo.id)}
+          />
+        )}
         {msg.unsentAt || (msg.contentType && msg.contentType !== "text") ? (
           <div
             className={`max-w-[80%] ${msg.pending ? "opacity-70" : ""}`}
@@ -123,6 +153,7 @@ export function MessageRow({
             onEdit={onEdit}
             onUnsend={onUnsend}
             onReport={onReport}
+            onReply={canReply ? onReply : undefined}
           >
             <span>{timeLabel(at)}</span>
             {msg.editedAt && !msg.unsentAt && <span data-testid={`edited-${msg.id}`}>Edited</span>}
@@ -134,6 +165,7 @@ export function MessageRow({
             {isMyLast && <span data-testid="message-state">{seen ? "Seen" : "Sent"}</span>}
           </div>
         )}
+        </div>
       </motion.div>
     </Fragment>
   );

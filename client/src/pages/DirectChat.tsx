@@ -11,11 +11,11 @@ import { apiRequest } from "@/lib/queryClient";
 import { SafetyTip } from "@/components/safety-tip";
 import { RISK_LABEL } from "@shared/safety";
 import { enqueue, enqueueReaction, isConnectionError, newClientId, useOutbox } from "@/lib/outbox";
-import { TypingBubble, useTyping } from "@/components/dm-message";
+import { ReplyBanner, TypingBubble, useTyping } from "@/components/dm-message";
 import { MicButton, PhotoButton, RecordingBar, useVoiceNote } from "@/components/dm-composer-extras";
 import { Pencil as PencilIcon, X as XIcon } from "lucide-react";
 import { DateCheckin, LetsMeetSheet } from "@/components/date-plan";
-import type { DmMessageView } from "@shared/dm";
+import { replyPreview, type DmMessageView } from "@shared/dm";
 import { OutboxBubbles } from "@/components/outbox-bubbles";
 import { usePaywall } from "@/hooks/use-paywall";
 import { callApi, deviceCanVideo, openAppDownload } from "@/lib/video-call";
@@ -24,6 +24,7 @@ import { haptic } from "@/lib/haptics";
 import { LiveRegion, spokenMessage, useNewMessageAnnouncement } from "@/lib/a11y";
 import { ChatSkeleton } from "@/components/ui-vf/skeletons";
 import { noteBadMoment } from "@/lib/review-prompt";
+import { clearTrayFor } from "@/lib/inbox-fresh";
 import { SharedLoungeStrip } from "@/components/direct-chat/shared-lounge-strip";
 import { firstReplySeen, markFirstReplySeen, useSuggestions } from "@/components/direct-chat/chat-utils";
 import { ChatHeader } from "@/components/direct-chat/chat-header";
@@ -85,6 +86,8 @@ export default function DirectChat({ params }: { params: { matchId: string } }) 
   // Editing one of my messages: the composer holds its text until saved.
   const [editing, setEditing] = useState<DmMessageView | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
+  // Answering one message: the composer shows it until sent or cancelled.
+  const [replyingTo, setReplyingTo] = useState<DmMessageView | null>(null);
   const voice = useVoiceNote(matchId);
   const queued = useOutbox("direct", matchId);
   const [planning, setPlanning] = useState(false);
@@ -177,8 +180,24 @@ export default function DirectChat({ params }: { params: { matchId: string } }) 
       document.querySelector(`[data-testid="message-${shownTimeId}"]`)?.parentElement?.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" }),
     );
   }, [shownTimeId, reduce]);
+  const startReply = (msg: DmMessageView) => {
+    setShownTimeId(null);
+    setEditing(null);
+    setReplyingTo(msg);
+    haptic.tick();
+    requestAnimationFrame(() => inputRef.current?.focus());
+  };
+  // Tapping a quote goes to the message it answers, and flashes it.
+  const jumpTo = (messageId: number) => {
+    const el = document.querySelector(`[data-testid="message-${messageId}"]`) as HTMLElement | null;
+    if (!el) return;
+    el.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" });
+    el.classList.add("ring-2", "ring-vf-ember/60");
+    window.setTimeout(() => el.classList.remove("ring-2", "ring-vf-ember/60"), 1600);
+  };
   const startEdit = (msg: DmMessageView) => {
     setShownTimeId(null);
+    setReplyingTo(null);
     setEditing(msg);
     setInput(msg.content);
     requestAnimationFrame(() => inputRef.current?.focus());
@@ -187,6 +206,12 @@ export default function DirectChat({ params }: { params: { matchId: string } }) 
     setEditing(null);
     setInput("");
   };
+  // While the chat is open, its notifications leave the phone's tray: on
+  // opening, and again whenever a new message lands here.
+  useEffect(() => {
+    if (document.visibilityState === "visible") void clearTrayFor(`dm-${matchId}`);
+  }, [matchId, list.length]);
+
   // "Seen" moves as they read: re-read the match when new messages land.
   useEffect(() => {
     if (list.length) refetchMatches();
@@ -250,20 +275,22 @@ export default function DirectChat({ params }: { params: { matchId: string } }) 
     const text = input;
     // The same id for the first try and any outbox retry.
     const clientId = newClientId();
+    const replyToMessageId = replyingTo?.id;
     setInput("");
+    setReplyingTo(null);
     suggestions.clear();
     typing.sent();
     haptic.send();
     // No connection: it waits in the outbox and sends itself later.
     if (navigator.onLine === false) {
-      enqueue("direct", matchId, text, undefined, clientId);
+      enqueue("direct", matchId, text, replyToMessageId, clientId);
       return;
     }
     try {
-      await sendMessage.mutateAsync({ content: text, clientId });
+      await sendMessage.mutateAsync({ content: text, clientId, replyToMessageId });
     } catch (error) {
       if (isConnectionError(error)) {
-        enqueue("direct", matchId, text, undefined, clientId);
+        enqueue("direct", matchId, text, replyToMessageId, clientId);
         return;
       }
       console.error("Failed to send:", error);
@@ -357,6 +384,8 @@ export default function DirectChat({ params }: { params: { matchId: string } }) 
                 onEdit={() => startEdit(msg)}
                 onUnsend={() => unsend(msg)}
                 onReport={() => { setReportTarget({ userId: msg.senderId, messageId: msg.id }); setShownTimeId(null); }}
+                onReply={() => startReply(msg)}
+                onJumpTo={jumpTo}
               />
             ))
           ) : (
@@ -432,6 +461,13 @@ export default function DirectChat({ params }: { params: { matchId: string } }) 
                 <XIcon className="w-4 h-4" />
               </button>
             </div>
+          )}
+          {replyingTo && !editing && (
+            <ReplyBanner
+              who={replyingTo.senderId === user?.id ? "yourself" : otherFirst}
+              preview={replyPreview({ content: replyingTo.content, contentType: replyingTo.contentType, unsent: !!replyingTo.unsentAt })}
+              onCancel={() => setReplyingTo(null)}
+            />
           )}
           {voice.state === "recording" ? (
             <RecordingBar elapsed={voice.elapsed} onCancel={voice.cancel} onSend={voice.stop} />
