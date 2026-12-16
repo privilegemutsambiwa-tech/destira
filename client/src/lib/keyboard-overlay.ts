@@ -14,7 +14,7 @@
 //
 // The height: measured where the web view can tell us (the VirtualKeyboard
 // API), and remembered on this phone once known. Otherwise a typical
-// keyboard's height (262px). That used to be 42% of the whole
+// keyboard's height (278px). That used to be 42% of the whole
 // screen, which on most phones left a band of empty page between the
 // composer and the keyboard (reported on a Samsung, Dec 2026).
 import { isNativeApp } from "./native";
@@ -52,9 +52,11 @@ function trackKeyboardOpen() {
 /** A phone keyboard with its suggestion or tool strip, in CSS pixels. Its
  *  height hardly changes with the screen's (Samsung's and Gboard's default
  *  layouts are both about this tall), so a fixed height fits far more
- *  phones than a share of the screen did: measured at 261px on the
- *  reported Samsung, where 33% of the page left a 20px gap. */
-const TYPICAL_KEYBOARD_PX = 262;
+ *  phones than a share of the screen did. Worked out from two screenshots
+ *  on the reported Samsung: 33% of the page left a 20px gap and 262px
+ *  covered 17px of the composer, so its keyboard is about 276px; 278
+ *  leaves the composer a hair above it. */
+const TYPICAL_KEYBOARD_PX = 278;
 /** Landscape and short screens: the keyboard takes at most this much. */
 const MAX_SHARE = 0.55;
 const typicalKeyboard = (pageHeight: number) => Math.min(TYPICAL_KEYBOARD_PX, pageHeight * MAX_SHARE);
