@@ -36,12 +36,12 @@ export function NextUp({ upcoming, currentName }: { upcoming: any[]; currentName
                 aria-label={t("next.isNext", { name: p.displayName || t("common.ThisPerson") })}
                 data-testid={`card-upcoming-${p.userId}`}
               >
-                {p.coverPhotoUrl ? (
+                {/* The initial sits behind the photo, so a photo that fails to load leaves it showing. */}
+                <div className="absolute inset-0 flex items-center justify-center" style={{ background: avatarColor(p.userId) }}>
+                  <span className="font-display text-white/90 text-4xl">{p.displayName?.[0] || "?"}</span>
+                </div>
+                {p.coverPhotoUrl && (
                   <img src={p.coverPhotoUrl} alt="" className="absolute inset-0 w-full h-full object-cover" />
-                ) : (
-                  <div className="absolute inset-0 flex items-center justify-center" style={{ background: avatarColor(p.userId) }}>
-                    <span className="font-display text-white/90 text-4xl">{p.displayName?.[0] || "?"}</span>
-                  </div>
                 )}
                 <div className="absolute inset-x-0 bottom-0 h-3/5 bg-gradient-to-t from-vf-scrim to-transparent pointer-events-none" />
                 <div className="absolute left-2.5 right-2.5 bottom-2 font-display text-[16px] leading-none truncate" style={{ color: "#F5F0EA" }}>

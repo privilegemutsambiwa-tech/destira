@@ -222,6 +222,19 @@ export default function Events() {
     },
     enabled: feedEmpty && !searching,
   });
+  // Nothing within reach at all (a member in Bulawayo while everything on is
+  // in Harare): rather than a bare "Quiet week", show what's on elsewhere.
+  const nothingNear = feedEmpty && !searching && !wideCount.isLoading && (wideCount.data?.count ?? 0) === 0;
+  const elsewhere = useQuery<EventItem[]>({
+    queryKey: ["/api/events", "elsewhere"],
+    queryFn: async () => {
+      const r = await fetch(`/api/events?from=${encodeURIComponent(new Date().toISOString())}`, { credentials: "include" });
+      if (!r.ok) return [];
+      const list = (await r.json()) as (EventItem & { visibility?: string })[];
+      return list.filter((e) => (e.visibility ?? "public") === "public").slice(0, 6);
+    },
+    enabled: nothingNear,
+  });
 
   const applyParams = (next: EventSearchParams) => {
     const qs = searchParamsToQuery(next);
@@ -378,10 +391,20 @@ export default function Events() {
               <EmptyState
                 className="pb-8"
                 testId="events-empty-state"
-                title="Quiet week."
+                title={(elsewhere.data?.length ?? 0) > 0 ? "Nothing near you yet." : "Quiet week."}
                 body="Host the thing you'd want to go to. Small is fine. Or meet people in a room while it's quiet."
                 action={<VfButton onClick={host}>Host an event</VfButton>}
               />
+              {(elsewhere.data?.length ?? 0) > 0 && (
+                <section className="mb-8" data-testid="section-events-elsewhere">
+                  <SectionLabel sub="Nothing near you yet. Here's what's on in other cities.">Further away</SectionLabel>
+                  <div className="flex flex-col gap-3">
+                    {elsewhere.data!.map((event) => (
+                      <EventRow key={event.id} {...commonRowProps(event)} />
+                    ))}
+                  </div>
+                </section>
+              )}
               <RoomsNearYou />
             </div>
           )

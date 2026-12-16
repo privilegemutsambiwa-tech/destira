@@ -109,7 +109,7 @@ export function RoomsNearYou({ className, exclude = [] }: { className?: string; 
               onOpen={() => setLocation(`/lounge/group/${g.id}`)}
               avatar={<VfAvatar src={g.iconUrl} name={g.name} seed={String(g.id)} size={44} square />}
               name={g.name}
-              line={`${g.memberCount || 0} ${g.memberCount === 1 ? "member" : "members"}${g.locationLabel ? ` · ${g.locationLabel}` : ""}`}
+              line={`${g.memberCount ? `${g.memberCount} ${g.memberCount === 1 ? "member" : "members"}` : "New room"}${g.locationLabel ? ` · ${g.locationLabel}` : ""}`}
               testId={`suggest-room-${g.id}`}
             />
           ))

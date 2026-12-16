@@ -155,7 +155,7 @@ export function EventRow({ event, groupName, isHost, pending, onOpen, onAttend, 
   return (
     <div
       onClick={onOpen}
-      className="vf-card vf-row rounded-[22px] border border-vf-line bg-vf-surface2 p-5 grid grid-cols-[auto_minmax(0,1fr)_auto] gap-[18px] items-center cursor-pointer hover:border-vf-text/20 transition-colors duration-150"
+      className="vf-card vf-row rounded-[22px] border border-vf-line bg-vf-surface2 p-4 sm:p-5 grid grid-cols-[auto_minmax(0,1fr)_auto] gap-3 sm:gap-[18px] items-center cursor-pointer hover:border-vf-text/20 transition-colors duration-150"
       data-testid={`event-row-${event.id}`}
     >
       {/* The date stub stays the primary anchor (events are read by "when"
@@ -163,7 +163,7 @@ export function EventRow({ event, groupName, isHost, pending, onOpen, onAttend, 
           small thumbnail rather than displacing it, so a feed of many rows
           stays scannable instead of turning into a wall of photo cards. */}
       <div className="flex items-center gap-3">
-        <div className="text-center w-[56px] shrink-0">
+        <div className="text-center w-[44px] sm:w-[56px] shrink-0">
           <div className="font-mono text-[11px] tracking-[0.14em] text-vf-ember">{formatDay(event.startsAt)}</div>
           <div className="font-serif text-[34px] leading-[1.05] text-vf-text">{formatDateNum(event.startsAt)}</div>
         </div>
@@ -176,7 +176,7 @@ export function EventRow({ event, groupName, isHost, pending, onOpen, onAttend, 
 
       <div className="min-w-0">
         {event.isOfficial && <div className="mb-1.5"><OfficialBadge sponsorName={event.sponsorName} /></div>}
-        <button type="button" onClick={(e) => { e.stopPropagation(); onOpen(); }} className="block w-full text-left text-[17.5px] text-vf-text truncate">{event.title}</button>
+        <button type="button" onClick={(e) => { e.stopPropagation(); onOpen(); }} className="block w-full text-left text-[16.5px] sm:text-[17.5px] leading-snug text-vf-text line-clamp-2 break-words">{event.title}</button>
         <div className="text-[13px] text-vf-muted mt-1 truncate">{metaParts.join(" · ")}</div>
         {event.costModel === "ticket" && event.ticketCents != null && (
           <div className="font-mono text-[10px] mt-2 uppercase tracking-[0.12em] text-vf-faint truncate" data-testid={`event-ticket-${event.id}`}>
@@ -216,7 +216,7 @@ export function EventRow({ event, groupName, isHost, pending, onOpen, onAttend, 
       <button
         onClick={(e) => { e.stopPropagation(); onClick?.(); }}
         disabled={pending || !onClick}
-        className={`shrink-0 whitespace-nowrap px-5 py-2.5 rounded-full text-[13.5px] font-semibold btn-press vf-btn-primary transition-colors disabled:opacity-50 flex items-center gap-2 ${BUTTON_CLASSES[variant]}`}
+        className={`shrink-0 whitespace-nowrap px-4 sm:px-5 py-2.5 rounded-full text-[13.5px] font-semibold btn-press vf-btn-primary transition-colors disabled:opacity-50 flex items-center gap-2 ${BUTTON_CLASSES[variant]}`}
         style={{ minHeight: 44 }}
         data-testid={`event-action-${event.id}`}
       >
