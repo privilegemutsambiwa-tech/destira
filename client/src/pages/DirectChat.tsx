@@ -442,7 +442,7 @@ export default function DirectChat({ params }: { params: { matchId: string } }) 
         </div>
       </div>
 
-      <div className="border-t border-vf-line bg-vf-ink px-3 pt-2 pb-[max(12px,env(safe-area-inset-bottom))]">
+      <div className="vf-composer border-t border-vf-line bg-vf-ink px-3 pt-2 pb-[max(12px,env(safe-area-inset-bottom))]">
         <div className="max-w-[720px] mx-auto">
           <ReplySuggestions
             open={!!(suggestions.options || suggestions.error || (suggestions.loading && list.length > 0))}
