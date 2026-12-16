@@ -14,7 +14,7 @@
 //
 // The height: measured where the web view can tell us (the VirtualKeyboard
 // API), and remembered on this phone once known. Otherwise a typical
-// keyboard's share of the page (33%). That used to be 42% of the whole
+// keyboard's height (262px). That used to be 42% of the whole
 // screen, which on most phones left a band of empty page between the
 // composer and the keyboard (reported on a Samsung, Dec 2026).
 import { isNativeApp } from "./native";
@@ -49,8 +49,15 @@ function trackKeyboardOpen() {
   new MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ["class"] });
 }
 
-/** A typical keyboard (keys, suggestion strip) as a share of the page. */
-const TYPICAL_SHARE = 0.33;
+/** A phone keyboard with its suggestion or tool strip, in CSS pixels. Its
+ *  height hardly changes with the screen's (Samsung's and Gboard's default
+ *  layouts are both about this tall), so a fixed height fits far more
+ *  phones than a share of the screen did: measured at 261px on the
+ *  reported Samsung, where 33% of the page left a 20px gap. */
+const TYPICAL_KEYBOARD_PX = 262;
+/** Landscape and short screens: the keyboard takes at most this much. */
+const MAX_SHARE = 0.55;
+const typicalKeyboard = (pageHeight: number) => Math.min(TYPICAL_KEYBOARD_PX, pageHeight * MAX_SHARE);
 const STORE_KEY = "vf-kb-height";
 
 type VirtualKeyboardLike = EventTarget & { overlaysContent: boolean; boundingRect: DOMRect };
@@ -140,7 +147,7 @@ export function initKeyboardOverlay() {
         try { vk.overlaysContent = true; } catch { /* not supported */ }
       }
       const measured = vk?.boundingRect?.height ?? 0;
-      lift(measured > 120 ? measured : rememberedHeight() ?? baseline * TYPICAL_SHARE);
+      lift(measured > 120 ? measured : rememberedHeight() ?? typicalKeyboard(baseline));
       // Bring the field itself into the space that's left.
       requestAnimationFrame(() => el.scrollIntoView({ block: "nearest" }));
     }, 380);

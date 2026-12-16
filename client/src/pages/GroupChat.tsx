@@ -692,7 +692,7 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
         )}
         {isMember && <MentionPicker members={roomMembers as any} meId={user?.id} input={input} onPick={setInput} />}
         {isMember && posting?.rulesAccepted && !posting.mutedUntil && <SlowModeLine seconds={slow.seconds} left={slow.left} />}
-        <div className="p-3">
+        <div className="vf-composer p-3">
           {groupLoading ? (
             // Group membership hasn't loaded yet — showing the join button
             // here (isMember defaults false pre-load) would flash "Join

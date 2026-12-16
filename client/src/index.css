@@ -623,6 +623,9 @@ html.vf-kb-overlay .h-dvh { height: calc(100dvh - var(--vf-kb, 0px)) !important;
    full-height screen shrinks instead, and extra room there let the whole
    chat scroll up, lifting its composer off the keyboard. */
 html.vf-kb-overlay body:not(:has(.h-dvh)) { padding-bottom: var(--vf-kb, 0px); }
+/* The gesture bar's safe area is under the keyboard while it's up: the
+   composer sits on the keyboard with its usual small padding. */
+html.vf-kb-overlay .vf-composer { padding-bottom: 8px; }
 /* While typing on a phone the tab bar steps aside rather than sit on the
    keyboard over the field (lib/keyboard-overlay.ts). */
 html.vf-kb-open .vf-tabbar { display: none; }
