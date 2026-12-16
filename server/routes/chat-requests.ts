@@ -38,8 +38,11 @@ export function registerChatRequestsRoutes(app: Express) {
         return res.status(403).json({ message: "Cannot send chat request to this user" });
       }
 
-      const requesterTier = requesterProfile?.subscriptionTier || "free";
-      if (requesterTier === "vip") {
+      // Ember opens the chat straight away; Spark and Flame send a request
+      // the other person accepts (metered per week below); Free can't.
+      // The effective tier, so an active Ember subscription counts (the
+      // profile column only ever held the legacy "vip").
+      if ((await gate.getEffectiveTier(userId)) === "ember") {
         const match = await storage.createMatch(userId, targetId);
         await storage.updateMatchStatus(match.id, "matched");
         void notifyMatch(match);

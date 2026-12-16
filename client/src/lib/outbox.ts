@@ -154,7 +154,11 @@ async function endpoint(item: OutboxItem): Promise<Outgoing> {
     return {
       url: `/api/messages/${item.targetId}`,
       method: "POST",
-      body: JSON.stringify({ content: item.content, ...(item.clientId ? { clientId: item.clientId } : {}) }),
+      body: JSON.stringify({
+        content: item.content,
+        ...(item.clientId ? { clientId: item.clientId } : {}),
+        ...(item.replyToMessageId ? { replyToMessageId: item.replyToMessageId } : {}),
+      }),
       json: true,
       refresh,
     };

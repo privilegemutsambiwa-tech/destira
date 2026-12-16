@@ -74,6 +74,7 @@ export function registerMessagesRoutes(app: Express) {
       if (!match) return res.status(404).json({ message: "Match not found" });
       if (match.user1Id !== userId && match.user2Id !== userId) return res.sendStatus(403);
       await storage.markDirectMessagesRead(matchId, userId);
+      await storage.markNotificationsReadForPath(userId, `/chat/${matchId}`);
       res.json({ success: true });
     } catch (e) {
       res.status(500).json({ message: "Failed to mark as read" });
@@ -97,9 +98,16 @@ export function registerMessagesRoutes(app: Express) {
       if (await safety.blockIfHeld(res, userId)) return;
       const dup = await findByClientId(matchId, clientId);
       if (dup) return res.status(200).json((await presentDirectMessages([dup], userId))[0]);
+      // Answering one message: it has to be from this same chat.
+      const replyId = Number(req.body?.replyToMessageId);
+      let replyToMessageId: number | null = null;
+      if (Number.isInteger(replyId) && replyId > 0) {
+        const orig = await storage.getDirectMessage(replyId);
+        if (orig && orig.matchId === matchId) replyToMessageId = orig.id;
+      }
       let msg;
       try {
-        msg = await storage.sendDirectMessage(matchId, userId, content, { clientId });
+        msg = await storage.sendDirectMessage(matchId, userId, content, { clientId, replyToMessageId });
       } catch (e) {
         msg = await findByClientId(matchId, clientId);
         if (!msg) throw e;

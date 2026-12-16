@@ -3,10 +3,10 @@
 // unsend, report), and the typing indicator.
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Eye, EyeOff, Flag, Loader2, Mic, Pause, Pencil, Play, Undo2, X } from "lucide-react";
+import { Eye, EyeOff, Flag, Loader2, Mic, Pause, Pencil, Play, Reply, Undo2, X } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
 import { clock, loadMedia, useSentMedia } from "@/lib/dm-media";
-import { canStillChange, DM_REACTIONS, type DmMessageView } from "@shared/dm";
+import { canStillChange, DM_REACTIONS, type DmMessageView, type DmReplyQuote } from "@shared/dm";
 import { haptic } from "@/lib/haptics";
 
 // ── photo ────────────────────────────────────────────────────────────
@@ -244,7 +244,7 @@ export function ReactionChips({ reactions, myId, onTap, isMe }: { reactions: { u
 
 /** Under a tapped message: reactions, then what can be done with it. */
 export function MessageActions({
-  msg, isMe, myReaction, onReact, onEdit, onUnsend, onReport, children,
+  msg, isMe, myReaction, onReact, onEdit, onUnsend, onReport, onReply, children,
 }: {
   msg: DmMessageView;
   isMe: boolean;
@@ -253,6 +253,8 @@ export function MessageActions({
   onEdit: () => void;
   onUnsend: () => void;
   onReport: () => void;
+  /** Absent where the message can't be answered (unsent, still sending). */
+  onReply?: () => void;
   /** Time and Seen, drawn by the chat. */
   children?: React.ReactNode;
 }) {
@@ -279,6 +281,11 @@ export function MessageActions({
       )}
       <div className={`flex items-center gap-3 px-1 font-mono text-[11px] text-vf-faint ${isMe ? "justify-end" : ""}`}>
         {children}
+        {onReply && (
+          <button type="button" onClick={onReply} className={link} data-testid={`action-reply-${msg.id}`}>
+            <Reply className="w-3 h-3" /> Reply
+          </button>
+        )}
         {changeable && msg.contentType === "text" && (
           <button type="button" onClick={onEdit} className={link} data-testid={`action-edit-${msg.id}`}>
             <Pencil className="w-3 h-3" /> Edit
@@ -295,6 +302,39 @@ export function MessageActions({
           </button>
         )}
       </div>
+    </div>
+  );
+}
+
+// ── replies ──────────────────────────────────────────────────────────
+
+/** Above a reply: the message it answers. Tapping it goes to that message. */
+export function ReplyQuote({ quote, who, isMe, onTap }: { quote: DmReplyQuote; who: string; isMe: boolean; onTap: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onTap}
+      className={`max-w-[75%] mb-1 px-3 py-1.5 rounded-[14px] border-l-2 border-vf-ember bg-vf-surface/70 text-left ${isMe ? "mr-1" : "ml-1"}`}
+      data-testid={`reply-quote-${quote.id}`}
+    >
+      <span className="block text-[12px] font-semibold text-vf-ember">{who}</span>
+      <span className={`block text-[13px] truncate ${quote.unsent ? "italic text-vf-faint" : "text-vf-muted"}`}>{quote.preview || "Message"}</span>
+    </button>
+  );
+}
+
+/** Over the composer while replying: who and what, and a way out. */
+export function ReplyBanner({ who, preview, onCancel }: { who: string; preview: string; onCancel: () => void }) {
+  return (
+    <div className="mb-2 flex items-center gap-2 rounded-[14px] border border-vf-line border-l-2 border-l-vf-ember bg-vf-surface px-3 py-2" data-testid="reply-banner">
+      <Reply className="w-3.5 h-3.5 text-vf-ember shrink-0" />
+      <span className="flex-1 min-w-0">
+        <span className="block text-[12px] font-semibold text-vf-ember">Replying to {who}</span>
+        <span className="block vf-small text-vf-muted truncate">{preview || "Message"}</span>
+      </span>
+      <button type="button" onClick={onCancel} className="w-8 h-8 -mr-1 flex items-center justify-center text-vf-faint hover:text-vf-text" aria-label="Cancel reply" data-testid="button-cancel-reply">
+        <X className="w-4 h-4" />
+      </button>
     </div>
   );
 }

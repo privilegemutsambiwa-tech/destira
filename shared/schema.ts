@@ -287,6 +287,8 @@ export const directMessages = pgTable("direct_messages", {
   unsentAt: timestamp("unsent_at"),
   // Set by the device that wrote it, so an outbox retry can't send twice.
   clientId: text("client_id"),
+  // A reply to one earlier message in the same chat (scripts/migrate-dm-replies.ts).
+  replyToMessageId: integer("reply_to_message_id"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
