@@ -258,9 +258,26 @@ export async function listEvents(
       : Promise.resolve([]),
   ]);
   const myStatusByEvent = new Map(myRows.map((r) => [r.eventId, r.status as AttendeeStatus]));
-  const leadNames = await leadNamesFor(rows.map((r) => r.leadUserId));
+  // The same visibility as the feed and search: public for everyone, a
+  // room's events for its members, invite-only for the host and the people
+  // already on it. Without this, anyone could list invite-only events.
+  const needsGroupCheck = rows.some((e) => e.visibility === "group");
+  const myGroupIds = needsGroupCheck
+    ? new Set(
+        (await db.select({ groupId: groupMembers.groupId }).from(groupMembers).where(eq(groupMembers.userId, viewerId))).map(
+          (r) => r.groupId,
+        ),
+      )
+    : new Set<number>();
+  const visible = rows.filter((e) => {
+    if (e.hostUserId === viewerId || myStatusByEvent.has(e.id)) return true;
+    if (e.visibility === "invite") return false;
+    if (e.visibility === "group") return e.groupId != null && myGroupIds.has(e.groupId);
+    return true;
+  });
+  const leadNames = await leadNamesFor(visible.map((r) => r.leadUserId));
 
-  return rows.map((event) => {
+  return visible.map((event) => {
     const resonance = blocks.get(event.id) || { goingCount: 0, highReadCount: 0, notableAttendees: [] };
     const myStatus = myStatusByEvent.get(event.id) ?? null;
     return {

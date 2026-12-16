@@ -100,6 +100,8 @@ export default function Plans() {
   const { data: likesGate } = useGate("daily_likes");
   const currentCard = PLAN_CARDS.find((c) => c.tier === currentTier);
   const until = (sub as any)?.currentPeriodEnd ? new Date((sub as any).currentPeriodEnd) : null;
+  const paidRunning =
+    currentTier !== "free" && !(sub as any)?.isTrial && !!until && until.getTime() > Date.now();
   const untilLabel = until && !Number.isNaN(until.getTime())
     ? until.toLocaleDateString("en-GB", { day: "numeric", month: "short" })
     : null;
@@ -209,11 +211,15 @@ export default function Plans() {
         <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {PLAN_CARDS.map((card) => {
             const isCurrent = card.tier === currentTier;
+            // A lower plan while a paid one still runs: buying it would swap
+            // the plan the member already paid for for a cheaper one on the
+            // spot (the server refuses it too). Everything on it is included.
+            const included = paidRunning && tierRank(card.tier) < tierRank(currentTier);
             const rec = !!card.recommended;
             const rank = tierRank(card.tier);
             const unlocks = ctx != null && rank >= unlockRank;
             const isCheapestUnlock = ctx != null && card.tier === ctx.requiredTier;
-            const emphasise = isCheapestUnlock || (!ctx && rec);
+            const emphasise = !included && !isCurrent && (isCheapestUnlock || (!ctx && rec));
             const priceCents = card.tier === "free" ? 0 : periodPriceCents(card.tier, period);
             const perMonthCents = card.tier === "free" ? null : periodPerMonthCents(card.tier, period);
             const savingsPct = card.tier === "free" ? null : periodSavingsPct(card.tier, period);
@@ -289,7 +295,7 @@ export default function Plans() {
 
                 <button
                   onClick={() => choose(card)}
-                  disabled={isCurrent}
+                  disabled={isCurrent || included}
                   className={`mt-5 h-11 rounded-full text-[13.5px] font-semibold btn-press transition-colors disabled:opacity-40 ${
                     emphasise
                       ? "bg-vf-ember text-vf-ink hover:bg-[var(--vf-ember-soft)]"
@@ -299,7 +305,9 @@ export default function Plans() {
                 >
                   {isCurrent
                     ? "Your plan"
-                    : card.tier === "free"
+                    : included
+                      ? `Included in ${currentCard?.name ?? "your plan"}`
+                      : card.tier === "free"
                       ? "Stay on Free"
                       : tierRank(card.tier) < tierRank(currentTier)
                         ? `Move to ${card.name}`

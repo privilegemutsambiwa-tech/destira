@@ -629,3 +629,9 @@ html.vf-kb-overlay .vf-composer { padding-bottom: 8px; }
 /* While typing on a phone the tab bar steps aside rather than sit on the
    keyboard over the field (lib/keyboard-overlay.ts). */
 html.vf-kb-open .vf-tabbar { display: none; }
+
+/* A photo that failed to load (lib/broken-images.ts): hide it rather than
+   show the broken-image icon and alt text; what's behind it shows instead. */
+img[data-broken] {
+  visibility: hidden;
+}

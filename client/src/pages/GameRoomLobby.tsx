@@ -2,7 +2,7 @@
 // the game of the day, every game on a shelf (one tap starts it, no setup),
 // and what the room played earlier. Same dark stage as the rooms themselves
 // (components/games/game-theme.ts), so it feels like walking into a place.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { motion, useReducedMotion } from "framer-motion";
 import { ArrowLeft, ArrowRight, Loader2, PenLine, Users } from "lucide-react";
@@ -41,6 +41,12 @@ export default function GameRoomLobby({ params }: { params?: { groupId?: string 
   const games = data?.games ?? [];
   const recent = data?.recent ?? [];
   const featured = themeFor(gameOfTheDay());
+  // Games are for the room's members (the server refuses anyone else), so
+  // someone who opens this from a link goes to the room first, to join.
+  const notMember = !!group && group.isMember === false;
+  useEffect(() => {
+    if (notMember) setLocation(`/lounge/group/${groupId}`, { replace: true });
+  }, [notMember, groupId, setLocation]);
 
   const start = async (kind: string) => {
     const t = themeFor(kind);

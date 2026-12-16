@@ -33,6 +33,7 @@ import { initEveningLight } from "./lib/ambient";
 import { initDataSaver } from "./lib/data-saver";
 import { initKeyboardOverlay } from "./lib/keyboard-overlay";
 import { initInboxFreshness } from "./lib/inbox-fresh";
+import { initBrokenImages } from "./lib/broken-images";
 
 // In the Android/iOS app: send /api requests to the server with the member's
 // token (the screens themselves are packaged in the app). No-op on the web.
@@ -51,6 +52,7 @@ initEveningLight();
 initDataSaver();
 initKeyboardOverlay();
 initInboxFreshness();
+initBrokenImages();
 
 // The website's service worker (web push, install). The app has its own push
 // and packaged screens, so it doesn't register one.

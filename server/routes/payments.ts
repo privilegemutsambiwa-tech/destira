@@ -12,6 +12,7 @@ import * as gate from "../gate";
 import { canPayCrown } from "../crown";
 import { purchaseReturnTo } from "../purchases";
 import { isCrownPeriod } from "@shared/crown";
+import { tierRank } from "@shared/entitlements";
 import * as emailTemplates from "../email/templates";
 import { getUserId } from "./shared";
 
@@ -65,6 +66,18 @@ export function registerPaymentsRoutes(app: Express) {
       if (block) return res.status(403).json({ message: block });
     } else if (period === "threeMonth") {
       return res.status(400).json({ message: "Invalid payment request" });
+    }
+    // A cheaper plan while a paid one still runs would replace the plan the
+    // member already paid for on the spot (activateFromPayment sets the new
+    // tier at once). Refuse it; they can move down when the current one ends.
+    // A free trial isn't paid for, so buying any plan during one is fine.
+    if (tier !== "crown") {
+      const sub = await storage.getSubscription(userId);
+      const end = sub?.currentPeriodEnd ? new Date(sub.currentPeriodEnd) : null;
+      if (sub && sub.status === "active" && sub.provider !== "trial" && end && end.getTime() > Date.now() && tierRank(sub.tier) > tierRank(tier)) {
+        const day = end.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+        return res.status(409).json({ message: `You're on a bigger plan until ${day}, and it already includes everything on this one. You can move to it after that.` });
+      }
     }
     // NardoPay's hosted link takes the wallet number on its own page, not
     // ours — the phone requirement only applies to Paynow's direct USSD push.

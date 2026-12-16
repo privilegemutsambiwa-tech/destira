@@ -320,7 +320,7 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
             {group?.name || "Room"}
           </h2>
           <p className="vf-label text-vf-faint mt-0.5">
-            {group?.memberCount || 0} member{group?.memberCount === 1 ? "" : "s"}
+            {group?.memberCount ? `${group.memberCount} member${group.memberCount === 1 ? "" : "s"}` : "New room"}
           </p>
         </button>
         <IconButton label="Room info" onClick={() => setLocation(`/lounge/group/${groupId}/info`)} className="-mr-2" data-testid="button-group-info">
@@ -652,12 +652,30 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
             );
           })
         ) : (
+          // Someone who hasn't joined can't read the chat (the server sends
+          // them none), so "Nothing here yet" would call a busy room empty.
+          !isMember ? (
+            <div className="text-center py-16 max-w-sm mx-auto" data-testid="room-preview-empty">
+              <p className="mb-2" style={{ ...SERIF, color: TEXT, fontSize: "22px" }}>
+                {group?.memberCount ? "Join to read along." : "Be the first in."}
+              </p>
+              {group?.description && (
+                <p className="text-sm mb-2" style={{ color: TEXT }}>{group.description}</p>
+              )}
+              <p className="text-sm" style={{ color: MUTED }}>
+                {group?.memberCount
+                  ? `${group.memberCount} ${group.memberCount === 1 ? "person is" : "people are"} in this room. Join to see the chat and say hello.`
+                  : "Join and say the first thing. The rest will follow."}
+              </p>
+            </div>
+          ) : (
           <div className="text-center py-16 max-w-sm mx-auto">
             <p className="mb-2" style={{ ...SERIF, color: TEXT, fontSize: "22px" }}>Nothing here yet.</p>
             <p className="text-sm" style={{ color: MUTED }}>
               Say the first thing. Your twin learns most from how you are with your own people.
             </p>
           </div>
+          )
         )}
         <OutboxBubbles kind="group" targetId={groupId} />
         <div ref={messagesEndRef} />
@@ -716,7 +734,7 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
               data-testid="button-join-group"
             >
               {joinGroup.isPending ? <Loader2 className="w-5 h-5 animate-spin" /> : <Users className="w-5 h-5" />}
-              {group?.privacyMode === "request-to-join" ? "Request to Join" : "Join Group to Chat"}
+              {group?.privacyMode === "request-to-join" ? "Ask to join" : "Join the room to chat"}
             </button>
           ) : posting && !posting.rulesAccepted && posting.rulesText ? (
             <RoomRulesCard groupId={groupId} rules={posting.rulesText} />

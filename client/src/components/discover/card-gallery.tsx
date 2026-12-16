@@ -87,7 +87,11 @@ export function CardGallery({ photos, initial, seed }: { photos: GalleryPhoto[];
 
   const p = photos[idx];
   return (
-    <div className="absolute inset-0 group">
+    <div className="absolute inset-0 group" style={{ background: avatarColor(seed) }}>
+      {/* Behind the photo: if it fails to load it's hidden, and the initial shows. */}
+      <span className="absolute inset-0 flex items-center justify-center font-serif text-white/90" style={{ fontSize: "96px" }} aria-hidden="true">
+        {initial}
+      </span>
       <img
         key={p.url}
         src={p.w800 ?? p.url}

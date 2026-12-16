@@ -305,7 +305,10 @@ export default function GroupInfoPage({ params }: { params?: { groupId?: string 
   const privacy = PRIVACY_LABELS[group?.privacyMode || "open"] || PRIVACY_LABELS["open"];
   const mediaCount = media?.length || 0;
   const starredCount = starredMessages?.length || 0;
-  const canAddMembers = isAdmin || group?.canMembersAddOthers;
+  // Someone looking at a room they haven't joined sees what it is, not the
+  // member controls (mute, invite, leave) that would only fail for them.
+  const amMember = !!currentMember || !!group?.isMember;
+  const canAddMembers = amMember && (isAdmin || group?.canMembersAddOthers);
   const currentlyMuted = currentMember?.isMuted ?? isMuted;
 
   return (
@@ -322,7 +325,7 @@ export default function GroupInfoPage({ params }: { params?: { groupId?: string 
         >
           <ArrowLeft className="w-5 h-5" />
         </button>
-        <h2 style={{ ...SERIF, color: TEXT, fontSize: "18px" }}>Group Info</h2>
+        <h2 style={{ ...SERIF, color: TEXT, fontSize: "18px" }}>Room info</h2>
       </div>
 
       <div className="flex-1 overflow-y-auto">
@@ -358,9 +361,15 @@ export default function GroupInfoPage({ params }: { params?: { groupId?: string 
                 className="absolute inset-0 w-full h-full object-cover"
               />
             ) : (
-              <div className="absolute inset-0 flex items-center justify-center">
-                <span style={{ ...MONO, color: FAINT }}>Cover photo</span>
-              </div>
+              // No cover yet: the room's own colours, the same as its card in
+              // the Lounge, never a "Cover photo" placeholder label.
+              <div
+                className="absolute inset-0"
+                style={{
+                  background: `radial-gradient(120% 120% at 15% 10%, ${avatarColor(String(group?.id ?? groupId))}, transparent 65%), radial-gradient(120% 120% at 90% 100%, ${avatarColor(group?.name || "")}, transparent 60%), ${avatarColor(group?.name || "")}`,
+                }}
+                aria-hidden="true"
+              />
             )}
             <div
               className="absolute inset-0 bg-gradient-to-t from-vf-scrim via-vf-scrim/40 to-transparent"
@@ -374,7 +383,7 @@ export default function GroupInfoPage({ params }: { params?: { groupId?: string 
                 {group?.name}
               </h2>
               <p style={{ ...MONO, color: "rgba(245,240,234,0.75)", marginTop: "4px" }} data-testid="text-group-subtitle">
-                {group?.memberCount || sortedMembers.length} members{privacy.label !== "Open" ? ` · ${privacy.label}` : ""}
+                {(() => { const n = group?.memberCount || sortedMembers.length; return `${n} ${n === 1 ? "member" : "members"}`; })()}{privacy.label !== "Open" ? ` · ${privacy.label}` : ""}
               </p>
             </div>
             {isAdmin && (
@@ -454,14 +463,14 @@ export default function GroupInfoPage({ params }: { params?: { groupId?: string 
             <PillAction icon={UserPlus} label="Invite" onClick={() => setAddMemberOpen(true)} testId="button-action-add-members" />
           )}
           <PillAction icon={Search} label="Search" onClick={() => setSearchOpen(true)} testId="button-action-search" />
-          <PillAction
+          {amMember && <PillAction
             icon={currentlyMuted ? BellOff : Bell}
             label={currentlyMuted ? "Unmute" : "Mute"}
             onClick={handleToggleMute}
             disabled={toggleMute.isPending}
             active={currentlyMuted}
             testId="button-action-mute"
-          />
+          />}
           <PillAction icon={Share2} label="Share" onClick={handleShare} testId="button-action-share" />
         </div>
 
@@ -496,6 +505,7 @@ export default function GroupInfoPage({ params }: { params?: { groupId?: string 
             </div>
           )}
 
+          {amMember && (
           <div
             style={{ background: "hsl(var(--vf-mint) / 0.05)", border: "1px solid hsl(var(--vf-mint) / 0.22)", borderRadius: "18px", padding: "16px" }}
             data-testid="card-twin-in-room"
@@ -513,6 +523,7 @@ export default function GroupInfoPage({ params }: { params?: { groupId?: string 
               See what it's learned →
             </button>
           </div>
+          )}
 
           {[
             {
@@ -689,15 +700,15 @@ export default function GroupInfoPage({ params }: { params?: { groupId?: string 
           )}
 
           <div className="pt-2 pb-4 space-y-3 flex flex-col items-center">
-            <button
+            {amMember && <button
               onClick={() => setLeaveConfirmOpen(true)}
               disabled={leaveGroup.isPending}
               className="text-sm font-medium btn-press py-2"
               style={{ color: MUTED, background: "transparent", border: "none" }}
               data-testid="button-leave-group"
             >
-              {leaveGroup.isPending ? "Leaving…" : "Leave group"}
-            </button>
+              {leaveGroup.isPending ? "Leaving…" : "Leave room"}
+            </button>}
             {isOwner && (
               <button
                 onClick={handleDelete}
