@@ -619,7 +619,10 @@ html.vf-offline .fixed.top-0:not([data-testid="offline-banner"]) { top: var(--vf
    their composer at the bottom, clear of it, and let scrolling pages scroll
    a field above it. */
 html.vf-kb-overlay .h-dvh { height: calc(100dvh - var(--vf-kb, 0px)) !important; }
-html.vf-kb-overlay body { padding-bottom: var(--vf-kb, 0px); }
+/* Only pages that scroll get room to scroll a field above the keyboard; a
+   full-height screen shrinks instead, and extra room there let the whole
+   chat scroll up, lifting its composer off the keyboard. */
+html.vf-kb-overlay body:not(:has(.h-dvh)) { padding-bottom: var(--vf-kb, 0px); }
 /* While typing on a phone the tab bar steps aside rather than sit on the
    keyboard over the field (lib/keyboard-overlay.ts). */
 html.vf-kb-open .vf-tabbar { display: none; }

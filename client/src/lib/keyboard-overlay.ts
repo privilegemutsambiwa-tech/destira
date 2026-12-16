@@ -14,7 +14,7 @@
 //
 // The height: measured where the web view can tell us (the VirtualKeyboard
 // API), and remembered on this phone once known. Otherwise a typical
-// keyboard's share of the page (36%). That used to be 42% of the whole
+// keyboard's share of the page (33%). That used to be 42% of the whole
 // screen, which on most phones left a band of empty page between the
 // composer and the keyboard (reported on a Samsung, Dec 2026).
 import { isNativeApp } from "./native";
@@ -50,7 +50,7 @@ function trackKeyboardOpen() {
 }
 
 /** A typical keyboard (keys, suggestion strip) as a share of the page. */
-const TYPICAL_SHARE = 0.36;
+const TYPICAL_SHARE = 0.33;
 const STORE_KEY = "vf-kb-height";
 
 type VirtualKeyboardLike = EventTarget & { overlaysContent: boolean; boundingRect: DOMRect };
@@ -88,18 +88,33 @@ export function initKeyboardOverlay() {
   const clear = () => {
     root.classList.remove("vf-kb-overlay");
     root.style.removeProperty("--vf-kb");
+    if (document.querySelector(".h-dvh")) window.scrollTo(0, 0);
   };
   const lift = (kb: number) => {
     root.style.setProperty("--vf-kb", `${Math.round(kb)}px`);
     root.classList.add("vf-kb-overlay");
+    // A full-height screen (a chat, a room) shrinks instead of scrolling:
+    // the page must not scroll too, or the composer rides up off the
+    // keyboard (index.css gives only other pages room to scroll).
+    if (fullHeight()) window.scrollTo(0, 0);
   };
+  const fullHeight = () => !!document.querySelector(".h-dvh");
+  // The field asked for its own scroll into view; on a chat that moves the
+  // whole page up. Put it back.
+  window.addEventListener("scroll", () => {
+    if (root.classList.contains("vf-kb-overlay") && fullHeight() && window.scrollY !== 0) window.scrollTo(0, 0);
+  }, { passive: true });
 
   // Where the web view reports the keyboard's real size, use it exactly,
   // and remember it for next time.
   const vk = virtualKeyboard();
   const measure = () => {
     const h = vk?.boundingRect?.height ?? 0;
-    if (h <= 120 || resizes) return;
+    if (resizes) return;
+    // Reported gone while the field still has focus (hidden with the back
+    // gesture): drop the space we kept for it.
+    if (h === 0 && root.classList.contains("vf-kb-overlay")) return clear();
+    if (h <= 120) return;
     rememberHeight(h);
     if (root.classList.contains("vf-kb-overlay")) lift(h);
   };
@@ -114,8 +129,7 @@ export function initKeyboardOverlay() {
     if (!isTextField(document.activeElement)) baseline = window.innerHeight;
   });
 
-  document.addEventListener("focusin", (e) => {
-    if (resizes || !isTextField(e.target as Element)) return;
+  const schedule = () => {
     window.clearTimeout(check);
     check = window.setTimeout(() => {
       const el = document.activeElement;
@@ -130,7 +144,28 @@ export function initKeyboardOverlay() {
       // Bring the field itself into the space that's left.
       requestAnimationFrame(() => el.scrollIntoView({ block: "nearest" }));
     }, 380);
+  };
+
+  document.addEventListener("focusin", (e) => {
+    if (resizes || !isTextField(e.target as Element)) return;
+    schedule();
   });
+
+  // The keyboard can be put away with the back gesture while the field
+  // keeps its focus, and we're never told. On a chat, touching anything
+  // other than the field then lets it go (the space under the composer
+  // closes); tapping the field again brings the keyboard and the space back.
+  document.addEventListener("pointerdown", (e) => {
+    if (resizes || !root.classList.contains("vf-kb-overlay") && !isTextField(document.activeElement)) return;
+    const target = e.target as Element;
+    const el = document.activeElement;
+    if (isTextField(el) && el === target) {
+      if (!root.classList.contains("vf-kb-overlay")) schedule();
+      return;
+    }
+    if (!fullHeight() || !isTextField(el) || target.closest("form, button, [role=button], a")) return;
+    (el as HTMLElement).blur();
+  }, { capture: true });
 
   document.addEventListener("focusout", () => {
     window.clearTimeout(check);
