@@ -6,7 +6,11 @@ import { useEffect, useRef, useState } from "react";
  *  screen reader when it changes, without moving focus. */
 export function LiveRegion({ text, assertive = false }: { text: string; assertive?: boolean }) {
   return (
-    <div className="sr-only" role="status" aria-live={assertive ? "assertive" : "polite"} aria-atomic="true">
+    // Fixed, not sr-only's absolute: inside a chat's scrolling list an
+    // absolute element sits at the bottom of the whole history and made the
+    // page itself scrollable, so focusing the composer scrolled the room up
+    // off the keyboard.
+    <div className="sr-only" style={{ position: "fixed", top: 0, left: 0 }} role="status" aria-live={assertive ? "assertive" : "polite"} aria-atomic="true">
       {text}
     </div>
   );
