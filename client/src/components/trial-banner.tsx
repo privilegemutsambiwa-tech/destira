@@ -2,15 +2,16 @@ import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { Sparkles, X } from "lucide-react";
 import { useSubscription } from "@/hooks/use-interactions";
-import { LIMITS } from "@shared/entitlements";
 import { withFrom } from "@/lib/from-route";
 
 const DISMISS_KEY = "vf_trial_banner_dismissed";
 
 // Sits at the top of the authenticated app shell, so it's visible from
 // Discover/Lounge/Events without every page having to render it itself.
-// Only ever renders for the server-granted signup trial (isTrial from
-// GET /api/subscription), never for a real Flame purchase.
+// Only ever renders for a free trial (isTrial from GET /api/subscription):
+// the 7 days of full access every new account gets, never a real purchase.
+// It's how a new member learns they have everything for now, and that it
+// drops to Free after unless they pick a plan.
 export function TrialBanner() {
   const [location] = useLocation();
   const { data: sub } = useSubscription();
@@ -55,11 +56,11 @@ export function TrialBanner() {
         </span>
         <div className="min-w-0">
           <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-vf-ember">
-            Flame trial · {dayLabel}
+            Full access, free · {dayLabel}
           </div>
           <p className="text-[13.5px] text-vf-text leading-snug mt-0.5">
-            Host events, create up to {LIMITS.flame.groupsCreatedMax} groups, and send up to{" "}
-            {LIMITS.flame.dailyLikes} likes a day — free while it lasts.
+            Everything on Destira is unlocked for you, free while it lasts. After that you're on Free
+            unless you pick a plan.
           </p>
         </div>
       </div>
@@ -68,7 +69,7 @@ export function TrialBanner() {
           className="mt-2.5 sm:mt-0 sm:ml-auto inline-flex items-center gap-1 shrink-0 text-[12.5px] font-semibold text-vf-ember hover:text-[var(--vf-ember-soft)] transition-colors whitespace-nowrap"
           data-testid="trial-banner-explore"
         >
-          Explore Flame features
+          See plans
         </a>
       </Link>
       <button

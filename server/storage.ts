@@ -30,6 +30,7 @@ import { basicsAnswered, type ProfileDetails } from "@shared/profile-details";
 import { ADVANCED_PREF_KEYS, effectivePrefs } from "@shared/match-prefs";
 import { matchScoreExpr } from "./matching";
 import type { PhotoRole } from "@shared/schema";
+import { SIGNUP_TRIAL_DAYS, SIGNUP_TRIAL_TIER } from "@shared/entitlements";
 import { eq, or, and, ne, asc, desc, ilike, like, sql, count, gt, gte, lt, lte, inArray, notInArray, isNotNull, isNull, type SQL } from "drizzle-orm";
 import { wantsLove } from "@shared/friends";
 
@@ -261,10 +262,10 @@ export interface IStorage {
   getUnreadNotificationCount(userId: string): Promise<number>;
 
   createSubscription(userId: string, tier: string, stripeSubId?: string): Promise<Subscription>;
+  startSignupTrial(userId: string): Promise<Subscription | undefined>;
   getSubscription(userId: string): Promise<Subscription | undefined>;
   updateSubscription(id: number, updates: Partial<Subscription>): Promise<Subscription>;
   cancelSubscription(id: number): Promise<Subscription>;
-  startTrialSubscription(userId: string): Promise<Subscription | undefined>;
 
   createPayment(userId: string, amount: number, currency: string, stripeChargeId?: string, subscriptionId?: number): Promise<Payment>;
   getPayments(userId: string): Promise<Payment[]>;
@@ -1990,20 +1991,21 @@ export class DatabaseStorage implements IStorage {
     return sub;
   }
 
-  // Grants every new signup a 1-month Flame trial. Idempotent — a user who
+  // Gives a new account SIGNUP_TRIAL_DAYS of full access (the top tier),
+  // after which getEffectiveTier drops it to Free. Idempotent: a user who
   // already has a subscription row (e.g. re-running Google sign-in) is left
   // alone rather than getting their period reset.
-  async startTrialSubscription(userId: string): Promise<Subscription | undefined> {
+  async startSignupTrial(userId: string): Promise<Subscription | undefined> {
     const existing = await this.getSubscription(userId);
     if (existing) return undefined;
     const now = new Date();
     const [sub] = await db.insert(subscriptions).values({
       userId,
-      tier: "flame",
+      tier: SIGNUP_TRIAL_TIER,
       status: "active",
       provider: "trial",
       currentPeriodStart: now,
-      currentPeriodEnd: new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000),
+      currentPeriodEnd: new Date(now.getTime() + SIGNUP_TRIAL_DAYS * 24 * 60 * 60 * 1000),
     }).returning();
     return sub;
   }
