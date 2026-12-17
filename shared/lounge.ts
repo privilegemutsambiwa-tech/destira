@@ -52,6 +52,16 @@ export interface RoomPresence {
   /** Room names of the others typing right now. */
   typing: string[];
 }
+/** Messages shown to someone looking into an open room before joining. */
+export const ROOM_PEEK_SIZE = 8;
+export interface RoomPeekMessage {
+  id: number;
+  nickname: string | null;
+  contentType: string;
+  /** The words, or "Photo", "Voice note" and so on. */
+  content: string;
+  createdAt: string;
+}
 export interface RoomPin {
   messageId: number;
   content: string;
@@ -113,6 +123,8 @@ export interface LoungeDiscover {
   topics: Record<number, LoungeTopic[]>;
   /** The viewer's own area, first word of their location ("Borrowdale"), if any. */
   myArea: string | null;
+  /** Up to 3 open rooms to join first, best first (not ones you're in). */
+  forYou?: number[];
 }
 
 // Moderator tools (Part J, chunk 2).

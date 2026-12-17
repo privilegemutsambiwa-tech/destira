@@ -121,6 +121,26 @@ export async function loungeRoomRows<T extends { id: number; createdAt: Date | n
   const last = new Map(latest.map((m) => [m.groupId, m]));
   const unreadBy = new Map(unread.map((u) => [u.groupId, Number(u.n)]));
 
+  // Unread messages meant for you: an @mention of your room name, or a reply
+  // to something you said. These rooms get an "@" on the Lounge tab.
+  const forMe = myIds.length && unread.length
+    ? await db.select({ groupId: groupMessages.groupId, n: count() })
+        .from(groupMessages)
+        .innerJoin(groupMembers, visibleToMe)
+        .where(and(
+          inArray(groupMessages.groupId, unread.map((u) => u.groupId)),
+          sinceJoined,
+          ne(groupMessages.userId, viewerId),
+          or(isNull(groupMembers.lastSeenMessageId), gt(groupMessages.id, groupMembers.lastSeenMessageId)),
+          or(
+            sql`(length(replace(coalesce(${groupMembers.nickname}, ''), ' ', '')) > 0 and ${groupMessages.content} ilike '%@' || replace(${groupMembers.nickname}, ' ', '') || '%')`,
+            sql`${groupMessages.replyToMessageId} in (select id from group_messages mine where mine.group_id = ${groupMessages.groupId} and mine.user_id = ${viewerId})`,
+          ),
+        ))
+        .groupBy(groupMessages.groupId)
+    : [];
+  const forMeBy = new Map(forMe.map((u) => [u.groupId, Number(u.n)]));
+
   // The sender's CURRENT room nickname, not the snapshot on the message row:
   // a preview of who's active shouldn't lag behind a nickname change.
   const senders = Array.from(new Set(latest.map((m) => m.userId)));
@@ -144,6 +164,7 @@ export async function loungeRoomRows<T extends { id: number; createdAt: Date | n
       lastMessageNickname: (msg && (nick.get(`${g.id}:${msg.userId}`) || msg.nickname)) || null,
       lastMessageAt: msg?.createdAt || g.createdAt,
       unreadCount: m ? unreadBy.get(g.id) ?? 0 : 0,
+      mentionsUnread: m ? forMeBy.get(g.id) ?? 0 : 0,
     };
   });
 }

@@ -119,6 +119,7 @@ export default function Lounge() {
       (everything || [])
         .filter((g: any) => g.isMember)
         .sort((a: any, b: any) =>
+          Number((b.mentionsUnread || 0) > 0 && !b.isMuted) - Number((a.mentionsUnread || 0) > 0 && !a.isMuted) ||
           Number(!!b.liveGame) - Number(!!a.liveGame) ||
           (b.unreadCount || 0) - (a.unreadCount || 0) ||
           new Date(b.lastMessageAt || 0).getTime() - new Date(a.lastMessageAt || 0).getTime(),
@@ -159,6 +160,29 @@ export default function Lounge() {
     () => (discover?.trending ?? []).map((t) => ({ t, room: byId.get(t.groupId) })).filter((x) => x.room),
     [discover, byId],
   );
+  // A few open rooms to start with, for someone in fewer than 3 (server picks by interests and area).
+  const forYou = useMemo(
+    () => (discover?.forYou ?? []).map((id) => byId.get(id)).filter((r: any) => r && !r.isMember),
+    [discover, byId],
+  );
+  const joinGroup = useJoinGroup();
+  const qc = useQueryClient();
+  const [joiningAll, setJoiningAll] = useState(false);
+  const { toast } = useToast();
+  const joinAll = async () => {
+    setJoiningAll(true);
+    let joined = 0;
+    for (const room of forYou) {
+      try {
+        const r = await joinGroup.mutateAsync(room.id);
+        if (r?.status !== "requested") joined++;
+      } catch {}
+    }
+    setJoiningAll(false);
+    await qc.invalidateQueries({ queryKey: ["/api/lounge/groups"] });
+    await qc.invalidateQueries({ queryKey: ["/api/lounge/discover"] });
+    toast({ title: joined ? `You joined ${joined} room${joined === 1 ? "" : "s"}` : "Couldn't join those rooms", description: joined ? "Say hello. People wave at new members." : undefined });
+  };
   const matchRooms = useMemo(
     () => (discover?.matchRooms ?? []).map((m) => ({ m, room: byId.get(m.groupId) })).filter((x) => x.room),
     [discover, byId],
@@ -205,6 +229,26 @@ export default function Lounge() {
             <div className="-mx-4 px-4 flex gap-3 overflow-x-auto snap-x snap-mandatory pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {mine.map((room: any) => (
                 <YourRoomCard key={room.id} room={room} onOpen={() => open(room.id)} />
+              ))}
+            </div>
+          </section>
+        )}
+
+        {browsing && mine.length < 3 && forYou.length > 0 && (
+          <section className="mb-8" data-testid="section-rooms-for-you">
+            <div className="flex items-center justify-between mb-3">
+              <div className="vf-label text-vf-text">Rooms for you</div>
+              {forYou.length > 1 && (
+                <VfButton size="sm" variant="secondary" onClick={joinAll} disabled={joiningAll} leading={joiningAll ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserPlus className="w-4 h-4" />} data-testid="button-join-all">
+                  Join all {forYou.length}
+                </VfButton>
+              )}
+            </div>
+            <div className="-mx-4 px-4 flex gap-3 overflow-x-auto snap-x pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {forYou.map((room: any, i: number) => (
+                <div key={room.id} className="snap-start shrink-0 w-[260px] flex">
+                  <RoomCard room={room} index={i} onOpen={() => open(room.id)} testId={`for-you-${room.id}`} />
+                </div>
               ))}
             </div>
           </section>
@@ -329,6 +373,11 @@ function YourRoomCard({ room, onOpen }: { room: any; onOpen: () => void }) {
       <div className="relative h-[104px]">
         <RoomCover room={room} className="absolute inset-0 w-full h-full" initialSize={40} />
         <div className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-[rgba(12,9,16,.75)] to-transparent" />
+        {room.mentionsUnread > 0 && !room.isMuted && (
+          <span className="absolute top-2.5 left-2.5 font-mono text-[12px] font-semibold rounded-full w-[22px] h-[22px] leading-[22px] text-center bg-vf-ember text-vf-ink" aria-label="Someone mentioned you or replied to you" data-testid={`badge-mention-${room.id}`}>
+            @
+          </span>
+        )}
         {unread > 0 && (
           <span className="absolute top-2.5 right-2.5 font-mono text-[11px] rounded-full px-2 min-w-[22px] h-[22px] leading-[22px] text-center bg-vf-ember text-vf-ink" data-testid={`badge-unread-${room.id}`}>
             {unread > 99 ? "99+" : unread}

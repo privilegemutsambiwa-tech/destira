@@ -7,7 +7,7 @@
 import type { Express, Request } from "express";
 import { and, eq, gte, inArray, ne, or, sql } from "drizzle-orm";
 import { db } from "./db";
-import { blockedUsers, groupMembers, groupMessages, groups, matches, profiles } from "@shared/schema";
+import { blockedUsers, groupMembers, groupMessages, groups, matches, profiles, twinProfilesStructured } from "@shared/schema";
 import {
   MENTION_NOTIFY_MAX, TRENDING_DAYS, TRENDING_MIN, mentionHandle, mentionedHandles, roomTopics,
   type LoungeDiscover, type LoungeMatchRoom, type LoungeTopic,
@@ -77,10 +77,46 @@ export async function loungeDiscover(viewerId: string): Promise<LoungeDiscover> 
       .slice(0, 8);
   }
 
-  const [me] = await db.select({ locationName: profiles.locationName, location: profiles.location }).from(profiles).where(eq(profiles.userId, viewerId));
+  const [[me], [twin]] = await Promise.all([
+    db.select({ locationName: profiles.locationName, location: profiles.location, bio: profiles.bio, aboutMe: profiles.aboutMe }).from(profiles).where(eq(profiles.userId, viewerId)),
+    db.select({ interests: twinProfilesStructured.interests }).from(twinProfilesStructured).where(eq(twinProfilesStructured.userId, viewerId)),
+  ]);
   const myArea = (me?.locationName || me?.location || "").split(",")[0].trim() || null;
 
-  return { trending, matchRooms, topics, myArea };
+  // What they're into: their twin's interests and what they wrote about themselves.
+  const into = [...(twin?.interests ?? []), me?.bio ?? "", me?.aboutMe ?? ""];
+  const forYou = await roomsForYou(visible.filter((r) => !mine.has(r.id) && (r.privacyMode ?? "open") === "open"), topics, into, myArea, trending);
+  return { trending, matchRooms, topics, myArea, forYou };
+}
+
+/**
+ * Up to 3 open rooms to join first: ones about what your profile says you're
+ * into, then ones for your area, then Destira's own and the busiest.
+ */
+async function roomsForYou(
+  candidates: { id: number }[],
+  topics: Record<number, LoungeTopic[]>,
+  interests: string[],
+  area: string | null,
+  trending: { groupId: number; messages: number }[],
+): Promise<number[]> {
+  if (!candidates.length) return [];
+  const ids = candidates.map((c) => c.id);
+  const [extra, sizes] = await Promise.all([
+    db.select({ id: groups.id, isOfficial: groups.isOfficial, locationLabel: groups.locationLabel }).from(groups).where(inArray(groups.id, ids)),
+    db.select({ groupId: groupMembers.groupId, n: sql<number>`count(*)::int` }).from(groupMembers).where(inArray(groupMembers.groupId, ids)).groupBy(groupMembers.groupId),
+  ]);
+  const size = new Map(sizes.map((s) => [s.groupId, Number(s.n)]));
+  const busy = new Map(trending.map((t) => [t.groupId, t.messages]));
+  const likes = new Set(roomTopics({ name: interests.join(" , ") }));
+  const here = (label: string | null) => !!area && !!label && label.toLowerCase().includes(area.toLowerCase());
+  const score = (r: (typeof extra)[number]) =>
+    (topics[r.id] ?? []).filter((t) => likes.has(t)).length * 100 +
+    (here(r.locationLabel) ? 50 : 0) +
+    (r.isOfficial ? 20 : 0) +
+    Math.min(busy.get(r.id) ?? 0, 50) / 5 +
+    Math.min(size.get(r.id) ?? 0, 200) / 20;
+  return [...extra].sort((a, b) => score(b) - score(a) || a.id - b.id).slice(0, 3).map((r) => r.id);
 }
 
 /** Fire-and-forget after a room message is saved. */

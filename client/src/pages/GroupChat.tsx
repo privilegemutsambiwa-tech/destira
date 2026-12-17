@@ -39,7 +39,7 @@ import { SwipeReplyRow } from "@/components/swipe-reply-row";
 import { mentionHandle } from "@shared/lounge";
 import { MemberCardSheet, type RoomMemberCard } from "@/components/group-chat/member-card";
 import { PinnedBar, TypingLine, canEdit, useEditRoomMessage, useRoomPins, useRoomPresence } from "@/components/group-chat/room-live";
-import { FirstLines, JoinLine, PromptCard, canWave, isNotice } from "@/components/group-chat/room-welcome";
+import { FirstLines, JoinLine, PromptCard, RoomPeek, canWave, isNotice } from "@/components/group-chat/room-welcome";
 
 export default function GroupChatPage({ params }: { params?: { groupId?: string } }) {
   const groupId = Number(params?.groupId);
@@ -868,18 +868,21 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
           // Someone who hasn't joined can't read the chat (the server sends
           // them none), so "Nothing here yet" would call a busy room empty.
           !isMember ? (
-            <div className="text-center py-16 max-w-sm mx-auto" data-testid="room-preview-empty">
+            <div className="py-6 max-w-sm mx-auto">
+            {group?.privacyMode === "open" && <RoomPeek groupId={groupId} />}
+            <div className="text-center py-10" data-testid="room-preview-empty">
               <p className="mb-2" style={{ ...SERIF, color: TEXT, fontSize: "22px" }}>
-                {group?.memberCount ? "Join to read along." : "Be the first in."}
+                {group?.memberCount ? (group?.privacyMode === "open" ? "Join the conversation." : "Join to read along.") : "Be the first in."}
               </p>
               {group?.description && (
                 <p className="text-sm mb-2" style={{ color: TEXT }}>{group.description}</p>
               )}
               <p className="text-sm" style={{ color: MUTED }}>
                 {group?.memberCount
-                  ? `${group.memberCount} ${group.memberCount === 1 ? "person is" : "people are"} in this room. Join to see the chat and say hello.`
+                  ? `${group.memberCount} ${group.memberCount === 1 ? "person is" : "people are"} in this room. ${group?.privacyMode === "open" ? "Join to see everything and say hello." : "Join to see the chat and say hello."}`
                   : "Join and say the first thing. The rest will follow."}
               </p>
+            </div>
             </div>
           ) : (
           <div className="text-center py-16 max-w-sm mx-auto">
