@@ -76,7 +76,7 @@ function HourStrip({ series }: { series: number[] }) {
 function ErrorRow({ g, open, onToggle, onState }: { g: Group; open: boolean; onToggle: () => void; onState: (s: Group["state"]) => void }) {
   const what = g.kind === "client" ? "Screen crash" : g.method;
   return (
-    <div style={{ border: `1px solid ${open ? "rgba(255,255,255,.2)" : LINE}`, background: SURFACE, borderRadius: 10, padding: 14, marginBottom: 10 }} data-testid={`error-${g.id}`}>
+    <div style={{ border: `1px solid ${open ? "rgba(var(--c-fg-rgb),.2)" : LINE}`, background: SURFACE, borderRadius: 10, padding: 14, marginBottom: 10 }} data-testid={`error-${g.id}`}>
       <button onClick={onToggle} style={{ all: "unset", cursor: "pointer", display: "block", width: "100%" }} aria-expanded={open} data-testid={`error-toggle-${g.id}`}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "baseline", flexWrap: "wrap" }}>
           <span style={{ ...MONO, fontSize: 13, color: TEXT, wordBreak: "break-all" }}>
@@ -116,7 +116,7 @@ function ErrorRow({ g, open, onToggle, onState }: { g: Group; open: boolean; onT
             {g.resolvedAt ? ` · resolved ${formatDateTime(g.resolvedAt)}` : ""}
           </div>
           {g.stack && (
-            <pre style={{ ...MONO, fontSize: 11, color: MUTED, background: "rgba(255,255,255,.03)", border: `1px solid ${LINE}`, borderRadius: 8, padding: 10, overflowX: "auto", maxHeight: 260, whiteSpace: "pre-wrap", wordBreak: "break-word" }} data-testid={`error-stack-${g.id}`}>
+            <pre style={{ ...MONO, fontSize: 11, color: MUTED, background: "rgba(var(--c-fg-rgb),.03)", border: `1px solid ${LINE}`, borderRadius: 8, padding: 10, overflowX: "auto", maxHeight: 260, whiteSpace: "pre-wrap", wordBreak: "break-word" }} data-testid={`error-stack-${g.id}`}>
               {g.stack}
             </pre>
           )}

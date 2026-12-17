@@ -58,13 +58,13 @@ export default function AdminMemberEmail() {
         sub="Welcome, finish-your-profile, someone-liked-you, weekly digest and we-miss-you emails. Each member gets each one at most once per window, only between 8am and 8pm Harare time."
       />
       {error && <p style={{ color: EMBER, fontSize: 13, marginBottom: 12 }}>{error}</p>}
-      {notice && <p style={{ color: "#8FE3C7", fontSize: 13, marginBottom: 12 }}>{notice}</p>}
+      {notice && <p style={{ color: "var(--c-ok)", fontSize: 13, marginBottom: 12 }}>{notice}</p>}
 
       <div style={box}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
           <div>
             <div style={{ ...LABEL, color: MUTED }}>Status</div>
-            <div style={{ fontSize: 18, color: live ? "#8FE3C7" : TEXT, fontWeight: 600, marginTop: 2 }} data-testid="member-email-mode">
+            <div style={{ fontSize: 18, color: live ? "var(--c-ok)" : TEXT, fontWeight: 600, marginTop: 2 }} data-testid="member-email-mode">
               {live ? "Live: sending to members" : "Off: nothing is sent"}
             </div>
             <div style={{ fontSize: 12.5, color: delivery.connected ? MUTED : ALERT, marginTop: 4 }}>
@@ -204,7 +204,7 @@ export default function AdminMemberEmail() {
                 {r.subject} <span style={{ color: FAINT }}>· {r.recipient}</span>
                 {r.error && <span style={{ display: "block", color: FAINT, fontSize: 11.5 }}>{r.error}</span>}
               </span>
-              <span style={{ ...MONO, color: r.status === "sent" ? "#8FE3C7" : r.status === "failed" ? ALERT : MUTED, textAlign: "right" }}>{r.status}</span>
+              <span style={{ ...MONO, color: r.status === "sent" ? "var(--c-ok)" : r.status === "failed" ? ALERT : MUTED, textAlign: "right" }}>{r.status}</span>
             </div>
           ))
         )}
@@ -276,7 +276,7 @@ function Announcements({ connected, production, dailyCap }: { connected: boolean
         daily limit with the emails above, and they go first.
       </div>
       {error && <p style={{ color: EMBER, fontSize: 13, marginBottom: 10 }}>{error}</p>}
-      {notice && <p style={{ color: "#8FE3C7", fontSize: 13, marginBottom: 10 }}>{notice}</p>}
+      {notice && <p style={{ color: "var(--c-ok)", fontSize: 13, marginBottom: 10 }}>{notice}</p>}
 
       <div style={{ display: "grid", gap: 8 }}>
         <input value={draft.subject} onChange={set("subject")} placeholder="Subject line" maxLength={150} style={field} data-testid="announcement-subject" />
@@ -367,7 +367,7 @@ function Announcements({ connected, production, dailyCap }: { connected: boolean
                   {a.logged ? ` · ${a.logged} not delivered (test server)` : ""}
                 </span>
               </span>
-              <span style={{ ...MONO, color: a.status === "sending" ? "#8FE3C7" : a.status === "cancelled" ? ALERT : MUTED }}>{a.status}</span>
+              <span style={{ ...MONO, color: a.status === "sending" ? "var(--c-ok)" : a.status === "cancelled" ? ALERT : MUTED }}>{a.status}</span>
               {a.status === "sending" && (
                 <button
                   disabled={!!busy}

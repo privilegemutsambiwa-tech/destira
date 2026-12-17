@@ -49,10 +49,19 @@ export function reloadForNewBuild(): boolean {
  */
 export function withStaleBuildReload<T>(load: () => Promise<T>): () => Promise<T> {
   return () =>
-    load().catch((error) => {
-      if (isStaleBuildError(error) && reloadForNewBuild()) return new Promise<T>(() => {});
-      throw error;
-    });
+    load().then(
+      // When a screen's preloaded files fail, Vite hands the error to
+      // initStaleBuildReload below; once that has started the reload, Vite
+      // resolves the import with undefined instead of the screen. Reading
+      // .default from that crashed the screen ("Cannot read properties of
+      // undefined (reading 'default')") a moment before the reload landed.
+      // Wait for the reload instead.
+      (module) => (module == null ? new Promise<T>(() => {}) : module),
+      (error) => {
+        if (isStaleBuildError(error) && reloadForNewBuild()) return new Promise<T>(() => {});
+        throw error;
+      },
+    );
 }
 
 /** Vite fires this when a screen's preloaded files can't be fetched. */

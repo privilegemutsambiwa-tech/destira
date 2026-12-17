@@ -1,18 +1,23 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { Menu, LogOut } from "lucide-react";
+import { Menu, LogOut, Sun, Moon } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { adminGet, adminPost, AdminApiError } from "./api";
 import "./admin.css";
 
-export const INK = "#0C0910";
-export const SURFACE = "#161220";
-export const SURFACE2 = "#14101C";
-export const LINE = "rgba(255,255,255,.09)";
-export const TEXT = "#F5F0EA";
-export const MUTED = "#A79FB4";
-export const FAINT = "#867E98";
+// Theme colours are CSS variables (admin.css) so the console can switch
+// between dark and light without re-rendering every page. EMBER and ALERT
+// stay hex: pages append alpha to them (`${EMBER}22`).
+export const INK = "var(--c-ink)";
+export const SURFACE = "var(--c-surface)";
+export const SURFACE2 = "var(--c-surface2)";
+export const LINE = "var(--c-line)";
+export const TEXT = "var(--c-text)";
+export const MUTED = "var(--c-muted)";
+export const FAINT = "var(--c-faint)";
+// Success text: mint on dark, deep green on white.
+export const OK = "var(--c-ok)";
 export const EMBER = "#FF6B4A";
 // The one alert colour, used sparingly, and never the only signal — every use
 // is paired with a text label. Distinct from ember so the two are never
@@ -73,6 +78,70 @@ export function usePrefersReducedMotion(): boolean {
     return () => mq.removeEventListener("change", onChange);
   }, []);
   return reduced;
+}
+
+export type ConsoleTheme = "dark" | "light";
+const THEME_KEY = "console-theme";
+
+function readTheme(): ConsoleTheme {
+  try {
+    return localStorage.getItem(THEME_KEY) === "light" ? "light" : "dark";
+  } catch {
+    return "dark";
+  }
+}
+
+function applyTheme(theme: ConsoleTheme) {
+  if (typeof document === "undefined") return;
+  if (theme === "light") document.documentElement.dataset.consoleTheme = "light";
+  else delete document.documentElement.dataset.consoleTheme;
+}
+
+// Apply the saved theme as soon as the console chunk loads, so the sign-in
+// page and the first paint of the shell already use it.
+applyTheme(readTheme());
+
+export function useConsoleTheme(): [ConsoleTheme, () => void] {
+  const [theme, setTheme] = useState<ConsoleTheme>(readTheme);
+  useEffect(() => {
+    applyTheme(theme);
+    try {
+      localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      /* private mode: the choice just won't be remembered */
+    }
+  }, [theme]);
+  return [theme, useCallback(() => setTheme((t) => (t === "light" ? "dark" : "light")), [])];
+}
+
+function ThemeToggle({ theme, onToggle, testId }: { theme: ConsoleTheme; onToggle: () => void; testId: string }) {
+  const light = theme === "light";
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      role="switch"
+      aria-checked={light}
+      aria-label="Light mode"
+      style={{
+        height: 34,
+        borderRadius: 6,
+        border: `1px solid ${LINE}`,
+        background: "transparent",
+        color: MUTED,
+        fontSize: 12.5,
+        cursor: "pointer",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 8,
+      }}
+      data-testid={testId}
+    >
+      {light ? <Moon size={14} aria-hidden /> : <Sun size={14} aria-hidden />}
+      {light ? "Dark mode" : "Light mode"}
+    </button>
+  );
 }
 
 /** Below this, the desktop sidebar gives way to the drawer nav — matches
@@ -173,7 +242,7 @@ function StepUpPrompt({ onSubmit, onCancel }: { onSubmit: (password: string) => 
         value={password}
         onChange={(e) => setPassword(e.target.value)}
         onKeyDown={(e) => e.key === "Enter" && password && !busy && submit()}
-        style={{ width: "100%", height: 36, borderRadius: 6, border: `1px solid ${LINE}`, background: "rgba(255,255,255,.04)", color: TEXT, fontSize: 13, padding: "0 10px", boxSizing: "border-box" }}
+        style={{ width: "100%", height: 36, borderRadius: 6, border: `1px solid ${LINE}`, background: "rgba(var(--c-fg-rgb),.04)", color: TEXT, fontSize: 13, padding: "0 10px", boxSizing: "border-box" }}
         data-testid="step-up-password"
       />
       {error && <p style={{ color: ALERT, fontSize: 12.5, marginTop: 8 }}>{error}</p>}
@@ -275,7 +344,7 @@ export function ConfirmDialog({
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           rows={3}
-          style={{ width: "100%", borderRadius: 6, border: `1px solid ${LINE}`, background: "rgba(255,255,255,.04)", color: TEXT, fontSize: 13, padding: 10, boxSizing: "border-box", resize: "vertical", fontFamily: "inherit" }}
+          style={{ width: "100%", borderRadius: 6, border: `1px solid ${LINE}`, background: "rgba(var(--c-fg-rgb),.04)", color: TEXT, fontSize: 13, padding: 10, boxSizing: "border-box", resize: "vertical", fontFamily: "inherit" }}
           data-testid="confirm-reason"
         />
       )}
@@ -315,6 +384,7 @@ type OverviewSnapshot = {
 export function AdminShell({ role, email, children }: { role: string; email?: string | null; children: React.ReactNode }) {
   const [location, setLocation] = useLocation();
   const isMobile = useIsMobile();
+  const [theme, toggleTheme] = useConsoleTheme();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   // Same query key AdminOverview.tsx uses — one shared QueryClient means
@@ -383,7 +453,7 @@ export function AdminShell({ role, email, children }: { role: string; email?: st
           </div>
           <div
             title={email ?? undefined}
-            style={{ ...MONO, width: 30, height: 30, flexShrink: 0, borderRadius: "50%", background: "rgba(255,255,255,.06)", border: `1px solid ${LINE}`, color: MUTED, fontSize: 11, display: "flex", alignItems: "center", justifyContent: "center" }}
+            style={{ ...MONO, width: 30, height: 30, flexShrink: 0, borderRadius: "50%", background: "rgba(var(--c-fg-rgb),.06)", border: `1px solid ${LINE}`, color: MUTED, fontSize: 11, display: "flex", alignItems: "center", justifyContent: "center" }}
           >
             {initials}
           </div>
@@ -419,7 +489,7 @@ export function AdminShell({ role, email, children }: { role: string; email?: st
                         borderRadius: 6,
                         fontSize: 14,
                         cursor: "pointer",
-                        background: active ? "rgba(255,255,255,.06)" : "transparent",
+                        background: active ? "rgba(var(--c-fg-rgb),.06)" : "transparent",
                         color: active ? TEXT : MUTED,
                         display: "flex",
                         alignItems: "center",
@@ -447,7 +517,7 @@ export function AdminShell({ role, email, children }: { role: string; email?: st
                             borderRadius: 6,
                             fontSize: 14,
                             cursor: "pointer",
-                            background: active ? "rgba(255,255,255,.06)" : "transparent",
+                            background: active ? "rgba(var(--c-fg-rgb),.06)" : "transparent",
                             color: active ? TEXT : MUTED,
                           }}
                           data-testid={`admin-mobile-nav-${item.label.toLowerCase().replace(/\s+/g, "-")}`}
@@ -469,6 +539,7 @@ export function AdminShell({ role, email, children }: { role: string; email?: st
                   </div>
                 )}
               </div>
+              <ThemeToggle theme={theme} onToggle={toggleTheme} testId="admin-theme-toggle-drawer" />
               <button
                 onClick={signOut}
                 style={{ height: 34, borderRadius: 6, border: `1px solid ${LINE}`, background: "transparent", color: MUTED, fontSize: 12.5, cursor: "pointer" }}
@@ -499,7 +570,7 @@ export function AdminShell({ role, email, children }: { role: string; email?: st
                       borderRadius: 6,
                       fontSize: 13.5,
                       cursor: "pointer",
-                      background: active ? "rgba(255,255,255,.06)" : "transparent",
+                      background: active ? "rgba(var(--c-fg-rgb),.06)" : "transparent",
                       color: active ? TEXT : MUTED,
                       display: "flex",
                       alignItems: "center",
@@ -528,7 +599,7 @@ export function AdminShell({ role, email, children }: { role: string; email?: st
                           borderRadius: 6,
                           fontSize: 13.5,
                           cursor: "pointer",
-                          background: active ? "rgba(255,255,255,.06)" : "transparent",
+                          background: active ? "rgba(var(--c-fg-rgb),.06)" : "transparent",
                           color: active ? TEXT : MUTED,
                         }}
                         data-testid={`admin-nav-${item.label.toLowerCase().replace(/\s+/g, "-")}`}
@@ -567,6 +638,7 @@ export function AdminShell({ role, email, children }: { role: string; email?: st
                 </div>
               )}
             </div>
+            <ThemeToggle theme={theme} onToggle={toggleTheme} testId="admin-theme-toggle" />
             <button
               onClick={signOut}
               style={{ height: 34, borderRadius: 6, border: `1px solid ${LINE}`, background: "transparent", color: MUTED, fontSize: 12.5, cursor: "pointer" }}

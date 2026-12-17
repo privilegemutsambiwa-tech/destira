@@ -106,7 +106,7 @@ function AdminApp() {
         {(role === "owner" || role === "admin") && <Route path="/console/team" component={AdminTeam} />}
         {(role === "owner" || role === "admin") && <Route path="/console/account" component={AdminAccount} />}
         <Route>
-          <p style={{ color: "#A79FB4" }}>Not found.</p>
+          <p style={{ color: "var(--c-muted)" }}>Not found.</p>
         </Route>
       </Switch>
     </AdminShell>

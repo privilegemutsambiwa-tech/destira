@@ -3,7 +3,7 @@
 
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight, Check, MapPin, Star } from "lucide-react";
-import { CrownBadge } from "@/components/crown-badge";
+import { CrownBadge, CrownPlaque, useIsCrown } from "@/components/crown-badge";
 import { DetailChips } from "@/components/detail-chips";
 import { WhyYouMightClick, type ClickReason } from "@/components/why-click";
 import { CardGallery, formatDistance, type GalleryPhoto } from "./card-gallery";
@@ -29,6 +29,8 @@ export function ProfileCard({
   onFullProfile: () => void;
 }) {
   const { t } = useT();
+  // A Crown member gets their own black-and-gold card (index.css .vf-crown).
+  const crown = useIsCrown(profile.userId);
   return (
       <AnimatePresence mode="wait" custom={exitDir}>
         <motion.div
@@ -47,8 +49,11 @@ export function ProfileCard({
           animate="show"
           exit="leave"
           transition={{ duration: 0.28, ease: [0.2, 0.8, 0.2, 1] }}
-          className="relative rounded-[26px] border border-vf-line bg-vf-surface vf-e2 grid grid-cols-1 md:grid-cols-2 mb-4 overflow-hidden"
+          className={`relative rounded-[26px] grid grid-cols-1 md:grid-cols-2 mb-4 overflow-hidden ${
+            crown ? "vf-crown vf-crown-frame" : "border border-vf-line bg-vf-surface vf-e2"
+          }`}
           data-testid="card-profile"
+          data-crown={crown || undefined}
         >
           {/* The person first: on a phone the photo fills most of the
               screen before anything else (§7.4). */}
@@ -112,6 +117,11 @@ export function ProfileCard({
             <div className="absolute left-5 right-5 bottom-[100px] md:bottom-6 md:left-6 md:right-6 pointer-events-none">
               {/* Crown Spotlight (server/crown-perks.ts): said plainly, so a
                   lifted card is never mistaken for the deck's own order. */}
+              {crown && (
+                <div className="mb-2.5">
+                  <CrownPlaque />
+                </div>
+              )}
               {(profile as any).superLiked && (
                 <div
                   className="inline-flex items-center gap-1.5 mb-2 mr-2 px-2.5 py-1 rounded-full text-[12px] font-semibold bg-vf-ember text-vf-ink"
@@ -134,7 +144,7 @@ export function ProfileCard({
                 style={{ color: "#F5F0EA" }}
                 data-testid="text-profile-name"
               >
-                <span className="truncate">{profile.displayName}{profile.age ? `, ${profile.age}` : ""}</span>
+                <span className={`truncate ${crown ? "vf-crown-name" : ""}`}>{profile.displayName}{profile.age ? `, ${profile.age}` : ""}</span>
                 {profile.isVerified && (
                   <span
                     title={t("common.verified")}

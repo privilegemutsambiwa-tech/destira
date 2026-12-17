@@ -635,3 +635,74 @@ html.vf-kb-open .vf-tabbar { display: none; }
 img[data-broken] {
   visibility: hidden;
 }
+
+/* ---- Destira Crown: the black-and-gold look (components/crown-badge.tsx) ----
+   A Crown member is shown in their own palette wherever people see them,
+   whatever the viewer's theme: warm black, champagne text, gold lines.
+   .vf-crown re-scopes the palette tokens for everything inside it, so the
+   components underneath need no Crown-specific colours of their own. */
+.vf-crown {
+  --vf-ink: 30 33% 4%;             /* #0D0A08 warm black */
+  --vf-surface: #120E0B;
+  --vf-surface2: #1A1511;
+  --vf-line: rgba(233, 185, 73, 0.22);
+  --vf-text: 42 60% 92%;           /* #F6EBD3 champagne */
+  --vf-muted: #CBB98F;
+  --vf-faint: #A8956A;
+  --vf-soft: #E6D6AE;
+  --vf-ember: 11 100% 65%;
+  --vf-ember-soft: #FF7A57;
+  --vf-mint: 160 60% 73%;
+  --vf-mint-vivid: #8FE3C7;
+  --vf-gold: 43 79% 60%;           /* #E9B949 */
+  --vf-lens: #F6EBD3;
+  --vf-elevated: rgba(233, 185, 73, 0.06);
+  --vf-e1: inset 0 1px 0 rgba(255, 236, 190, 0.05);
+  --vf-e2: inset 0 1px 0 rgba(255, 236, 190, 0.06), 0 12px 32px rgba(0, 0, 0, 0.35);
+  --vf-shimmer: rgba(233, 185, 73, 0.08);
+  --vf-crown-metal: linear-gradient(135deg, #F8E7AE 0%, #E9B949 32%, #A97A22 58%, #F3D27A 82%, #E9B949 100%);
+  color-scheme: dark;
+  color: hsl(var(--vf-text));
+}
+/* A gold metal edge and a warm glow: the card itself says Crown. */
+.vf-crown-frame {
+  border: 2px solid transparent;
+  background:
+    linear-gradient(var(--vf-surface), var(--vf-surface)) padding-box,
+    var(--vf-crown-metal) border-box;
+  box-shadow:
+    0 0 0 1px rgba(233, 185, 73, 0.18),
+    0 0 24px rgba(233, 185, 73, 0.28),
+    0 10px 36px rgba(233, 185, 73, 0.22),
+    0 18px 44px rgba(0, 0, 0, 0.35);
+}
+/* Champagne-gold name on a photo. */
+.vf-crown-name {
+  background: linear-gradient(180deg, #FFF4D6 0%, #F3D27A 70%, #E9B949 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+/* The plaque: gold metal with a slow light passing over it. */
+.vf-crown-plaque {
+  position: relative;
+  overflow: hidden;
+  background: var(--vf-crown-metal, linear-gradient(135deg, #F8E7AE 0%, #E9B949 32%, #A97A22 58%, #F3D27A 82%, #E9B949 100%));
+  color: #1A1208;
+  box-shadow: 0 2px 10px rgba(233, 185, 73, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+.vf-crown-plaque::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.65) 50%, transparent 70%);
+  transform: translateX(-120%);
+  animation: vf-crown-shine 4.5s ease-in-out 1s infinite;
+}
+@keyframes vf-crown-shine {
+  0%, 60% { transform: translateX(-120%); }
+  100% { transform: translateX(120%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vf-crown-plaque::after { animation: none; display: none; }
+}
