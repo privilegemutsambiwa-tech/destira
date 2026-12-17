@@ -211,6 +211,32 @@ interface ResonanceBlock {
   /** Up to five visible, public attendees (people with photos first), for
    *  the avatar stack. Not ranked by any score. */
   notableAttendees: NotableAttendee[];
+  /** How many visible people going share at least IN_COMMON_MIN interests
+   *  with the viewer, and the interests shared most often among them. Facts
+   *  both people put on their own profiles, never a score. */
+  inCommon: { count: number; interests: string[] };
+}
+
+/** Shared interests that make someone going "in common" with the viewer. */
+export const IN_COMMON_MIN = 2;
+
+/** Pure: who going shares IN_COMMON_MIN+ interests with the viewer. */
+export function interestsInCommon(mine: string[], theirs: string[][]): { count: number; interests: string[] } {
+  const norm = (x: string) => x.trim().toLowerCase();
+  const myLabel = new Map(mine.map((m) => [norm(m), m]));
+  const tally = new Map<string, number>();
+  let count = 0;
+  for (const list of theirs) {
+    const shared = Array.from(new Set(list.map(norm))).filter((i) => myLabel.has(i));
+    if (shared.length < IN_COMMON_MIN) continue;
+    count++;
+    for (const i of shared) tally.set(i, (tally.get(i) ?? 0) + 1);
+  }
+  const interests = Array.from(tally.entries())
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 2)
+    .map(([k]) => myLabel.get(k)!);
+  return { count, interests };
 }
 
 // One batched pass: pulls every 'going' attendee for the given events, every
@@ -229,12 +255,12 @@ export async function buildResonanceBlocks(
     .from(eventAttendees)
     .where(and(inArray(eventAttendees.eventId, eventIds), eq(eventAttendees.status, "going")));
 
-  for (const id of eventIds) blocks.set(id, { goingCount: 0, highReadCount: 0, notableAttendees: [] });
+  for (const id of eventIds) blocks.set(id, { goingCount: 0, highReadCount: 0, notableAttendees: [], inCommon: { count: 0, interests: [] } });
   if (attendeeRows.length === 0) return blocks;
 
   const attendeeUserIds = Array.from(new Set(attendeeRows.map((r) => r.userId)));
 
-  const [profileRows, blockedByViewer, blockedOfViewer] = await Promise.all([
+  const [profileRows, blockedByViewer, blockedOfViewer, interestsByUser] = await Promise.all([
     db.select({
       userId: profiles.userId,
       displayName: profiles.displayName,
@@ -243,7 +269,9 @@ export async function buildResonanceBlocks(
     }).from(profiles).where(inArray(profiles.userId, attendeeUserIds)),
     db.select({ blockedId: blockedUsers.blockedId }).from(blockedUsers).where(eq(blockedUsers.blockerId, viewerId)),
     db.select({ blockerId: blockedUsers.blockerId }).from(blockedUsers).where(eq(blockedUsers.blockedId, viewerId)),
+    storage.getInterestsForUsers([viewerId, ...attendeeUserIds]),
   ]);
+  const myInterests = interestsByUser.get(viewerId) ?? [];
 
   const hiddenIds = new Set<string>([
     ...blockedByViewer.map((r) => r.blockedId),
@@ -272,6 +300,9 @@ export async function buildResonanceBlocks(
     blocks.set(eventId, {
       goingCount: userIds.length,
       highReadCount: 0,
+      inCommon: myInterests.length >= IN_COMMON_MIN
+        ? interestsInCommon(myInterests, visible.map((p) => interestsByUser.get(p.userId) ?? []))
+        : { count: 0, interests: [] },
       notableAttendees: withPhotoFirst.slice(0, 5).map((p) => ({
         id: p.userId,
         name: p.displayName || "Someone",
@@ -333,7 +364,7 @@ export async function listEvents(
   const leadNames = await leadNamesFor(visible.map((r) => r.leadUserId));
 
   return visible.map((event) => {
-    const resonance = blocks.get(event.id) || { goingCount: 0, highReadCount: 0, notableAttendees: [] };
+    const resonance = blocks.get(event.id) || { goingCount: 0, highReadCount: 0, notableAttendees: [], inCommon: { count: 0, interests: [] } };
     const myStatus = myStatusByEvent.get(event.id) ?? null;
     return {
       ...serializeEvent(event, { isHost: event.hostUserId === viewerId, myStatus, goingCount: resonance.goingCount }),
@@ -371,7 +402,7 @@ export async function listMySeats(viewerId: string) {
   ]);
   const leadNames = await leadNamesFor(mine.map((m) => m.event.leadUserId));
   return mine.map(({ event, status }) => {
-    const resonance = blocks.get(event.id) || { goingCount: 0, highReadCount: 0, notableAttendees: [] };
+    const resonance = blocks.get(event.id) || { goingCount: 0, highReadCount: 0, notableAttendees: [], inCommon: { count: 0, interests: [] } };
     const myStatus = status as AttendeeStatus;
     let seatNumber: number | null = null;
     if (myStatus === "going") {
@@ -404,7 +435,7 @@ export async function getEventDetail(eventId: number, viewerId: string) {
       .where(and(eq(twinAlertLog.eventId, eventId), eq(twinAlertLog.userId, viewerId))),
   ]);
 
-  const resonance = blocks.get(eventId) || { goingCount: 0, highReadCount: 0, notableAttendees: [] };
+  const resonance = blocks.get(eventId) || { goingCount: 0, highReadCount: 0, notableAttendees: [], inCommon: { count: 0, interests: [] } };
   const myStatus = (myRow?.status as AttendeeStatus | undefined) ?? null;
   const photos = await listEventPhotos(eventId);
   const leadNames = await leadNamesFor([event.leadUserId]);

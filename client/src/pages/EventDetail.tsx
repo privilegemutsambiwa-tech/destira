@@ -22,6 +22,7 @@ import { OfficialLeadPanel, HostTicketsCard } from "@/components/event-detail/ho
 import { EventReportDialog, useEventSharing } from "@/components/event-detail/event-sharing";
 import { EventGallery, ContactHost, SeatRequestsPanel } from "@/components/event-detail/event-media";
 import { joinRefusal } from "@shared/event-access";
+import { eventImage, eventImageSrcSet } from "@/lib/event-image";
 
 export default function EventDetail({ params }: { params: { id: string } }) {
   const eventId = Number(params.id);
@@ -184,7 +185,7 @@ export default function EventDetail({ params }: { params: { id: string } }) {
         {/* Cover + title */}
         <div className="relative rounded-[24px] overflow-hidden border border-vf-line h-[clamp(200px,32vw,320px)]">
           {event.coverImageUrl ? (
-            <img src={event.coverImageUrl} alt={event.title} className="w-full h-full object-cover" />
+            <img src={eventImage(event.coverImageUrl, 960)} srcSet={eventImageSrcSet(event.coverImageUrl)} sizes="(min-width: 900px) 900px, 100vw" alt={event.title} className="w-full h-full object-cover" />
           ) : (
             <div
               className="w-full h-full"

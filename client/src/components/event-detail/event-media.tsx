@@ -12,10 +12,9 @@ import {
 } from "@/hooks/use-events";
 import { useToast } from "@/hooks/use-toast";
 import { genderLabel } from "./event-detail-utils";
+import { eventImage, eventImageSrcSet } from "@/lib/event-image";
 
 const EYEBROW = "font-mono uppercase tracking-[0.16em] text-[10.5px] text-vf-faint";
-// The 960px variant is plenty on a phone and about a third of the data.
-const small = (url: string) => url.replace(/-1600\.webp$/, "-960.webp");
 
 /** The place, as the host shows it: up to 6 photos and a short video. */
 export function EventGallery({ event, isHost }: { event: EventItem; isHost: boolean }) {
@@ -52,7 +51,7 @@ export function EventGallery({ event, isHost }: { event: EventItem; isHost: bool
             return (
               <div key={p.id} className="relative aspect-square rounded-[12px] overflow-hidden border border-vf-line bg-vf-surface2">
                 <button onClick={() => setOpen(p.url)} className="w-full h-full" aria-label={p.caption || "Open photo"}>
-                  <img src={small(p.url)} alt={p.caption || ""} loading="lazy" className="w-full h-full object-cover" />
+                  <img src={eventImage(p.url, 480)} alt={p.caption || ""} loading="lazy" className="w-full h-full object-cover" />
                 </button>
                 {isHost && (
                   <div className="absolute inset-x-1 bottom-1 flex justify-between">
@@ -112,7 +111,7 @@ export function EventGallery({ event, isHost }: { event: EventItem; isHost: bool
           onClick={() => setOpen(null)}
           aria-label="Close photo"
         >
-          <img src={open} alt="" className="max-w-full max-h-full rounded-[12px]" />
+          <img src={eventImage(open, 960)} srcSet={eventImageSrcSet(open)} alt="" className="max-w-full max-h-full rounded-[12px]" />
         </button>
       )}
     </div>

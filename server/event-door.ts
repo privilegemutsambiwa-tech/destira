@@ -68,7 +68,10 @@ export async function doorPass(e: Event, userId: string, origin: string, now = n
     .where(and(eq(eventAttendees.eventId, e.id), eq(eventAttendees.userId, userId), eq(eventAttendees.status, "going")));
   if (!a) return { error: 404, message: "You don't have a seat at this event." };
   const open = isOpen(e, now);
-  const show = open && !a.checkedInAt;
+  // The pass is handed out as soon as you have a seat, so the phone can keep
+  // it and show it at the door with no signal. It only works while the door
+  // is open (checkIn), and the first scan wins.
+  const show = e.status === "published" && !a.checkedInAt && now <= doorWindow(e).closesAt;
   const link = `${origin}/events/${e.id}/door?a=${a.id}&t=${passToken(a.id)}`;
   return {
     open,
