@@ -3,7 +3,8 @@
 // resolving one hides it until it happens again, muting one stops its alerts.
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { adminGet, adminPatch } from "./api";
+import { adminGet, adminPatch, adminPost } from "./api";
+import { ClearAllButton } from "./ClearAllButton";
 import { BackupCard } from "./AdminBackupCard";
 import { PageHeader, LABEL, MONO, LINE, SURFACE, MUTED, FAINT, TEXT, ALERT, EMBER, formatDateTime } from "./AdminShell";
 
@@ -174,6 +175,12 @@ export default function AdminErrors() {
     qc.invalidateQueries({ queryKey: ["admin", "overview"] });
   };
 
+  const resolveAll = async () => {
+    await adminPost("/api/admin/error-groups/resolve-all", { since, kind });
+    qc.invalidateQueries({ queryKey: ["admin", "error-groups"] });
+    qc.invalidateQueries({ queryKey: ["admin", "overview"] });
+  };
+
   const groups: Group[] = data?.groups ?? [];
   const states: Record<string, number> = data?.states ?? {};
 
@@ -201,6 +208,14 @@ export default function AdminErrors() {
           <option value="server">Server only</option>
           <option value="client">Screen crashes only</option>
         </select>
+        {state === "open" && groups.length > 0 && (
+          <ClearAllButton
+            label="Mark all resolved"
+            confirmLabel={`Resolve all ${groups.length}?`}
+            onConfirm={resolveAll}
+            testId="button-errors-resolve-all"
+          />
+        )}
       </div>
 
       {isLoading ? (

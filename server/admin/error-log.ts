@@ -305,6 +305,24 @@ export function registerAdminErrorLogRoutes(app: Express) {
     }
   });
 
+  // "Mark all resolved": every open error the page is showing (same period
+  // and kind filters), in one go. Like resolving one, each comes back as open
+  // if it happens again.
+  adminRoute(app, "post", "/api/admin/error-groups/resolve-all", "support", async (req, res) => {
+    const kind = req.body?.kind === "server" || req.body?.kind === "client" ? req.body.kind : null;
+    const sinceKey = typeof req.body?.since === "string" && SINCE[req.body.since] ? req.body.since : "7d";
+    const cutoff = new Date(Date.now() - SINCE[sinceKey]);
+    try {
+      await flushErrors();
+      const adminId = (req as any).admin.userId as string;
+      const resolved = await resolveAllOpen({ cutoff, kind, adminId });
+      await auditAdmin(req, adminId, "error.resolve_all", { details: { since: sinceKey, kind, count: resolved } });
+      res.json({ resolved });
+    } catch {
+      res.status(500).json({ message: "Failed to update" });
+    }
+  });
+
   adminRoute(app, "patch", "/api/admin/error-groups/:id", "support", async (req, res) => {
     const id = Number(req.params.id);
     const state = req.body?.state;
@@ -323,6 +341,16 @@ export function registerAdminErrorLogRoutes(app: Express) {
       res.status(500).json({ message: "Failed to update" });
     }
   });
+}
+
+/** Resolve every open error last seen since cutoff (of one kind, if given). */
+export async function resolveAllOpen(opts: { cutoff: Date; kind: "server" | "client" | null; adminId: string }): Promise<number> {
+  const updated = await db
+    .update(errorGroups)
+    .set({ state: "resolved", resolvedAt: new Date(), resolvedBy: opts.adminId })
+    .where(and(eq(errorGroups.state, "open"), gte(errorGroups.lastSeenAt, opts.cutoff), opts.kind ? eq(errorGroups.kind, opts.kind) : undefined))
+    .returning({ id: errorGroups.id });
+  return updated.length;
 }
 
 /** Errors first seen in the last day and still open: the nav badge. */
