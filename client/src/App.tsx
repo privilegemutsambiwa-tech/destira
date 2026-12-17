@@ -403,7 +403,7 @@ function Router() {
         {(params) => <ProtectedRoute component={GameRoomLobby} params={params} />}
       </Route>
       <Route path="/lounge/group/:groupId">
-        {(params) => <ProtectedRoute component={GroupChatPage} params={params} />}
+        {(params) => <ProtectedRoute key={params.groupId} component={GroupChatPage} params={params} />}
       </Route>
       <Route path="/chat/:matchId">
         {(params) => <ProtectedRoute component={DirectChat} params={params} />}

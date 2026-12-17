@@ -129,7 +129,13 @@ export async function notifyRoomMessage(
   ));
 }
 
+/** The room-messages index (shared/schema.ts), on databases made before it existed. */
+export async function ensureRoomMessageIndex(): Promise<void> {
+  await db.execute(sql`CREATE INDEX IF NOT EXISTS group_messages_group_created_idx ON group_messages (group_id, created_at)`);
+}
+
 export function registerLoungeDiscoveryRoutes(app: Express, getUserId: (req: Request) => string | null | undefined) {
+  ensureRoomMessageIndex().catch((e) => console.error("[lounge] message index check failed:", e));
   app.get("/api/lounge/discover", async (req, res) => {
     const userId = getUserId(req);
     if (!userId) return res.sendStatus(401);
