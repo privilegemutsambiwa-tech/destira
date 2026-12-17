@@ -1,5 +1,6 @@
 import express, { type Request, Response, NextFunction } from "express";
 import helmet from "helmet";
+import compression from "compression";
 import { registerRoutes } from "./routes";
 import { registerSignInRateLimits } from "./rate-limits";
 import { mountAppClient } from "./app-client";
@@ -26,6 +27,16 @@ app.use(
   helmet({
     contentSecurityPolicy: false,
     crossOriginEmbedderPolicy: false,
+  }),
+);
+
+// Gzip responses: room chats and the Lounge list are polled, and data is
+// expensive for members. Live streams (AI replies) are left alone, since
+// compressing them would hold each piece back until the buffer fills.
+app.use(
+  compression({
+    filter: (req, res) =>
+      !String(res.getHeader("Content-Type") || "").includes("text/event-stream") && compression.filter(req, res),
   }),
 );
 

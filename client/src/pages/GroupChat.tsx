@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useMemo } from "react";
+import { useState, useRef, useEffect, useLayoutEffect, useMemo } from "react";
 import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import {
@@ -7,10 +7,11 @@ import {
 import {
   Popover, PopoverContent, PopoverTrigger
 } from "@/components/ui/popover";
-import { ArrowLeft, Send, Info, Loader2, Paperclip, BarChart3, Dices, Star, Reply, Copy, Trash2, X, Users, MessageSquarePlus, Crown, Flag, CheckCheck } from "lucide-react";
-import { useGroup, useEnrichedGroupMessages, useSendGroupMessage, useAddReaction, useRemoveReaction, useDeleteOwnMessage, useJoinGroup, useStarMessage, useUnstarMessage, useCreateChatRequest, useMarkGroupSeen, useGroups, useGroupMembers } from "@/hooks/use-interactions";
+import { ArrowLeft, Send, Info, Loader2, Paperclip, BarChart3, Dices, Star, Reply, Copy, Trash2, X, Users, MessageSquarePlus, Crown, Flag, CheckCheck, ChevronDown } from "lucide-react";
+import { useGroup, useEnrichedGroupMessages, useSendGroupMessage, useAddReaction, useRemoveReaction, useDeleteOwnMessage, useJoinGroup, useStarMessage, useUnstarMessage, useCreateChatRequest, useMarkGroupSeen, useGroups, useGroupMembers, useOlderRoomMessages } from "@/hooks/use-interactions";
 import { MentionPicker } from "@/components/mention-picker";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ROOM_PAGE_SIZE } from "@shared/lounge";
 import { GameNightBanner } from "@/components/game-nights";
 import { RoomVoiceBubble, useRoomVoice } from "@/components/room-voice";
 import { MicButton, RecordingBar } from "@/components/dm-composer-extras";
@@ -101,17 +102,117 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
   const voice = useRoomVoice(groupId, () => replyTo?.id ?? null, () => { setReplyTo(null); slow.sent(); });
   const mediaAllowed = isAdmin || group?.mediaPermission !== "admin_only";
 
+  // ── Scrolling ──
+  // Where this member left off, read once as the room opens (before anything
+  // is marked seen): the "New messages" line goes above the first message
+  // they haven't read, and the room opens there.
+  const { data: seenAtOpen, isFetched: seenFetched } = useQuery<{ lastSeenMessageId: number | null }>({
+    queryKey: ["/api/groups", groupId, "seen-at-open"],
+    queryFn: async () => {
+      const res = await fetch(`/api/groups/${groupId}/seen`, { credentials: "include" });
+      if (!res.ok) return { lastSeenMessageId: null };
+      return res.json();
+    },
+    enabled: !!group?.isMember,
+    staleTime: Infinity,
+    gcTime: 0,
+  });
+  const seenReady = seenFetched || (!!group && !group.isMember);
+  const firstUnreadRef = useRef<number | null | undefined>(undefined);
+  if (firstUnreadRef.current === undefined && seenReady && messages) {
+    const lastSeen = seenAtOpen?.lastSeenMessageId ?? null;
+    firstUnreadRef.current = lastSeen === null
+      ? null
+      : (messages as any[]).find((m) => m.id > lastSeen && m.userId !== user?.id && !m.beforeJoin)?.id ?? null;
+  }
+  const firstUnreadId = firstUnreadRef.current ?? null;
+
+  const older = useOlderRoomMessages(groupId);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const atBottomRef = useRef(true);
+  const initialScrollDone = useRef(false);
+  const restoreRef = useRef<{ height: number; top: number } | null>(null);
+  const newestRef = useRef<string | null>(null);
+  const [farFromBottom, setFarFromBottom] = useState(false);
+  const [missed, setMissed] = useState(0);
+  const scrollToBottom = (smooth = true) => {
+    const el = scrollRef.current;
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: smooth ? "smooth" : "auto" });
+    setMissed(0);
+  };
+  const loadOlder = async () => {
+    const el = scrollRef.current;
+    if (!el || older.loading || older.done) return;
+    restoreRef.current = { height: el.scrollHeight, top: el.scrollTop };
+    const got = await older.loadOlder();
+    if (!got) restoreRef.current = null;
+  };
+  const onScroll = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const fromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    atBottomRef.current = fromBottom < 80;
+    setFarFromBottom(fromBottom > 400);
+    if (atBottomRef.current) setMissed(0);
+    if (initialScrollDone.current && el.scrollTop < 300) void loadOlder();
+  };
+
+  // A first page shorter than a full page is everything there is.
   useEffect(() => {
-    if (highlightMsgId && messages) {
-      const el = document.getElementById(`msg-${highlightMsgId}`);
-      if (el) {
-        el.scrollIntoView({ behavior: "smooth", block: "center" });
-        setTimeout(() => setHighlightedMsgId(null), 3000);
-      }
-    } else if (!highlightMsgId) {
-      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    if (messages && !initialScrollDone.current && (messages as any[]).filter((m) => m.id > 0).length < ROOM_PAGE_SIZE) older.setDone(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages]);
+  // Leaving: keep only the newest page in the copy saved on the phone.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => () => { older.trim(); }, [groupId]);
+
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !messages) return;
+    const list = messages as any[];
+    const last = list[list.length - 1];
+    const newestKey = last ? `${last.id}` : null;
+
+    // Older messages were added above: stay on the message being read.
+    if (restoreRef.current) {
+      el.scrollTop = el.scrollHeight - restoreRef.current.height + restoreRef.current.top;
+      restoreRef.current = null;
+      newestRef.current = newestKey;
+      return;
     }
-  }, [messages, highlightMsgId]);
+
+    // Opening the room: a linked message, else the first unread, else the bottom.
+    if (!initialScrollDone.current) {
+      if (!seenReady || list.length === 0) return;
+      initialScrollDone.current = true;
+      newestRef.current = newestKey;
+      const target = highlightMsgId ?? firstUnreadId;
+      const node = target ? document.getElementById(highlightMsgId ? `msg-${target}` : "new-messages-line") : null;
+      if (node) {
+        node.scrollIntoView({ block: highlightMsgId ? "center" : "start" });
+        if (highlightMsgId) setTimeout(() => setHighlightedMsgId(null), 3000);
+      } else {
+        el.scrollTop = el.scrollHeight;
+      }
+      onScroll();
+      return;
+    }
+
+    // Something new at the bottom: follow it if you were there or sent it,
+    // otherwise count it on the jump-to-latest button.
+    if (newestKey !== newestRef.current) {
+      const prevIdx = list.findIndex((m) => `${m.id}` === newestRef.current);
+      const added = prevIdx >= 0 ? list.slice(prevIdx + 1) : last ? [last] : [];
+      newestRef.current = newestKey;
+      const mine = added.some((m) => m.userId === user?.id || m.id < 0);
+      if (atBottomRef.current || mine) {
+        el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+      } else {
+        setMissed((n) => n + added.filter((m) => m.userId !== user?.id).length);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages, seenReady]);
   useKeyboardScroll(() => messagesEndRef.current?.scrollIntoView({ behavior: "smooth" }));
 
   // Advances this viewer's own read watermark once they've actually been
@@ -121,11 +222,11 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
   // Not a message still on its way (those have a temporary negative id).
   const latestMessageId = messages?.filter((m: any) => m.id > 0).slice(-1)[0]?.id ?? null;
   useEffect(() => {
-    if (isMember && latestMessageId !== null) markSeen.mutate(latestMessageId);
+    if (isMember && latestMessageId !== null && seenReady) markSeen.mutate(latestMessageId);
     // Its "replied to you" and "mentioned you" leave the phone's tray too.
     if (document.visibilityState === "visible") void clearTrayFor(`lounge-${groupId}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isMember, latestMessageId]);
+  }, [isMember, latestMessageId, seenReady]);
 
   // The Lounge list's badges and previews: fresh on the way back.
   useEffect(() => () => {
@@ -347,7 +448,23 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
 
       {isMember && <GameNightBanner groupId={groupId} liveGameShown={!!liveGame} />}
 
-      <div className="flex-1 overflow-y-auto p-4 space-y-1" onClick={() => setActiveMessageId(null)}>
+      <div className="relative flex-1 min-h-0 flex flex-col">
+      <div ref={scrollRef} onScroll={onScroll} className="flex-1 overflow-y-auto p-4 space-y-1" onClick={() => setActiveMessageId(null)} data-testid="room-scroll">
+        {!msgsLoading && messages && messages.length > 0 && (
+          <div className="flex justify-center py-2" data-testid="room-history-top">
+            {older.loading ? (
+              <Loader2 className="w-4 h-4 animate-spin" style={{ color: MUTED }} aria-label="Loading earlier messages" />
+            ) : older.done ? (
+              <span style={{ fontSize: "11.5px", color: FAINT }}>
+                {group?.privacyMode === "open" ? "Start of the conversation" : "Messages from before you joined stay hidden in this room"}
+              </span>
+            ) : (
+              <button type="button" onClick={(e) => { e.stopPropagation(); void loadOlder(); }} style={{ fontSize: "12px", color: MUTED }} data-testid="button-load-earlier">
+                Load earlier messages
+              </button>
+            )}
+          </div>
+        )}
         {msgsLoading ? (
           <ChatSkeleton />
         ) : messages && messages.length > 0 ? (
@@ -365,9 +482,12 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
             });
 
             const initials = (msg.nickname || "?")[0]?.toUpperCase();
+            const joinedHere = !msg.beforeJoin && !!prevMsg?.beforeJoin;
 
             return (
               <div key={msg.id}>
+                {joinedHere && <ChatLine label="You joined here" testId="line-you-joined" />}
+                {msg.id === firstUnreadId && <ChatLine id="new-messages-line" label="New messages" accent testId="line-new-messages" />}
                 {showDate && (
                   <div className="flex justify-center my-4">
                     <span
@@ -681,6 +801,20 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
         <div ref={messagesEndRef} />
         <LiveRegion text={announcement} />
       </div>
+      {(farFromBottom || missed > 0) && (
+        <button
+          type="button"
+          onClick={() => scrollToBottom()}
+          className="absolute right-4 bottom-3 z-10 flex items-center gap-1.5 rounded-full px-3 h-10 shadow-lg vf-press"
+          style={{ background: ELEVATED, border: `1px solid ${LINE}`, color: TEXT }}
+          aria-label={missed > 0 ? `${missed} new message${missed === 1 ? "" : "s"}, jump to latest` : "Jump to latest"}
+          data-testid="button-jump-latest"
+        >
+          {missed > 0 && <span className="text-[12.5px] font-semibold" style={{ color: EMBER }}>{missed} new</span>}
+          <ChevronDown className="w-5 h-5" />
+        </button>
+      )}
+      </div>
 
       <div style={{ background: SURFACE2, borderTop: `1px solid ${LINE}` }}>
         {isMember && (
@@ -862,6 +996,18 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+/** A line across the chat: "New messages", "You joined here". */
+function ChatLine({ label, id, accent = false, testId }: { label: string; id?: string; accent?: boolean; testId: string }) {
+  const color = accent ? EMBER : FAINT;
+  return (
+    <div id={id} className="flex items-center gap-3 my-3 scroll-mt-4" data-testid={testId}>
+      <span className="flex-1 h-px" style={{ background: color, opacity: 0.45 }} />
+      <span style={{ fontSize: "11.5px", fontWeight: 600, color, letterSpacing: "0.02em" }}>{label}</span>
+      <span className="flex-1 h-px" style={{ background: color, opacity: 0.45 }} />
     </div>
   );
 }

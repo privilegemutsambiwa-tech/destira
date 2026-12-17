@@ -6,8 +6,8 @@
 // a public profile and a photo, never anyone the viewer blocked or who
 // blocked the viewer.
 import { db } from "./db";
-import { and, eq, inArray, isNotNull } from "drizzle-orm";
-import { blockedUsers, groupGameParticipants, groupGames, groupMembers, profiles } from "@shared/schema";
+import { and, count, desc, eq, gt, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { blockedUsers, groupGameParticipants, groupGames, groupMembers, groupMessages, profiles } from "@shared/schema";
 
 export interface RoomFace {
   id: string;
@@ -66,4 +66,80 @@ export async function withRoomExtras<T extends { id: number }>(
   }
 
   return rooms.map((r) => ({ ...r, faces: faces.get(r.id) ?? [], liveGame: live.get(r.id) ?? null }));
+}
+
+/**
+ * The Lounge list's per-room facts, for every room in a few batched queries
+ * (it used to load each room's whole member list and run two more queries
+ * per room): member count, your membership, the newest message you can see
+ * there and how many you haven't read. Previews and unread counts start from
+ * when you joined, even in open rooms whose chat shows older history.
+ */
+export async function loungeRoomRows<T extends { id: number; createdAt: Date | null }>(viewerId: string, rooms: T[]) {
+  if (rooms.length === 0) return [];
+  const ids = rooms.map((r) => r.id);
+  const [counts, mine] = await Promise.all([
+    db.select({ groupId: groupMembers.groupId, n: count() }).from(groupMembers)
+      .where(inArray(groupMembers.groupId, ids)).groupBy(groupMembers.groupId),
+    db.select().from(groupMembers)
+      .where(and(eq(groupMembers.userId, viewerId), inArray(groupMembers.groupId, ids))),
+  ]);
+  const memberCount = new Map(counts.map((c) => [c.groupId, Number(c.n)]));
+  const me = new Map(mine.map((m) => [m.groupId, m]));
+  const myIds = mine.map((m) => m.groupId);
+
+  const visibleToMe = and(
+    eq(groupMembers.groupId, groupMessages.groupId),
+    eq(groupMembers.userId, viewerId),
+  );
+  const sinceJoined = sql`${groupMessages.createdAt} >= coalesce(${groupMembers.joinedAt}, '-infinity'::timestamp)`;
+  const [latest, unread] = myIds.length
+    ? await Promise.all([
+        db.selectDistinctOn([groupMessages.groupId], {
+          groupId: groupMessages.groupId, userId: groupMessages.userId, nickname: groupMessages.nickname,
+          content: groupMessages.content, createdAt: groupMessages.createdAt,
+        })
+          .from(groupMessages)
+          .innerJoin(groupMembers, visibleToMe)
+          .where(and(inArray(groupMessages.groupId, myIds), sinceJoined))
+          .orderBy(groupMessages.groupId, desc(groupMessages.createdAt), desc(groupMessages.id)),
+        db.select({ groupId: groupMessages.groupId, n: count() })
+          .from(groupMessages)
+          .innerJoin(groupMembers, visibleToMe)
+          .where(and(
+            inArray(groupMessages.groupId, myIds),
+            sinceJoined,
+            or(isNull(groupMembers.lastSeenMessageId), gt(groupMessages.id, groupMembers.lastSeenMessageId)),
+          ))
+          .groupBy(groupMessages.groupId),
+      ])
+    : [[], []];
+  const last = new Map(latest.map((m) => [m.groupId, m]));
+  const unreadBy = new Map(unread.map((u) => [u.groupId, Number(u.n)]));
+
+  // The sender's CURRENT room nickname, not the snapshot on the message row:
+  // a preview of who's active shouldn't lag behind a nickname change.
+  const senders = Array.from(new Set(latest.map((m) => m.userId)));
+  const nickRows = senders.length
+    ? await db.select({ groupId: groupMembers.groupId, userId: groupMembers.userId, nickname: groupMembers.nickname })
+        .from(groupMembers)
+        .where(and(inArray(groupMembers.groupId, myIds), inArray(groupMembers.userId, senders)))
+    : [];
+  const nick = new Map(nickRows.map((r) => [`${r.groupId}:${r.userId}`, r.nickname]));
+
+  return rooms.map((g) => {
+    const m = me.get(g.id);
+    const msg = last.get(g.id);
+    return {
+      ...g,
+      memberCount: memberCount.get(g.id) ?? 0,
+      isMember: !!m,
+      myRole: m?.role,
+      isMuted: m?.isMuted ?? false,
+      lastMessage: msg?.content || null,
+      lastMessageNickname: (msg && (nick.get(`${g.id}:${msg.userId}`) || msg.nickname)) || null,
+      lastMessageAt: msg?.createdAt || g.createdAt,
+      unreadCount: m ? unreadBy.get(g.id) ?? 0 : 0,
+    };
+  });
 }

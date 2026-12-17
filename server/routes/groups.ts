@@ -2,7 +2,9 @@
 // Split out of server/routes.ts; registered in the same order as before.
 import type { Express } from "express";
 import { storage } from "../storage";
-import { and } from "drizzle-orm";
+import { and, inArray } from "drizzle-orm";
+import { db } from "../db";
+import { profiles } from "@shared/schema";
 import crypto from "crypto";
 import * as gate from "../gate";
 import * as groupInvite from "../group-invite";
@@ -70,10 +72,13 @@ export function registerGroupsRoutes(app: Express) {
       const rawMembers = await storage.getGroupMembers(groupId);
       // Bare gender only, same as the enriched-messages endpoint — a Lounge
       // is for meeting people, so who's who is part of the point.
-      const membersWithGender = await Promise.all(rawMembers.map(async (m) => {
-        const profile = await storage.getProfile(m.userId);
-        return { ...m, gender: profile?.gender || null };
-      }));
+      // One query for everyone's gender, not one per member.
+      const genders = rawMembers.length
+        ? await db.select({ userId: profiles.userId, gender: profiles.gender }).from(profiles)
+            .where(inArray(profiles.userId, rawMembers.map((m) => m.userId)))
+        : [];
+      const genderOf = new Map(genders.map((p) => [p.userId, p.gender]));
+      const membersWithGender = rawMembers.map((m) => ({ ...m, gender: genderOf.get(m.userId) || null }));
       const isMember = userId ? membersWithGender.some(m => m.userId === userId) : false;
       const myRole = userId ? membersWithGender.find(m => m.userId === userId)?.role : undefined;
       res.json({ ...group, memberCount: membersWithGender.length, members: membersWithGender, isMember, myRole });
@@ -528,6 +533,22 @@ export function registerGroupsRoutes(app: Express) {
       res.sendStatus(204);
     } catch (e) {
       res.status(500).json({ message: "Failed to update read status" });
+    }
+  });
+
+  // Where this member left off, read once as they open the room (before it
+  // marks anything seen), so the chat can draw its "New messages" line.
+  app.get("/api/groups/:id/seen", async (req, res) => {
+    const userId = getUserId(req);
+    if (!userId) return res.sendStatus(401);
+    const groupId = parseInt(req.params.id);
+    try {
+      const member = await storage.getGroupMember(groupId, userId);
+      if (!member) return res.sendStatus(403);
+      res.set("Cache-Control", "no-store");
+      res.json({ lastSeenMessageId: member.lastSeenMessageId ?? null });
+    } catch (e) {
+      res.status(500).json({ message: "Failed to read where you left off" });
     }
   });
 

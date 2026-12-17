@@ -4,7 +4,7 @@ import type { Express } from "express";
 import { storage } from "../storage";
 import { and } from "drizzle-orm";
 import { profiles } from "@shared/schema";
-import { withRoomExtras } from "../lounge-extras";
+import { loungeRoomRows, withRoomExtras } from "../lounge-extras";
 import * as gate from "../gate";
 import { introMatchIds } from "../crown-perks";
 import { activeLikesPass } from "../single-purchases";
@@ -262,35 +262,7 @@ export function registerInboxRoutes(app: Express) {
       }
       rawGroups = rawGroups.filter((g: any) => !g.isEventChat);
 
-      let allGroups = await Promise.all(rawGroups.map(async (g) => {
-        const members = await storage.getGroupMembers(g.id);
-        const myMember = members.find(m => m.userId === userId);
-        const isMember = Boolean(myMember);
-        const myRole = myMember?.role;
-        const isMuted = myMember?.isMuted ?? false;
-        // Only members get a message preview, and only from after they joined.
-        const since = myMember?.joinedAt ?? undefined;
-        const lastMsg = myMember ? await storage.getLatestGroupMessage(g.id, since) : undefined;
-        // The sender's CURRENT group nickname, not the snapshot stored on the
-        // message row — a preview showing who's active in the group should
-        // never lag behind a nickname change the way the full chat history
-        // intentionally does (chat history is a record of what was sent).
-        const lastMsgSender = lastMsg ? members.find((m) => m.userId === lastMsg.userId) : undefined;
-        const unreadCount = myMember
-          ? await storage.getUnreadGroupMessageCount(g.id, since, myMember.lastSeenMessageId ?? null)
-          : 0;
-        return {
-          ...g,
-          memberCount: members.length,
-          isMember,
-          myRole,
-          isMuted,
-          lastMessage: lastMsg?.content || null,
-          lastMessageNickname: lastMsgSender?.nickname || lastMsg?.nickname || null,
-          lastMessageAt: lastMsg?.createdAt || g.createdAt,
-          unreadCount,
-        };
-      }));
+      let allGroups: any[] = await loungeRoomRows(userId, rawGroups);
 
       if (filter === "joined") {
         allGroups = allGroups.filter((g: any) => g.isMember);

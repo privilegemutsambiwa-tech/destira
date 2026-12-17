@@ -5,6 +5,7 @@ import { storage } from "../storage";
 import { db } from "../db";
 import { eq, and, inArray } from "drizzle-orm";
 import { blockedUsers, profiles } from "@shared/schema";
+import { ROOM_PAGE_SIZE } from "@shared/lounge";
 import * as gate from "../gate";
 import { notifyMatch, getUserId } from "./shared";
 
@@ -157,8 +158,17 @@ export function registerChatRequestsRoutes(app: Express) {
     if (!userId) return res.sendStatus(401);
     const groupId = parseInt(req.params.id);
     try {
-      // Members only, and only messages from after they joined.
-      const msgs = await storage.getVisibleGroupMessages(groupId, userId, 200);
+      // Members only. The newest page, or with ?before=<id> the page before
+      // that message (scrolling up). Open rooms include what was said before
+      // the viewer joined, marked beforeJoin so the chat can say so.
+      const limit = Math.min(Math.max(parseInt(String(req.query.limit ?? "")) || ROOM_PAGE_SIZE, 1), 100);
+      const beforeRaw = parseInt(String(req.query.before ?? ""));
+      const before = Number.isFinite(beforeRaw) && beforeRaw > 0 ? beforeRaw : undefined;
+      const [msgs, me] = await Promise.all([
+        storage.getVisibleGroupMessages(groupId, userId, limit, before),
+        storage.getGroupMember(groupId, userId),
+      ]);
+      const joinedAt = me?.joinedAt ? new Date(me.joinedAt).getTime() : null;
       const msgIds = msgs.map(m => m.id);
       const uniqueUserIds = [...new Set(msgs.map(m => m.userId))];
       // Polled every few seconds by every open group chat: one query each,
@@ -186,6 +196,7 @@ export function registerChatRequestsRoutes(app: Express) {
         originalContent: null,
         mediaKey: null,
         reactions: reactionsByMsg[m.id] || [],
+        beforeJoin: joinedAt !== null && !!m.createdAt && new Date(m.createdAt).getTime() < joinedAt,
         isStarred: starredMsgIds.has(m.id),
         subscriptionTier: profilesMap[m.userId]?.subscriptionTier || "free",
         // Groups exist to find love, unlike a generic-interest chat — knowing

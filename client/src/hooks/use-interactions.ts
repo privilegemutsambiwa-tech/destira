@@ -3,6 +3,8 @@ import { useMemo, useState } from "react";
 import { requestPushNudge } from "@/lib/engagement-prompts";
 import { likeDelivered, likeRefused, likeSending, likeWaiting, worthRetrying } from "@/lib/discover-decisions";
 import { haptic } from "@/lib/haptics";
+import { queryClient } from "@/lib/queryClient";
+import { ROOM_PAGE_SIZE } from "@shared/lounge";
 import { noteBadMoment } from "@/lib/review-prompt";
 
 export function useIncomingLikes() {
@@ -1101,13 +1103,29 @@ export function useGenerateSummary() {
 
 /** A room's messages: shared by the room screen and the Lounge's background
  *  warm-up (lib/lounge-warmup.ts), so both fill the same cache entry. */
+const roomMessagesKey = (groupId: number) => ["/api/groups", groupId, "messages-enriched"] as const;
+
+async function fetchRoomPage(groupId: number, before?: number): Promise<any[]> {
+  const qs = new URLSearchParams({ limit: String(ROOM_PAGE_SIZE) });
+  if (before) qs.set("before", String(before));
+  const res = await fetch(`/api/groups/${groupId}/messages-enriched?${qs}`, { credentials: "include" });
+  if (!res.ok) return [];
+  return res.json();
+}
+
+/** A room's newest page of messages. A refresh keeps any older pages already
+ *  loaded by scrolling up, as long as they still join on to the new page. */
 export function enrichedMessagesQuery(groupId: number) {
   return {
-    queryKey: ["/api/groups", groupId, "messages-enriched"] as const,
+    queryKey: roomMessagesKey(groupId),
     queryFn: async () => {
-      const res = await fetch(`/api/groups/${groupId}/messages-enriched`, { credentials: "include" });
-      if (!res.ok) return [];
-      return res.json();
+      const page = await fetchRoomPage(groupId);
+      const prev = queryClient.getQueryData<any[]>(roomMessagesKey(groupId));
+      if (!Array.isArray(prev) || page.length === 0) return page;
+      const first = page[0].id;
+      const joins = prev.some((m) => m.id >= first);
+      const older = joins ? prev.filter((m) => m.id > 0 && m.id < first) : [];
+      return older.length ? [...older, ...page] : page;
     },
   };
 }
@@ -1118,6 +1136,39 @@ export function useEnrichedGroupMessages(groupId: number) {
     refetchInterval: 5000,
     refetchIntervalInBackground: false,
   });
+}
+
+/** Older messages, a page at a time, for scrolling up. `done` once the start
+ *  of what this member can read has been reached. */
+export function useOlderRoomMessages(groupId: number) {
+  const qc = useQueryClient();
+  const [loading, setLoading] = useState(false);
+  const [done, setDone] = useState(false);
+  const loadOlder = async () => {
+    if (loading || done) return 0;
+    const current = qc.getQueryData<any[]>(roomMessagesKey(groupId)) ?? [];
+    const oldest = current.find((m) => m.id > 0)?.id;
+    if (!oldest) return 0;
+    setLoading(true);
+    try {
+      const page = await fetchRoomPage(groupId, oldest);
+      if (page.length < ROOM_PAGE_SIZE) setDone(true);
+      if (page.length) {
+        qc.setQueryData<any[]>(roomMessagesKey(groupId), (old) => {
+          const list = Array.isArray(old) ? old : [];
+          const have = new Set(list.map((m) => m.id));
+          return [...page.filter((m) => !have.has(m.id)), ...list];
+        });
+      }
+      return page.length;
+    } finally {
+      setLoading(false);
+    }
+  };
+  /** On leaving the room: keep only the newest page, so the copy saved on the phone stays small. */
+  const trim = () =>
+    qc.setQueryData<any[]>(roomMessagesKey(groupId), (old) => (Array.isArray(old) && old.length > ROOM_PAGE_SIZE ? old.slice(-ROOM_PAGE_SIZE) : old));
+  return { loadOlder, loading, done, setDone, trim };
 }
 
 export function useCreatePoll(groupId: number) {

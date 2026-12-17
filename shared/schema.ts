@@ -350,7 +350,10 @@ export const groupMessages = pgTable("group_messages", {
   mediaKey: text("media_key"),
   durationMs: integer("duration_ms"),
   createdAt: timestamp("created_at").defaultNow(),
-});
+}, (t) => [
+  // A room's chat, unread counts and previews all read "this room, by time".
+  index("group_messages_group_created_idx").on(t.groupId, t.createdAt),
+]);
 
 export const starredMessages = pgTable("starred_messages", {
   id: serial("id").primaryKey(),

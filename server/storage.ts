@@ -207,7 +207,7 @@ export interface IStorage {
   getGroupMessages(groupId: number, limit?: number, since?: Date): Promise<GroupMessage[]>;
   getLatestGroupMessage(groupId: number, since?: Date): Promise<GroupMessage | undefined>;
   getUnreadGroupMessageCount(groupId: number, since: Date | undefined, lastSeenMessageId: number | null): Promise<number>;
-  getVisibleGroupMessages(groupId: number, userId: string, limit?: number): Promise<GroupMessage[]>;
+  getVisibleGroupMessages(groupId: number, userId: string, limit?: number, before?: number): Promise<GroupMessage[]>;
   getGroupMessage(messageId: number): Promise<GroupMessage | undefined>;
   sendGroupMessage(groupId: number, userId: string, nickname: string, content: string, opts?: { contentType?: string; mediaUrl?: string; replyToMessageId?: number }): Promise<GroupMessage>;
   deleteGroupMessage(messageId: number): Promise<GroupMessage>;
@@ -1514,13 +1514,23 @@ export class DatabaseStorage implements IStorage {
     return Number(row?.n ?? 0);
   }
 
-  // What a given user is allowed to see: nothing unless they're a member, and
-  // only messages sent at or after they joined. History from before their join
-  // (or from a spell when they'd left) stays hidden.
-  async getVisibleGroupMessages(groupId: number, userId: string, limit: number = 50): Promise<GroupMessage[]> {
+  // What a member can read: in an open room, the conversation from before
+  // they joined too (so a busy room never looks empty to someone new); in a
+  // private, invite-only or request-to-join room, only what was sent after
+  // they joined. `before` pages back through older messages.
+  async getVisibleGroupMessages(groupId: number, userId: string, limit: number = 50, before?: number): Promise<GroupMessage[]> {
     const member = await this.getGroupMember(groupId, userId);
     if (!member) return [];
-    return this.getGroupMessages(groupId, limit, member.joinedAt ?? undefined);
+    const group = await this.getGroup(groupId);
+    const since = group?.privacyMode === "open" ? undefined : member.joinedAt ?? undefined;
+    if (before === undefined) return this.getGroupMessages(groupId, limit, since);
+    const conds = [eq(groupMessages.groupId, groupId), lt(groupMessages.id, before)];
+    if (since) conds.push(gte(groupMessages.createdAt, since));
+    const older = await db.select().from(groupMessages)
+      .where(and(...conds))
+      .orderBy(desc(groupMessages.createdAt), desc(groupMessages.id))
+      .limit(limit);
+    return older.reverse();
   }
 
   async getGroupMessage(messageId: number): Promise<GroupMessage | undefined> {

@@ -34,6 +34,9 @@ export function mentionedHandles(text: string): Set<string> {
 /** At most this many people are told about one message. */
 export const MENTION_NOTIFY_MAX = 8;
 
+/** Messages a room chat loads at a time: the newest page, then older pages as you scroll up. */
+export const ROOM_PAGE_SIZE = 50;
+
 export const TRENDING_DAYS = 7;
 /** A room needs at least this many messages in the week to be "trending". */
 export const TRENDING_MIN = 5;
