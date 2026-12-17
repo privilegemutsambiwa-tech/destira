@@ -17,7 +17,7 @@ import { ageFromDob } from "@shared/essentials";
 import { wantsFriends, wantsLove } from "@shared/friends";
 import {
   clicksWindow, doorWindow, eventEnd,
-  type CheckInResult, type ClickKind, type DoorList, type DoorPass, type DoorPerson, type EventClicks,
+  type CheckInResult, type ClickKind, type ClickPerson, type DoorList, type DoorPass, type DoorPerson, type EventClicks,
 } from "@shared/event-door";
 import { genderMatchesSeeking, storage } from "./storage";
 import { notify } from "./push";
@@ -41,7 +41,7 @@ async function eventOf(id: number): Promise<Event | null> {
   return e ?? null;
 }
 
-async function cards(ids: string[]) {
+export async function cards(ids: string[]) {
   const uniq = Array.from(new Set(ids));
   if (!uniq.length) return new Map<string, { name: string; photoUrl: string | null; age: number | null }>();
   const ps = await db.select({
@@ -131,7 +131,7 @@ export async function wasThere(e: Event): Promise<Set<string>> {
   return out;
 }
 
-async function blockedWith(userId: string): Promise<Set<string>> {
+export async function blockedWith(userId: string): Promise<Set<string>> {
   const rows = await db.select({ a: blockedUsers.blockerId, b: blockedUsers.blockedId }).from(blockedUsers)
     .where(or(eq(blockedUsers.blockerId, userId), eq(blockedUsers.blockedId, userId)));
   return new Set(rows.map((r) => (r.a === userId ? r.b : r.a)));
@@ -143,32 +143,24 @@ function clickState(e: Event, now: Date): EventClicks["state"] {
   return now > w.closesAt ? "closed" : "open";
 }
 
-export async function eventClicksFor(e: Event, userId: string, now = new Date()): Promise<EventClicks> {
-  const w = clicksWindow(e);
-  const base = { opensAt: w.opensAt.toISOString(), closesAt: w.closesAt.toISOString(), title: e.title, people: [] };
-  if (e.status !== "published") return { ...base, state: "not_there" };
-  const there = await wasThere(e);
-  if (!there.has(userId)) return { ...base, state: "not_there" };
-  const state = clickState(e, now);
-  if (state === "before") return { ...base, state };
-
-  const blocked = await blockedWith(userId);
-  const ids = Array.from(there).filter((id) => id !== userId && !blocked.has(id));
+/**
+ * The people someone who was there can pick, with what each pick can be
+ * (shared by events and room hangouts). `ids` must already leave out the
+ * viewer and anyone blocked either way.
+ */
+export async function clickCandidates(
+  userId: string, ids: string[], mine: { toId: string; kind: string }[], backSet: Set<string>,
+): Promise<ClickPerson[]> {
   const ps = await db.select({
     userId: profiles.userId, lookingFor: profiles.lookingFor, gender: profiles.gender, seekingGenders: profiles.seekingGenders, moderationStatus: profiles.moderationStatus,
   }).from(profiles).where(inArray(profiles.userId, [userId, ...ids]));
   const me = ps.find((p) => p.userId === userId);
   const seeks = (a: typeof ps[number], b: typeof ps[number]) =>
     (a.seekingGenders ?? []).includes("everyone") || genderMatchesSeeking(b.gender, a.seekingGenders ?? []);
-  const mine = await db.select({ toId: eventClicks.toId, kind: eventClicks.kind }).from(eventClicks)
-    .where(and(eq(eventClicks.eventId, e.id), eq(eventClicks.fromId, userId)));
-  const back = await db.select({ fromId: eventClicks.fromId }).from(eventClicks)
-    .where(and(eq(eventClicks.eventId, e.id), eq(eventClicks.toId, userId)));
-  const backSet = new Set(back.map((b) => b.fromId));
   const ms = await db.select({ id: matches.id, a: matches.user1Id, b: matches.user2Id }).from(matches)
     .where(and(eq(matches.status, "matched"), or(eq(matches.user1Id, userId), eq(matches.user2Id, userId))));
   const ppl = await cards(ids);
-  const people = ps.filter((p) => p.userId !== userId && p.moderationStatus === "active").map((p) => {
+  return ps.filter((p) => p.userId !== userId && p.moderationStatus === "active").map((p) => {
     const pick = mine.find((m) => m.toId === p.userId);
     const mutual = !!pick && backSet.has(p.userId);
     const m = mutual ? ms.find((x) => x.a === p.userId || x.b === p.userId) : undefined;
@@ -184,6 +176,64 @@ export async function eventClicksFor(e: Event, userId: string, now = new Date())
     };
   }).filter((p) => p.canLove || p.canFriends)
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * Two people picked each other: one chat between them, with where they met
+ * on it, and a push to both. A friends chat becomes a match when both now
+ * say more.
+ */
+export async function connectPair(fromId: string, toId: string, both: ClickKind, note: string, tag: string): Promise<number> {
+  const made = await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${[fromId, toId].sort().join(":")}))`);
+    const [existing] = await tx.select({ id: matches.id, status: matches.status, kind: matches.kind }).from(matches).where(
+      or(and(eq(matches.user1Id, fromId), eq(matches.user2Id, toId)), and(eq(matches.user1Id, toId), eq(matches.user2Id, fromId))),
+    );
+    if (existing?.status === "matched") {
+      if (existing.kind === "friends" && both === "love") {
+        await tx.update(matches).set({ kind: "love", originNote: note }).where(eq(matches.id, existing.id));
+        return { id: existing.id, fresh: true };
+      }
+      return { id: existing.id, fresh: false };
+    }
+    if (existing) {
+      await tx.update(matches).set({ status: "matched", kind: both, originNote: note }).where(eq(matches.id, existing.id));
+      return { id: existing.id, fresh: true };
+    }
+    const [m] = await tx.insert(matches).values({ user1Id: toId, user2Id: fromId, status: "matched", kind: both, originNote: note }).returning({ id: matches.id });
+    return { id: m.id, fresh: true };
+  });
+  if (made.fresh) {
+    const ppl = await cards([fromId, toId]);
+    for (const [to, other] of [[fromId, toId], [toId, fromId]] as const) {
+      notify(to, "events", {
+        type: both === "love" ? "match" : "friend",
+        title: both === "love" ? `You and ${ppl.get(other)?.name ?? "someone"} clicked` : `You and ${ppl.get(other)?.name ?? "someone"} want to meet again`,
+        body: `${note}. Say hi.`,
+        url: `/chat/${made.id}`,
+        tag,
+      }).catch(() => {});
+    }
+  }
+  return made.id;
+}
+
+export async function eventClicksFor(e: Event, userId: string, now = new Date()): Promise<EventClicks> {
+  const w = clicksWindow(e);
+  const base = { opensAt: w.opensAt.toISOString(), closesAt: w.closesAt.toISOString(), title: e.title, people: [] };
+  if (e.status !== "published") return { ...base, state: "not_there" };
+  const there = await wasThere(e);
+  if (!there.has(userId)) return { ...base, state: "not_there" };
+  const state = clickState(e, now);
+  if (state === "before") return { ...base, state };
+
+  const blocked = await blockedWith(userId);
+  const ids = Array.from(there).filter((id) => id !== userId && !blocked.has(id));
+  const mine = await db.select({ toId: eventClicks.toId, kind: eventClicks.kind }).from(eventClicks)
+    .where(and(eq(eventClicks.eventId, e.id), eq(eventClicks.fromId, userId)));
+  const back = await db.select({ fromId: eventClicks.fromId }).from(eventClicks)
+    .where(and(eq(eventClicks.eventId, e.id), eq(eventClicks.toId, userId)));
+  const people = await clickCandidates(userId, ids, mine, new Set(back.map((b) => b.fromId)));
   return { ...base, state, people };
 }
 
@@ -212,39 +262,8 @@ export async function pickClick(e: Event, fromId: string, toId: string, kind: Cl
   const both: ClickKind = kind === "love" && back.kind === "love" ? "love" : "friends";
   if (both === "friends" && !them.canFriends) return { status: "picked" as const };
   const note = `You both met at ${dayName(e.startsAt)}'s ${e.title}`;
-  const made = await db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${[fromId, toId].sort().join(":")}))`);
-    const [existing] = await tx.select({ id: matches.id, status: matches.status, kind: matches.kind }).from(matches).where(
-      or(and(eq(matches.user1Id, fromId), eq(matches.user2Id, toId)), and(eq(matches.user1Id, toId), eq(matches.user2Id, fromId))),
-    );
-    if (existing?.status === "matched") {
-      // Friends already, and now both said more: the same chat becomes a match.
-      if (existing.kind === "friends" && both === "love") {
-        await tx.update(matches).set({ kind: "love", originNote: note }).where(eq(matches.id, existing.id));
-        return { id: existing.id, fresh: true };
-      }
-      return { id: existing.id, fresh: false };
-    }
-    if (existing) {
-      await tx.update(matches).set({ status: "matched", kind: both, originNote: note }).where(eq(matches.id, existing.id));
-      return { id: existing.id, fresh: true };
-    }
-    const [m] = await tx.insert(matches).values({ user1Id: toId, user2Id: fromId, status: "matched", kind: both, originNote: note }).returning({ id: matches.id });
-    return { id: m.id, fresh: true };
-  });
-  if (made.fresh) {
-    const ppl = await cards([fromId, toId]);
-    for (const [to, other] of [[fromId, toId], [toId, fromId]] as const) {
-      notify(to, "events", {
-        type: both === "love" ? "match" : "friend",
-        title: both === "love" ? `You and ${ppl.get(other)?.name ?? "someone"} clicked` : `You and ${ppl.get(other)?.name ?? "someone"} want to meet again`,
-        body: `${note}. Say hi.`,
-        url: `/chat/${made.id}`,
-        tag: `event-click-${e.id}`,
-      }).catch(() => {});
-    }
-  }
-  return { status: "mutual" as const, kind: both, matchId: made.id };
+  const matchId = await connectPair(fromId, toId, both, note, `event-click-${e.id}`);
+  return { status: "mutual" as const, kind: both, matchId };
 }
 
 /** Hourly: once an event ends, ask the people who were there. */

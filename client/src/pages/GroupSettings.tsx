@@ -11,6 +11,7 @@ import { ArrowLeft, Loader2, Save } from "lucide-react";
 import { useGroup, useUpdateGroup, useUpdateGroupSettings } from "@/hooks/use-interactions";
 import { useAuth } from "@/hooks/use-auth";
 import { SlowModeSetting } from "@/components/room-moderation";
+import { RoomFiltersSetting, RoomReportsQueue } from "@/components/group-chat/room-safety";
 import { useToast } from "@/hooks/use-toast";
 
 export default function GroupSettings({ params }: { params?: { groupId?: string } }) {
@@ -160,6 +161,9 @@ export default function GroupSettings({ params }: { params?: { groupId?: string 
             </div>
           </div>
         </div>
+
+        {isAdmin && <RoomReportsQueue groupId={groupId} />}
+        {isAdmin && <RoomFiltersSetting groupId={groupId} />}
 
         <div
           style={{ background: "var(--vf-surface2)", border: "1px solid var(--vf-line)", borderRadius: "12px", padding: "16px" }}

@@ -205,6 +205,9 @@ export const HANGOUT_REMIND_MS = 2 * 3600e3;
 export const HANGOUT_ON_MS = 3 * 3600e3;
 /** A member is "new" in a room for this long after joining. */
 export const ROOM_NEW_MEMBER_DAYS = 7;
+/** "Who did you click with?" opens this long after a hangout starts, and stays open a week. */
+export const HANGOUT_CLICKS_AFTER_MS = 2 * 3600e3;
+export const HANGOUT_CLICKS_OPEN_MS = 7 * 24 * 3600e3;
 
 export interface RoomHangout {
   id: number;
@@ -223,10 +226,14 @@ export interface RoomHangout {
   imIn: boolean;
   /** It has started and is still within HANGOUT_ON_MS. */
   onNow: boolean;
+  /** Over (past HANGOUT_ON_MS): shown only on its chat card. */
+  past: boolean;
+  /** You were in, and "Who did you click with?" is open. */
+  clicksOpen: boolean;
   canCancel: boolean;
 }
 export interface RoomHangoutsView {
-  /** Upcoming and on now, soonest first, plus any called off in the last day (for the chat cards). */
+  /** Upcoming and on now, soonest first, plus recent past and called-off ones (for their chat cards). */
   hangouts: RoomHangout[];
   canPlan: boolean;
   /** Why this member can't plan one right now, in their words. */
@@ -243,4 +250,35 @@ export function memberBadge(role: string | null | undefined, joinedAt: string | 
   // In a room that's itself new, everyone is new: say nothing.
   if (roomCreatedAt && joined - new Date(roomCreatedAt).getTime() < 86400e3) return null;
   return now - joined < week ? "New" : null;
+}
+
+// Room safety (server/room-safety.ts): filters admins set, and reports.
+export const ROOM_BLOCKED_WORDS_MAX = 50;
+export const ROOM_BLOCKED_WORD_MAX = 40;
+/** New members can't post outside links for this long after joining (when the room has it on). */
+export const ROOM_NEW_LINK_HOURS = 24;
+/** Reports from this many different members hide a message until an admin decides. */
+export const ROOM_AUTO_HIDE_REPORTS = 3;
+export const ROOM_AUTO_HIDE_REASON = "Hidden after reports from members. A moderator will look at it.";
+
+export interface RoomSafetySettings {
+  /** New members (first day) can't post links to other sites. */
+  linksFromNew: boolean;
+  /** Words or phrases the room doesn't allow, lower case. */
+  words: string[];
+}
+export interface RoomReport {
+  messageId: number;
+  authorId: string;
+  authorName: string;
+  /** What it said, even when it's hidden (admins only). */
+  content: string;
+  contentType: string;
+  sentAt: string | null;
+  firstReportedAt: string;
+  /** How many members reported it. */
+  reports: number;
+  reasons: string[];
+  /** Hidden from the room right now. */
+  hidden: boolean;
 }

@@ -7,7 +7,7 @@ import { Hourglass, ScrollText, ShieldAlert } from "lucide-react";
 import { VfButton, VfSheet } from "@/components/ui-vf";
 import { useToast } from "@/hooks/use-toast";
 import {
-  MEMBER_MUTE_OPTIONS, REMOVE_REASONS, REMOVE_REASON_MAX, SLOW_MODE_OPTIONS, slowModeLabel, type RoomPostingState,
+  MEMBER_MUTE_OPTIONS, REMOVE_REASONS, REMOVE_REASON_MAX, SLOW_MODE_OPTIONS, slowModeLabel, ROOM_AUTO_HIDE_REASON, type RoomPostingState,
 } from "@shared/lounge";
 
 const postingKey = (groupId: number) => [`/api/groups/${groupId}/posting`];
@@ -170,6 +170,7 @@ export function RemoveMessageSheet({ groupId, message, onClose }: { groupId: num
 
 /** In a removed message's bubble. */
 export function removedLine(msg: { isDeletedByAdmin?: boolean; removedReason?: string | null }): string {
+  if (msg.isDeletedByAdmin && msg.removedReason === ROOM_AUTO_HIDE_REASON) return "Hidden after reports from members, until a moderator looks at it";
   return msg.isDeletedByAdmin && msg.removedReason ? `Removed by a moderator · ${msg.removedReason}` : "[Message deleted]";
 }
 

@@ -2,7 +2,8 @@
 // chat, the strip at the top of the room, and the sheet to plan one.
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Loader2, MapPin, ShieldCheck } from "lucide-react";
+import { Check, Heart, Loader2, MapPin, ShieldCheck } from "lucide-react";
+import { ClicksCard } from "@/components/event-door";
 import { VfButton, VfSheet } from "@/components/ui-vf";
 import { useToast } from "@/hooks/use-toast";
 import { HANGOUT_NOTE_MAX, HANGOUT_PLACE_MAX, type RoomHangout, type RoomHangoutsView } from "@shared/lounge";
@@ -61,7 +62,7 @@ const goingLine = (h: RoomHangout) => {
 export function HangoutBanner({ groupId, onOpen }: { groupId: number; onOpen: (messageId: number | null) => void }) {
   const { data } = useRoomHangouts(groupId);
   const { rsvp, busy } = useHangoutActions(groupId);
-  const planned = (data?.hangouts ?? []).filter((h) => h.status === "planned");
+  const planned = (data?.hangouts ?? []).filter((h) => h.status === "planned" && !h.past);
   const h = planned[0];
   if (!h) return null;
   return (
@@ -91,7 +92,7 @@ export function HangoutBanner({ groupId, onOpen }: { groupId: number; onOpen: (m
 }
 
 /** The card in the chat where the hangout was planned. */
-export function HangoutBubble({ msg, groupId }: { msg: any; groupId: number }) {
+export function HangoutBubble({ msg, groupId, onClicks }: { msg: any; groupId: number; onClicks: (hangoutId: number) => void }) {
   const { data } = useRoomHangouts(groupId);
   const { rsvp, cancel, busy } = useHangoutActions(groupId);
   const h = data?.hangouts.find((x) => x.messageId === msg.id);
@@ -109,13 +110,23 @@ export function HangoutBubble({ msg, groupId }: { msg: any; groupId: number }) {
   return (
     <div className="min-w-[220px] max-w-[260px]" data-testid={`hangout-card-${msg.id}`}>
       <div className="font-mono uppercase tracking-[0.14em] mb-1" style={{ fontSize: "10px", color: off ? FAINT : h.onNow ? EMBER : MUTED }}>
-        {off ? "Called off" : h.onNow ? "Hangout · on now" : `Hangout · ${hangoutWhen(h.startsAt)}`}
+        {off ? "Called off" : h.onNow ? "Hangout · on now" : h.past ? `Hangout · was ${hangoutWhen(h.startsAt)}` : `Hangout · ${hangoutWhen(h.startsAt)}`}
       </div>
       <div className={`text-[15px] font-semibold ${off ? "line-through" : ""}`} style={{ color: TEXT }}>{h.place}</div>
       {h.area && <div className="text-[12.5px]" style={{ color: MUTED }}>{h.area}</div>}
       {h.note && <div className="text-[13px] mt-1 whitespace-pre-wrap" style={{ color: TEXT }}>{h.note}</div>}
-      {!off && <div className="text-[12px] mt-1.5" style={{ color: MUTED }} data-testid={`hangout-going-${h.id}`}>{goingLine(h)}</div>}
-      {!off && (
+      {!off && <div className="text-[12px] mt-1.5" style={{ color: MUTED }} data-testid={`hangout-going-${h.id}`}>{h.past ? goingLine(h).replace(" going", " went") : goingLine(h)}</div>}
+      {h.clicksOpen && (
+        <button
+          onClick={(e) => { e.stopPropagation(); onClicks(h.id); }}
+          className="vf-press mt-2.5 h-8 px-3.5 rounded-full text-[12.5px] font-semibold inline-flex items-center gap-1.5"
+          style={{ background: EMBER, color: INK }}
+          data-testid={`hangout-clicks-${h.id}`}
+        >
+          <Heart className="w-3.5 h-3.5" /> Who did you click with?
+        </button>
+      )}
+      {!off && !h.past && (
         <div className="flex items-center gap-2 mt-2.5" onClick={(e) => e.stopPropagation()}>
           {h.imIn ? (
             h.isHost ? (
@@ -216,5 +227,19 @@ export function MemberBadge({ label }: { label: "Host" | "Admin" | "New" | null 
     >
       {label}
     </span>
+  );
+}
+
+/** "Who did you click with?" after a hangout, in a sheet over the room. */
+export function HangoutClicksSheet({ hangoutId, place, onOpenChange }: { hangoutId: number | null; place?: string; onOpenChange: (v: boolean) => void }) {
+  return (
+    <VfSheet
+      open={hangoutId != null}
+      onOpenChange={onOpenChange}
+      eyebrow={place ? `After ${place}` : "After the hangout"}
+      title="Who did you click with?"
+    >
+      {hangoutId != null && <ClicksCard base={`/api/hangouts/${hangoutId}/clicks`} bare />}
+    </VfSheet>
   );
 }

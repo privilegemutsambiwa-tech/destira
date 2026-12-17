@@ -505,6 +505,7 @@ export const roomHangouts = pgTable("room_hangouts", {
   startsAt: timestamp("starts_at").notNull(),
   status: text("status").notNull().default("planned"), // planned | cancelled
   remindedAt: timestamp("reminded_at"),
+  clicksAskedAt: timestamp("clicks_asked_at"),
   createdAt: timestamp("created_at").defaultNow(),
 }, (t) => [
   index("room_hangouts_group_idx").on(t.groupId, t.status),
@@ -519,6 +520,45 @@ export const roomHangoutRsvps = pgTable("room_hangout_rsvps", {
   uniqueIndex("room_hangout_rsvps_pair_idx").on(t.hangoutId, t.userId),
 ]);
 export type RoomHangoutRow = typeof roomHangouts.$inferSelect;
+
+// A room's filters (server/room-safety.ts); no row = the defaults.
+export const roomSafety = pgTable("room_safety", {
+  groupId: integer("group_id").primaryKey().references(() => groups.id),
+  linksFromNew: boolean("links_from_new").notNull().default(true),
+  blockedWords: text("blocked_words").array().notNull().default(sql`'{}'::text[]`),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Room messages members reported, for the room's own admins (the console
+// gets the same report in `reports`).
+export const roomReports = pgTable("room_reports", {
+  id: serial("id").primaryKey(),
+  groupId: integer("group_id").notNull().references(() => groups.id),
+  messageId: integer("message_id").notNull().references(() => groupMessages.id),
+  reporterId: varchar("reporter_id").notNull().references(() => users.id),
+  subjectId: varchar("subject_id").notNull().references(() => users.id),
+  reason: text("reason"),
+  status: text("status").notNull().default("open"), // open | removed | kept
+  // What it said while it's hidden by reports, so "keep" can put it back.
+  hiddenContent: text("hidden_content"),
+  resolvedBy: varchar("resolved_by"),
+  resolvedAt: timestamp("resolved_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("room_reports_pair_idx").on(t.messageId, t.reporterId),
+  index("room_reports_group_status_idx").on(t.groupId, t.status),
+]);
+
+// "Who did you click with?" after a room hangout: private picks, a mutual
+// one becomes a chat (same rules as event_clicks).
+export const roomHangoutClicks = pgTable("room_hangout_clicks", {
+  id: serial("id").primaryKey(),
+  hangoutId: integer("hangout_id").notNull().references(() => roomHangouts.id),
+  fromId: varchar("from_id").notNull().references(() => users.id),
+  toId: varchar("to_id").notNull().references(() => users.id),
+  kind: text("kind").notNull(), // love | friends
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [uniqueIndex("room_hangout_clicks_pair_idx").on(t.hangoutId, t.fromId, t.toId)]);
 
 // A game room's own small text thread — deliberately simpler than
 // groupMessages (no polls/images/reactions/replies): this is where the
