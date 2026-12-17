@@ -1,6 +1,7 @@
 // What makes a room feel alive (Lounge plan, Phase 2):
 //   POST   /api/groups/:id/presence            { typing? } a heartbeat while the room is open;
 //                                              answers who's here and who's typing
+//   GET    /api/groups/:id/peek                an open room's last few messages, for people deciding to join
 //   GET    /api/groups/:id/pins                pinned messages, newest first (members)
 //   POST   /api/groups/:id/pins                { messageId } admins; past ROOM_PIN_MAX the oldest goes
 //   DELETE /api/groups/:id/pins/:messageId     admins
@@ -10,12 +11,12 @@
 // anything for half a minute, and the service runs as one instance. A
 // restart simply forgets it until the next heartbeats.
 import type { Express, Request } from "express";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, notInArray, or, sql } from "drizzle-orm";
 import { db } from "./db";
-import { groupMembers, groupMessages, roomPins } from "@shared/schema";
+import { blockedUsers, groupMembers, groupMessages, groups, roomPins } from "@shared/schema";
 import {
-  PRESENCE_HERE_MS, PRESENCE_TYPING_MS, ROOM_EDIT_MINUTES, ROOM_PIN_MAX,
-  type RoomPin, type RoomPresence,
+  PRESENCE_HERE_MS, PRESENCE_TYPING_MS, ROOM_EDIT_MINUTES, ROOM_PEEK_SIZE, ROOM_PIN_MAX,
+  type RoomPeekMessage, type RoomPin, type RoomPresence,
 } from "@shared/lounge";
 import * as safety from "./safety";
 
@@ -91,6 +92,30 @@ export async function roomPinList(groupId: number): Promise<RoomPin[]> {
     }));
 }
 
+export async function roomPeek(groupId: number, viewerId: string): Promise<RoomPeekMessage[]> {
+  const [g] = await db.select({ privacyMode: groups.privacyMode, isEventChat: groups.isEventChat }).from(groups).where(eq(groups.id, groupId));
+  if (!g || (g.privacyMode ?? "open") !== "open" || g.isEventChat) return [];
+  const blocks = await db.select({ a: blockedUsers.blockerId, b: blockedUsers.blockedId }).from(blockedUsers)
+    .where(or(eq(blockedUsers.blockerId, viewerId), eq(blockedUsers.blockedId, viewerId)));
+  const hidden = new Set(blocks.map((r) => (r.a === viewerId ? r.b : r.a)));
+  const rows = await db.select().from(groupMessages)
+    .where(and(eq(groupMessages.groupId, groupId), notInArray(groupMessages.contentType, ["system"])))
+    .orderBy(desc(groupMessages.createdAt), desc(groupMessages.id))
+    .limit(ROOM_PEEK_SIZE * 2);
+  return rows
+    .filter((m) => !hidden.has(m.userId) && !m.isDeletedByAdmin && !m.deletedForEveryone)
+    .slice(0, ROOM_PEEK_SIZE)
+    .reverse()
+    .map((m) => ({
+      id: m.id,
+      nickname: m.nickname,
+      contentType: m.contentType,
+      content: m.contentType === "text" || m.contentType === "prompt" ? m.content : PEEK_LABELS[m.contentType] ?? "Message",
+      createdAt: (m.createdAt ?? new Date()).toISOString(),
+    }));
+}
+const PEEK_LABELS: Record<string, string> = { image: "Photo", video: "Video", voice: "Voice note", poll: "Poll", game: "Game" };
+
 /** Pins a message; past the limit the oldest pin is dropped. */
 export async function pinMessage(groupId: number, messageId: number, by: string): Promise<RoomPin[]> {
   await db.insert(roomPins).values({ groupId, messageId, pinnedBy: by }).onConflictDoNothing();
@@ -119,6 +144,20 @@ export function registerRoomLiveRoutes(app: Express, getUserId: (req: Request) =
       res.json(heartbeat(groupId, userId, me.nickname || "Someone", typing));
     } catch (e) {
       res.status(500).json({ message: "Couldn't update the room" });
+    }
+  });
+
+  // A look inside an open room before joining: its last few messages, read
+  // only. Never private, invite-only, request-to-join or event rooms, and
+  // never people the viewer blocked or who blocked them.
+  app.get("/api/groups/:id/peek", async (req, res) => {
+    const userId = getUserId(req);
+    if (!userId) return res.sendStatus(401);
+    const groupId = parseInt(req.params.id);
+    try {
+      res.json(await roomPeek(groupId, userId));
+    } catch (e) {
+      res.status(500).json({ message: "Couldn't load the room" });
     }
   });
 
