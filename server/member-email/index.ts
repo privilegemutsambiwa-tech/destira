@@ -21,7 +21,7 @@
 import crypto from "crypto";
 import { db } from "../db";
 import {
-  profiles, userPhotos, matches, userActivityDaily, memberEmailLog, appSettings, events, eventAttendees,
+  profiles, userPhotos, matches, userActivityDaily, memberEmailLog, appSettings, events, eventAttendees, subscriptions,
 } from "@shared/schema";
 import { users } from "@shared/models/auth";
 import { and, eq, gte, lt, inArray, sql, desc, ne, isNotNull } from "drizzle-orm";
@@ -196,6 +196,8 @@ export interface Member {
   prefs: Record<string, boolean>;
   pendingLikes: Date[]; // createdAt of likes they haven't answered
   sentKeys: Set<string>;
+  /** When their free trial (the sign-up week of full access) ends, if one is running. */
+  trialEndsAt?: Date | null;
 }
 
 export async function loadMembers(): Promise<Member[]> {
@@ -221,12 +223,14 @@ export async function loadMembers(): Promise<Member[]> {
   if (ids.length === 0) return [];
 
   const since = new Date(Date.now() - 90 * DAY_MS);
-  const [photoRows, activityRows, likeRows, sentRows] = await Promise.all([
+  const [photoRows, activityRows, likeRows, sentRows, trialRows] = await Promise.all([
     db.select({ userId: userPhotos.userId, n: sql<number>`count(*)` }).from(userPhotos).where(inArray(userPhotos.userId, ids)).groupBy(userPhotos.userId),
     db.select({ userId: userActivityDaily.userId, last: sql<string>`max(${userActivityDaily.date})` }).from(userActivityDaily).where(inArray(userActivityDaily.userId, ids)).groupBy(userActivityDaily.userId),
     db.select({ userId: matches.user2Id, createdAt: matches.createdAt }).from(matches).where(and(inArray(matches.user2Id, ids), eq(matches.status, "pending"))),
     db.select({ userId: memberEmailLog.userId, key: memberEmailLog.dedupeKey }).from(memberEmailLog).where(and(inArray(memberEmailLog.userId, ids), gte(memberEmailLog.createdAt, since))),
+    db.select({ userId: subscriptions.userId, end: subscriptions.currentPeriodEnd }).from(subscriptions).where(and(inArray(subscriptions.userId, ids), eq(subscriptions.provider, "trial"), eq(subscriptions.status, "active"), gte(subscriptions.currentPeriodEnd, new Date()))),
   ]);
+  const trialEnds = new Map(trialRows.filter((r) => r.end).map((r) => [r.userId, r.end as Date]));
   const photos = new Map(photoRows.map((r) => [r.userId, Number(r.n)]));
   const lastActive = new Map(activityRows.map((r) => [r.userId, new Date(`${r.last}T12:00:00Z`)]));
   const likes = new Map<string, Date[]>();
@@ -259,6 +263,7 @@ export async function loadMembers(): Promise<Member[]> {
       prefs: (r.prefs ?? {}) as Record<string, boolean>,
       pendingLikes: likes.get(r.userId) ?? [],
       sentKeys: sent.get(r.userId) ?? new Set(),
+      trialEndsAt: trialEnds.get(r.userId) ?? null,
     };
   });
 }
@@ -387,14 +392,14 @@ function plan(members: Member[], ctx: WeekContext, settings: MemberEmailSettings
     if (age > 10 * 60_000 && age < 3 * DAY_MS) {
       const step = nextStep(m);
       const evs = ctx.eventsByCity.get((m.city ?? "harare").toLowerCase()) ?? [];
-      if (add("welcome", "welcome", T.welcomeEmail(ctxFor(m, "welcome"), { nextStepHref: step.href, nextStepLabel: step.label, eventsThisWeek: evs.length, city: m.city }))) continue;
+      if (add("welcome", "welcome", T.welcomeEmail(ctxFor(m, "welcome"), { nextStepHref: step.href, nextStepLabel: step.label, eventsThisWeek: evs.length, city: m.city, trialEndsOn: m.trialEndsAt ? fmtDay(m.trialEndsAt) : null }))) continue;
     }
     if (age > 20 * HOUR_MS && age < 7 * DAY_MS) {
       const steps = profileSteps(m);
       if (steps.length > 0) {
         if (add("finish_profile", "finish_profile", T.finishProfileEmail(ctxFor(m, "finish_profile"), {
           steps,
-          rewardLine: "Finish your first-day checklist in the app and you'll also unlock 7 days of Flame.",
+          rewardLine: "Finish your first-day checklist in the app and you'll also unlock 7 more days of full access.",
         }))) continue;
       }
     }
@@ -533,13 +538,13 @@ export async function previewFor(userId: string, kind: MemberEmailKind, now = ne
   switch (kind) {
     case "welcome": {
       const s = nextStep(m);
-      return T.welcomeEmail(c, { nextStepHref: s.href, nextStepLabel: s.label, eventsThisWeek: (ctx.eventsByCity.get((m.city ?? "harare").toLowerCase()) ?? []).length, city: m.city });
+      return T.welcomeEmail(c, { nextStepHref: s.href, nextStepLabel: s.label, eventsThisWeek: (ctx.eventsByCity.get((m.city ?? "harare").toLowerCase()) ?? []).length, city: m.city, trialEndsOn: m.trialEndsAt ? fmtDay(m.trialEndsAt) : fmtDay(new Date(now.getTime() + 7 * DAY_MS)) });
     }
     case "finish_profile": {
       const steps = profileSteps(m);
       return T.finishProfileEmail(c, {
         steps: steps.length ? steps : [{ title: "Add a photo", detail: "People say yes to a face.", href: `${o}/photos` }],
-        rewardLine: "Finish your first-day checklist in the app and you'll also unlock 7 days of Flame.",
+        rewardLine: "Finish your first-day checklist in the app and you'll also unlock 7 more days of full access.",
       });
     }
     case "likes_waiting":

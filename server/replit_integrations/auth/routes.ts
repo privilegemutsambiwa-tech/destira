@@ -145,6 +145,10 @@ export function registerAuthRoutes(app: Express): void {
         throw err;
       }
 
+      storage.startSignupTrial(user.id).catch((err) => {
+        console.error("[signup] failed to start signup trial:", err);
+      });
+
       req.login(createSessionUser(user), async (err: any) => {
         if (err) {
           console.error("[signup] req.login failed:", err);
@@ -323,6 +327,9 @@ export function registerAuthRoutes(app: Express): void {
           user = await authStorage.getUserByEmail(claimed.email);
         }
         if (!user) throw new Error("user missing after create");
+        storage.startSignupTrial(user.id).catch((err) => {
+          console.error("[email-link] failed to start signup trial:", err);
+        });
       }
 
       const profile = await storage.getProfile(user.id);
@@ -398,6 +405,9 @@ export function registerAuthRoutes(app: Express): void {
           firstName,
           lastName,
           profileImageUrl: avatarUrl,
+        });
+        storage.startSignupTrial(user.id).catch((err) => {
+          console.error("[google-callback] failed to start signup trial:", err);
         });
       }
 

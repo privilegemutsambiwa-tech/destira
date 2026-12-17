@@ -8,6 +8,13 @@
 export const TIERS = ["free", "spark", "flame", "ember"] as const;
 export type Tier = (typeof TIERS)[number];
 
+/** Every new account gets this many days of full access (the top tier) on
+ *  sign-up, and is told so; then it drops to Free unless they pick a plan.
+ *  Owner decision, Dec 2026: start on Free, with a week of the whole thing
+ *  first so people get the full experience. */
+export const SIGNUP_TRIAL_DAYS = 7;
+export const SIGNUP_TRIAL_TIER: Tier = "ember";
+
 export function tierRank(t: string): number {
   const i = (TIERS as readonly string[]).indexOf(t);
   return i < 0 ? 0 : i;

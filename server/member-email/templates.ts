@@ -126,7 +126,7 @@ export function textFooter(ctx: LayoutCtx): string {
 
 // ── kinds ───────────────────────────────────────────────────────────
 
-export function welcomeEmail(ctx: LayoutCtx, d: { nextStepHref: string; nextStepLabel: string; eventsThisWeek: number; city: string | null }): EmailContent {
+export function welcomeEmail(ctx: LayoutCtx, d: { nextStepHref: string; nextStepLabel: string; eventsThisWeek: number; city: string | null; trialEndsOn?: string | null }): EmailContent {
   const subject = `Welcome to Destira${comma(ctx)}`;
   const preheader = "Your twin does the awkward first part. Every evening at 19:00, three people picked for you.";
   const where = d.city ? ` in ${d.city}` : "";
@@ -136,13 +136,15 @@ export function welcomeEmail(ctx: LayoutCtx, d: { nextStepHref: string; nextStep
   const body = [
     heading(`You're in${comma(ctx)}.`),
     para("Here's how Destira works. Your AI twin learns what you're like from a few questions, then has the first chat with other members' twins. You hear about the people you'd actually get on with, and why. No endless swiping, no cold openers."),
+    d.trialEndsOn ? note("Your first week is on us", `Everything on Destira is unlocked for you, free, until <strong>${esc(d.trialEndsOn)}</strong>. After that you're on Free, unless you pick a plan. Nothing is charged.`) : "",
     note("Every evening", TONIGHT_LINE),
     para(eventsLine),
     para("The one thing that helps most right now:"),
     button(d.nextStepHref, d.nextStepLabel),
     small(`On an Android phone? <a href="${esc(ctx.origin)}/download/android" style="color:${C.muted}">Get the app</a> so replies and Tonight's three reach you.`),
   ].join("");
-  const text = `You're in${comma(ctx)}.\n\nYour AI twin learns what you're like from a few questions, then has the first chat with other members' twins. You hear about the people you'd actually get on with, and why.\n\n${TONIGHT_TEXT}\n\n${d.nextStepLabel}: ${d.nextStepHref}\n\nAndroid app: ${ctx.origin}/download/android`;
+  const trialText = d.trialEndsOn ? `Your first week is on us: everything on Destira is unlocked for you, free, until ${d.trialEndsOn}. After that you're on Free, unless you pick a plan. Nothing is charged.\n\n` : "";
+  const text = `You're in${comma(ctx)}.\n\nYour AI twin learns what you're like from a few questions, then has the first chat with other members' twins. You hear about the people you'd actually get on with, and why.\n\n${trialText}${TONIGHT_TEXT}\n\n${d.nextStepLabel}: ${d.nextStepHref}\n\nAndroid app: ${ctx.origin}/download/android`;
   return { subject, preheader, html: layout(ctx, preheader, body), text: text + textFooter(ctx) };
 }
 

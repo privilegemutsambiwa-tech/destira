@@ -1,16 +1,18 @@
 // "Your first day on Destira": five small actions that turn a fresh account
 // into one that gets something back (a photo, answers, a lounge, an event, a
-// first like), and a real reward for finishing them: 7 days of Flame.
+// first like), and a real reward for finishing them: 7 more days of full access.
 //
 // Reward rules (idempotent: first_day_rewards has one row per member, ever):
-//   - on a Flame trial (still running or lapsed): extend it 7 days
+//   - on the sign-up trial (still running or lapsed): extend it 7 days
 //     from whichever is later, now or its current end
-//   - no subscription at all (new signups start on Free): start a 7-day Flame trial
+//   - no subscription at all (accounts from before the sign-up trial): start
+//     a 7-day trial of full access
 //   - on a paid plan: nothing to extend; the claim is still recorded
 import { db } from "./db";
 import {
   userPhotos, profiles, groupMembers, groups, eventAttendees, matches, subscriptions, firstDayRewards,
 } from "@shared/schema";
+import { SIGNUP_TRIAL_TIER } from "@shared/entitlements";
 import { and, eq, or, count, desc, inArray } from "drizzle-orm";
 
 const REWARD_DAYS = 7;
@@ -61,7 +63,7 @@ export async function getFirstDayState(userId: string): Promise<FirstDayState> {
     doneCount,
     allDone: doneCount === steps.length,
     claimed: !!claim,
-    rewardLabel: `${REWARD_DAYS} days of Flame`,
+    rewardLabel: `${REWARD_DAYS} more days of full access`,
   };
 }
 
@@ -90,7 +92,7 @@ export async function claimFirstDayReward(userId: string): Promise<{ granted: "e
     if (!sub) {
       const until = new Date(now.getTime() + REWARD_DAYS * DAY_MS);
       await tx.insert(subscriptions).values({
-        userId, tier: "flame", status: "active", provider: "trial", currentPeriodStart: now, currentPeriodEnd: until,
+        userId, tier: SIGNUP_TRIAL_TIER, status: "active", provider: "trial", currentPeriodStart: now, currentPeriodEnd: until,
       });
       return { granted: "started" as const, until };
     }
@@ -99,7 +101,7 @@ export async function claimFirstDayReward(userId: string): Promise<{ granted: "e
       const until = new Date(base.getTime() + REWARD_DAYS * DAY_MS);
       await tx
         .update(subscriptions)
-        .set({ tier: sub.tier === "free" ? "flame" : sub.tier, status: "active", currentPeriodEnd: until, updatedAt: now })
+        .set({ tier: sub.tier === "free" ? SIGNUP_TRIAL_TIER : sub.tier, status: "active", currentPeriodEnd: until, updatedAt: now })
         .where(eq(subscriptions.id, sub.id));
       return { granted: "extended" as const, until };
     }

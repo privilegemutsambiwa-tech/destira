@@ -1,6 +1,6 @@
 // "Your first day on Destira": five steps that turn a fresh account into one
-// that gets something back, with a real reward for finishing (7 days of
-// Flame). A chip in Discover's top bar; the steps open in a sheet. Hidden
+// that gets something back, with a real reward for finishing (7 more days of
+// full access). A chip in Discover's top bar; the steps open in a sheet. Hidden
 // once claimed, or for a few days after "Hide for a few days".
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
@@ -76,7 +76,7 @@ export function FirstDayChip() {
       setCelebrate(
         r.granted === "none"
           ? "Thanks for settling in. You're on a paid plan already, so there was nothing to add."
-          : `Flame is yours${until ? ` until ${until}` : ""}: more likes a day, full twin transcripts and more.`,
+          : `Full access is yours${until ? ` until ${until}` : ""}. Enjoy everything Destira has.`,
       );
       qc.invalidateQueries({ queryKey: ["/api/first-day"] });
       qc.invalidateQueries({ queryKey: ["/api/subscription"] });
