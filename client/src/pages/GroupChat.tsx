@@ -7,7 +7,7 @@ import {
 import {
   Popover, PopoverContent, PopoverTrigger
 } from "@/components/ui/popover";
-import { ArrowLeft, Send, Info, Loader2, Paperclip, BarChart3, Dices, Star, Reply, Copy, Trash2, X, Users, MessageSquarePlus, Crown, Flag, CheckCheck, ChevronDown } from "lucide-react";
+import { ArrowLeft, Send, Info, Loader2, Paperclip, BarChart3, Dices, Star, Reply, Copy, Trash2, X, Users, MessageSquarePlus, Crown, Flag, CheckCheck, ChevronDown, Pin, PinOff, Pencil } from "lucide-react";
 import { useGroup, useEnrichedGroupMessages, useSendGroupMessage, useAddReaction, useRemoveReaction, useDeleteOwnMessage, useJoinGroup, useStarMessage, useUnstarMessage, useCreateChatRequest, useMarkGroupSeen, useGroups, useGroupMembers, useOlderRoomMessages } from "@/hooks/use-interactions";
 import { MentionPicker } from "@/components/mention-picker";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -38,6 +38,7 @@ import { PollBubble, PollComposerDialog, GameBubble, MessageInfoDialog } from "@
 import { SwipeReplyRow } from "@/components/swipe-reply-row";
 import { mentionHandle } from "@shared/lounge";
 import { MemberCardSheet, type RoomMemberCard } from "@/components/group-chat/member-card";
+import { PinnedBar, TypingLine, canEdit, useEditRoomMessage, useRoomPins, useRoomPresence } from "@/components/group-chat/room-live";
 
 export default function GroupChatPage({ params }: { params?: { groupId?: string } }) {
   const groupId = Number(params?.groupId);
@@ -81,7 +82,8 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
   const [hasJoined, setHasJoined] = useState(false);
   const [highlightedMsgId, setHighlightedMsgId] = useState<number | null>(highlightMsgId);
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const [editing, setEditing] = useState<any>(null);
   // Tapping someone's name or picture: message them privately, and more.
   const [memberCard, setMemberCard] = useState<RoomMemberCard | null>(null);
   const [showPhotoSource, setShowPhotoSource] = useState(false);
@@ -101,6 +103,24 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
   const [removeTarget, setRemoveTarget] = useState<any>(null);
   const voice = useRoomVoice(groupId, () => replyTo?.id ?? null, () => { setReplyTo(null); slow.sent(); });
   const mediaAllowed = isAdmin || group?.mediaPermission !== "admin_only";
+  const presence = useRoomPresence(groupId, !!group?.isMember);
+  const pins = useRoomPins(groupId, !!group?.isMember);
+  const editMessage = useEditRoomMessage(groupId);
+  const startEdit = (msg: any) => {
+    setActiveMessageId(null);
+    setReplyTo(null);
+    setEditing(msg);
+    setInput(msg.content);
+    requestAnimationFrame(() => inputRef.current?.focus());
+  };
+  // An emptied composer (sent, cancelled) goes back to one line.
+  useEffect(() => {
+    if (!input && inputRef.current) inputRef.current.style.height = "";
+  }, [input]);
+  const cancelEdit = () => {
+    setEditing(null);
+    setInput("");
+  };
 
   // ── Scrolling ──
   // Where this member left off, read once as the room opens (before anything
@@ -247,9 +267,18 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
   };
 
   // The quote above a reply goes to the message it answers.
-  const jumpTo = (messageId: number) => {
-    const el = document.getElementById(`msg-${messageId}`);
-    if (!el) return;
+  const jumpTo = async (messageId: number) => {
+    let el = document.getElementById(`msg-${messageId}`);
+    // Further back than what's loaded (a pin, an old reply): page back to it.
+    for (let tries = 0; !el && tries < 10 && !older.done; tries++) {
+      if (!(await older.loadOlder())) break;
+      await new Promise((r) => setTimeout(r, 60));
+      el = document.getElementById(`msg-${messageId}`);
+    }
+    if (!el) {
+      toast({ title: "That message is too far back to show" });
+      return;
+    }
     el.scrollIntoView({ behavior: "smooth", block: "center" });
     setHighlightedMsgId(messageId);
     window.setTimeout(() => setHighlightedMsgId((cur) => (cur === messageId ? null : cur)), 1800);
@@ -282,9 +311,22 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
   };
 
   const handleSend = async () => {
+    if (editing) {
+      const text = input.trim();
+      if (!text) return;
+      try {
+        await editMessage.mutateAsync({ messageId: editing.id, content: text });
+        setEditing(null);
+        setInput("");
+      } catch (error: any) {
+        toast({ title: "Couldn't edit that", description: error?.message, variant: "destructive" });
+      }
+      return;
+    }
     if (!input.trim() || slow.left > 0) return;
     const text = input;
     setInput("");
+    presence.sent();
     haptic.send();
     const payload: any = { content: text, contentType: "text" };
     if (replyTo) {
@@ -422,6 +464,7 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
           </h2>
           <p className="vf-label text-vf-faint mt-0.5">
             {group?.memberCount ? `${group.memberCount} member${group.memberCount === 1 ? "" : "s"}` : "New room"}
+            {presence.here > 1 && <span style={{ color: MINT }} data-testid="text-here-now">{` · ${presence.here} here now`}</span>}
           </p>
         </button>
         <IconButton label="Room info" onClick={() => setLocation(`/lounge/group/${groupId}/info`)} className="-mr-2" data-testid="button-group-info">
@@ -447,6 +490,14 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
       )}
 
       {isMember && <GameNightBanner groupId={groupId} liveGameShown={!!liveGame} />}
+      {isMember && (
+        <PinnedBar
+          pins={pins.pins}
+          canUnpin={!!isAdmin}
+          onOpen={(id) => void jumpTo(id)}
+          onUnpin={(id) => pins.unpin(id).catch((e) => toast({ title: "Couldn't unpin that", description: e?.message, variant: "destructive" }))}
+        />
+      )}
 
       <div className="relative flex-1 min-h-0 flex flex-col">
       <div ref={scrollRef} onScroll={onScroll} className="flex-1 overflow-y-auto p-4 space-y-1" onClick={() => setActiveMessageId(null)} data-testid="room-scroll">
@@ -571,7 +622,7 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
                               (e.currentTarget as HTMLElement).click();
                             }
                           }}
-                          className={`px-4 py-2.5 text-sm leading-relaxed break-words ${isDeleted ? "" : "cursor-pointer"}`}
+                          className={`px-4 py-2.5 text-sm leading-relaxed break-words whitespace-pre-wrap ${isDeleted ? "" : "cursor-pointer"}`}
                           style={{
                             borderRadius: isMe ? "18px 18px 4px 18px" : "18px 18px 18px 4px",
                             opacity: msg.pending ? 0.7 : 1,
@@ -685,6 +736,22 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
                                 onClick: () => handleCopy(msg.content),
                                 testId: `action-copy-${msg.id}`,
                               }] : []),
+                              ...(canEdit(msg, user?.id) ? [{
+                                icon: <Pencil className="w-4 h-4 mr-2" />,
+                                label: "Edit",
+                                onClick: () => startEdit(msg),
+                                testId: `action-edit-${msg.id}`,
+                              }] : []),
+                              ...(isAdmin && msg.id > 0 ? [{
+                                icon: pins.isPinned(msg.id) ? <PinOff className="w-4 h-4 mr-2" /> : <Pin className="w-4 h-4 mr-2" />,
+                                label: pins.isPinned(msg.id) ? "Unpin" : "Pin",
+                                onClick: () => {
+                                  setActiveMessageId(null);
+                                  (pins.isPinned(msg.id) ? pins.unpin(msg.id) : pins.pin(msg.id))
+                                    .catch((e: any) => toast({ title: "Couldn't change the pins", description: e?.message, variant: "destructive" }));
+                                },
+                                testId: `action-pin-${msg.id}`,
+                              }] : []),
                               ...(isMe ? [{
                                 icon: <CheckCheck className="w-4 h-4 mr-2" />,
                                 label: "Message info",
@@ -764,6 +831,7 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
                       style={{ fontSize: "10px", color: MUTED }}
                     >
                       {formatTime(msg.createdAt)}
+                      {msg.editedAt && !msg.isDeletedByAdmin && !msg.deletedForEveryone ? " · edited" : ""}
                     </p>
                   </div>
                 </div>
@@ -823,7 +891,18 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
             <span style={{ ...MONO, color: MINT }}>Your twin is listening in this room</span>
           </div>
         )}
-        {replyTo && (
+        {editing && (
+          <div className="px-4 pt-2 flex items-center gap-2" data-testid="bar-editing">
+            <div className="flex-1 min-w-0 p-2 text-xs" style={{ background: ELEVATED, borderRadius: "8px", borderLeft: `2px solid ${EMBER}` }}>
+              <span className="font-medium" style={{ color: EMBER }}>Editing message</span>
+              <p className="truncate" style={{ color: MUTED }}>{editing.content}</p>
+            </div>
+            <button aria-label="Cancel editing" className="w-7 h-7 flex items-center justify-center btn-press rounded-full" style={{ color: MUTED }} onClick={cancelEdit} data-testid="button-cancel-edit">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+        {replyTo && !editing && (
           <div className="px-4 pt-2 flex items-center gap-2">
             <div
               className="flex-1 min-w-0 p-2 text-xs"
@@ -843,6 +922,7 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
           </div>
         )}
         {isMember && <MentionPicker members={roomMembers as any} meId={user?.id} input={input} onPick={setInput} />}
+        {isMember && presence.typing.length > 0 && <TypingLine names={presence.typing} />}
         {isMember && posting?.rulesAccepted && !posting.mutedUntil && <SlowModeLine seconds={slow.seconds} left={slow.left} />}
         <div className="vf-composer p-3">
           {groupLoading ? (
@@ -878,7 +958,7 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
             <RecordingBar elapsed={voice.elapsed} onCancel={voice.cancel} onSend={voice.stop} />
           ) : (
             <form
-              className="flex items-center gap-2"
+              className="flex items-end gap-2"
               onSubmit={(e) => { e.preventDefault(); handleSend(); }}
             >
               <button aria-label="Attach a photo"
@@ -908,27 +988,43 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
               >
                 <Dices className="w-4 h-4" />
               </button>
-              <input
+              <textarea
                 ref={inputRef}
                 value={input}
-                onChange={(e) => setInput(e.target.value)}
-                placeholder="Type a message..."
-                className="flex-1 px-4 py-2 text-sm outline-none"
+                rows={1}
+                onChange={(e) => {
+                  setInput(e.target.value);
+                  if (e.target.value.trim()) presence.typed();
+                  // Grows with what's written, up to about five lines.
+                  e.target.style.height = "auto";
+                  e.target.style.height = `${Math.min(e.target.scrollHeight, 120)}px`;
+                }}
+                onKeyDown={(e) => {
+                  // A keyboard with a real Enter key sends (Shift+Enter for a new line);
+                  // on a phone, Enter is a new line and the button sends.
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !window.matchMedia?.("(pointer: coarse)").matches) {
+                    e.preventDefault();
+                    handleSend();
+                  }
+                }}
+                placeholder={editing ? "Edit your message" : "Type a message..."}
+                className="flex-1 px-4 py-[9px] text-sm outline-none resize-none leading-5"
                 style={{
                   background: ELEVATED,
-                  borderRadius: "100px",
+                  borderRadius: "20px",
                   border: `1px solid ${LINE}`,
                   color: TEXT,
-                  height: "40px",
+                  minHeight: "40px",
+                  maxHeight: "120px",
                 }}
                 data-testid="input-group-message"
               />
-              {!input.trim() && voice.available && mediaAllowed ? (
+              {!input.trim() && !editing && voice.available && mediaAllowed ? (
                 <MicButton onStart={voice.start} disabled={voice.sending || slow.left > 0} />
               ) : (
               <button
                 type="submit"
-                disabled={!input.trim() || sendMessage.isPending || slow.left > 0}
+                disabled={!input.trim() || sendMessage.isPending || editMessage.isPending || (!editing && slow.left > 0)}
                 className="flex items-center justify-center btn-press shrink-0"
                 style={{
                   width: "40px",

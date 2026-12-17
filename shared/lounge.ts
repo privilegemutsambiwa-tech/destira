@@ -37,6 +37,37 @@ export const MENTION_NOTIFY_MAX = 8;
 /** Messages a room chat loads at a time: the newest page, then older pages as you scroll up. */
 export const ROOM_PAGE_SIZE = 50;
 
+/** A room message can be edited by its sender for this long. */
+export const ROOM_EDIT_MINUTES = 15;
+/** Pinned messages a room keeps; pinning another drops the oldest. */
+export const ROOM_PIN_MAX = 3;
+/** Presence: you count as "here" this long after the room last heard from you. */
+export const PRESENCE_HERE_MS = 30_000;
+/** How long one "I'm typing" lasts unless it's repeated. */
+export const PRESENCE_TYPING_MS = 6_000;
+
+export interface RoomPresence {
+  /** People with the room open right now, you included. */
+  here: number;
+  /** Room names of the others typing right now. */
+  typing: string[];
+}
+export interface RoomPin {
+  messageId: number;
+  content: string;
+  contentType: string;
+  nickname: string | null;
+  pinnedAt: string;
+}
+
+/** "Farai is typing", "Farai and Tino are typing", "Several people are typing". */
+export function typingLine(names: string[]): string | null {
+  if (names.length === 0) return null;
+  if (names.length === 1) return `${names[0]} is typing…`;
+  if (names.length === 2) return `${names[0]} and ${names[1]} are typing…`;
+  return "Several people are typing…";
+}
+
 export const TRENDING_DAYS = 7;
 /** A room needs at least this many messages in the week to be "trending". */
 export const TRENDING_MIN = 5;
