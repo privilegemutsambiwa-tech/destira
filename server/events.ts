@@ -19,6 +19,8 @@ import { eq, and, ne, or, ilike, inArray, asc, desc, gte, lte, count, isNull } f
 import { storage } from "./storage";
 import { notifyLikersGoing } from "./reminders";
 import { isCrown } from "./crown";
+import { getEffectiveTier } from "./gate";
+import { LIMITS } from "@shared/entitlements";
 import { heldTicket, sweepEventTickets } from "./event-tickets";
 import { normalizePayoutNumber } from "@shared/event-tickets";
 import { canSeeEvent, joinRefusal, pickHostEdit, JOIN_REFUSAL_COPY, type JoinRefusal } from "@shared/event-access";
@@ -32,10 +34,11 @@ export class NotEventHostError extends Error {
 export class NotGroupMemberError extends Error {
   constructor() { super("Must be a member of the group to host an event there"); }
 }
-// A host may put up to 3 events into the world per rolling 7 days (published or
-// still in review). Keeps the calendar real and the review queue sane.
+// How many events a host may put into the world per rolling 7 days (published
+// or still in review) depends on their plan: Flame 3, Ember 10, Crown no limit
+// (shared/entitlements.ts hostEventsPerWeek). Keeps the calendar real.
 export class HostRateLimitError extends Error {
-  constructor() { super("You've put up 3 events this week. Give it a few days."); }
+  constructor(limit: number) { super(`You've put up ${limit} events this week. Give it a few days.`); }
 }
 export class ModeratorOnlyError extends Error {
   constructor() { super("Only a moderator can review events"); }
@@ -97,7 +100,15 @@ export async function getVisibleEvent(eventId: number, viewerId: string): Promis
   return event;
 }
 
-export const HOST_WEEKLY_LIMIT = 3;
+/** The floor for anyone allowed to host (Flame). */
+export const HOST_WEEKLY_LIMIT = LIMITS.flame.hostEventsPerWeek;
+
+/** Events this member may put up per rolling 7 days; null = no limit (Crown). */
+export async function hostWeeklyLimit(userId: string): Promise<number | null> {
+  if (await isCrown(userId)) return null;
+  const tier = await getEffectiveTier(userId);
+  return Math.max(HOST_WEEKLY_LIMIT, LIMITS[tier]?.hostEventsPerWeek ?? 0);
+}
 
 // ── v3: location tier (server-computed, never host-declared) ──
 export function computeLocationTier(input: {
@@ -430,7 +441,8 @@ export async function createHostedEvent(hostUserId: string, data: HostEventInput
     .from(events)
     .where(and(eq(events.createdByUserId, hostUserId), gte(events.createdAt, weekAgo)));
   const liveOrPending = recent.filter((r) => r.status === "published" || r.status === "pending_review");
-  if (liveOrPending.length >= HOST_WEEKLY_LIMIT) throw new HostRateLimitError();
+  const limit = await hostWeeklyLimit(hostUserId);
+  if (limit != null && liveOrPending.length >= limit) throw new HostRateLimitError(limit);
 
   // v3: resolve place, compute the tier (never trust the client), and pull
   // venue name / address / suburb from a matched place.

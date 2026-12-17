@@ -6,7 +6,8 @@ import { db } from "../../server/db";
 import { storage } from "../../server/storage";
 import * as ev from "../../server/events";
 import { runsDoor } from "../../server/event-door";
-import { events, eventAttendees, twinNotifications, blockedUsers } from "@shared/schema";
+import { forgetCrownCache } from "../../server/crown";
+import { events, eventAttendees, twinNotifications, blockedUsers, crownMembers } from "@shared/schema";
 import { addMember, DAY } from "./fixtures";
 
 async function makeEvent(host: string, over: Partial<typeof events.$inferInsert> = {}) {
@@ -183,5 +184,18 @@ describe("review, covers and the door", () => {
     expect(runsDoor(e, "lead-1")).toBe(true);
     expect(runsDoor(e, "someone")).toBe(false);
     expect(runsDoor(e, "system")).toBe(true);
+  });
+});
+
+describe("how many events a host can put up each week", () => {
+  it("is 3 on Flame, 10 on Ember and no limit on Crown", async () => {
+    await addMember("hl-flame", {}, { tier: "flame", endsInDays: 30 });
+    await addMember("hl-ember", {}, { tier: "ember", endsInDays: 30 });
+    await addMember("hl-crown", {}, { tier: "ember", endsInDays: 30 });
+    await db.insert(crownMembers).values({ userId: "hl-crown", status: "active", activeUntil: new Date(Date.now() + 30 * DAY) });
+    forgetCrownCache();
+    expect(await ev.hostWeeklyLimit("hl-flame")).toBe(3);
+    expect(await ev.hostWeeklyLimit("hl-ember")).toBe(10);
+    expect(await ev.hostWeeklyLimit("hl-crown")).toBeNull();
   });
 });
