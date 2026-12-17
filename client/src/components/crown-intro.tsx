@@ -6,6 +6,7 @@ import { Crown, X } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { CROWN_GRADIENT } from "@/components/crown-badge";
+import { useKeyboardInset } from "@/hooks/use-keyboard-inset";
 
 type Perks = { crown: boolean; privateMode: boolean; introsSentToday: number };
 const MAX = 280;
@@ -59,6 +60,8 @@ function IntroSheet({ targetId, name, onClose, onSent }: { targetId: string; nam
   const { toast } = useToast();
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
+  // Sit on top of the keyboard, so the note being typed stays in view.
+  const keyboard = useKeyboardInset();
   const send = useMutation({
     mutationFn: async () => (await apiRequest("POST", "/api/crown/intros", { targetId, note })).json(),
     onSuccess: () => {
@@ -81,9 +84,15 @@ function IntroSheet({ targetId, name, onClose, onSent }: { targetId: string; nam
   });
   const trimmed = note.trim();
   return (
-    <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center bg-black/50" onClick={onClose} role="dialog" aria-modal="true" aria-label={`Introduce yourself to ${name}`}>
+    <div
+      className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center bg-black/50"
+      style={{ paddingBottom: keyboard }}
+      onClick={onClose}
+      role="dialog" aria-modal="true" aria-label={`Introduce yourself to ${name}`}>
       <div
-        className="w-full sm:max-w-[440px] rounded-t-[24px] sm:rounded-[24px] bg-vf-surface border border-vf-line p-5 pb-[calc(20px+env(safe-area-inset-bottom,0px))]"
+        className={`w-full sm:max-w-[440px] max-h-full overflow-y-auto rounded-t-[24px] sm:rounded-[24px] bg-vf-surface border border-vf-line p-5 ${
+          keyboard ? "pb-4" : "pb-[calc(20px+env(safe-area-inset-bottom,0px))]"
+        }`}
         onClick={(e) => e.stopPropagation()}
         data-testid="sheet-introduce"
       >
