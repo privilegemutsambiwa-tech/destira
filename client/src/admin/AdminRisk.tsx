@@ -82,7 +82,7 @@ export default function AdminRisk() {
 
                 <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 6 }}>
                   {g.flags.map((f: any) => (
-                    <div key={f.id} style={{ fontSize: 13, color: TEXT, padding: "8px 10px", borderRadius: 8, background: "rgba(255,255,255,0.03)", border: `1px solid ${LINE}` }}>
+                    <div key={f.id} style={{ fontSize: 13, color: TEXT, padding: "8px 10px", borderRadius: 8, background: "rgba(var(--c-fg-rgb),0.03)", border: `1px solid ${LINE}` }}>
                       <div style={{ display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap" }}>
                         <span style={{ width: 8, height: 8, borderRadius: 4, background: SEV_COLOR[f.severity], display: "inline-block" }} />
                         <span style={{ fontWeight: 600 }}>{f.label}</span>

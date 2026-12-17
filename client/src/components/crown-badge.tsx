@@ -4,6 +4,11 @@
 //
 //   <CrownBadge userId={...} />   the crown mark; tap it for what it means
 //   <CrownRing userId={...}>      a thin gold-to-ember ring around a photo
+//   <CrownPlaque />               the gold "Crown member" plate on a Crown card
+//
+// The black-and-gold look itself (.vf-crown, .vf-crown-frame, .vf-crown-name)
+// is in index.css: a Crown member is shown in their own palette wherever
+// people see them, so nobody mistakes a Crown profile for any other.
 import { useQuery } from "@tanstack/react-query";
 import { Crown } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -76,6 +81,21 @@ export function CrownRing({ userId, children, width = 2, rounded = "9999px" }: {
   return (
     <span className="inline-block shrink-0" style={{ padding: width, borderRadius: rounded, background: CROWN_GRADIENT }} data-testid="ring-crown">
       {children}
+    </span>
+  );
+}
+
+/** The gold plate on a Crown card. `small` for tiles (Next up, Likes). */
+export function CrownPlaque({ small = false, label = "Crown member" }: { small?: boolean; label?: string }) {
+  return (
+    <span
+      className={`vf-crown-plaque inline-flex items-center rounded-full font-mono uppercase font-medium ${
+        small ? "gap-1 h-[20px] px-2 text-[9px] tracking-[0.12em]" : "gap-1.5 h-[26px] px-3 text-[10.5px] tracking-[0.16em]"
+      }`}
+      data-testid="plaque-crown"
+    >
+      <Crown className={small ? "w-2.5 h-2.5" : "w-3.5 h-3.5"} strokeWidth={2.6} />
+      {label}
     </span>
   );
 }

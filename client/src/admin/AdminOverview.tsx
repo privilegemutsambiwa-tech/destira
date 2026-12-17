@@ -98,7 +98,7 @@ function ErrorPanel({ failedCount, sampleSize }: { failedCount: number; sampleSi
       onClick={() => setRange(key)}
       style={{
         ...MONO, fontSize: 11.5, padding: "5px 10px", borderRadius: 8, cursor: "pointer",
-        background: range === key ? "rgba(255,255,255,.08)" : "transparent",
+        background: range === key ? "rgba(var(--c-fg-rgb),.08)" : "transparent",
         color: range === key ? TEXT : MUTED,
         border: `1px solid ${LINE}`,
       }}

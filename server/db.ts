@@ -33,7 +33,12 @@ export const client = databaseUrl
       // traffic a connection even if every boot job is mid-query at once;
       // see also the startup stagger in routes.ts, which reduces how often
       // that pile-up happens in the first place.
-      max: 8,
+      // Raised 8 -> 15 (Dec 2026): sign-ups from an advert brought bursts
+      // where simple queries failed together, the pattern of requests
+      // waiting too long for a free connection. Supabase's transaction
+      // pooler is built for many short client connections; 15 is still
+      // well inside its limits.
+      max: 15,
       idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 10_000,
       // Bounds query EXECUTION time server-side, separate from

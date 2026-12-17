@@ -1,7 +1,7 @@
 // Every chart in the console goes through this file, on one rule set:
 // labelled axes, the current figure always shown as text (never chart-only),
 // no gradients/3D/donuts/pies, one series colour (MUTED) plus EMBER for the
-// highlighted/current point, gridlines at rgba(255,255,255,.06), a stated
+// highlighted/current point, gridlines at rgba(var(--c-fg-rgb),.06), a stated
 // time window, and real empty axes with a plain note when there's no data —
 // never a fake demo curve. Recharts, since it's already a dependency used
 // elsewhere in the app (client/src/components/ui/chart.tsx) — this only
@@ -23,7 +23,7 @@ import { EMBER, MUTED, FAINT, LINE, SURFACE, TEXT, ALERT, usePrefersReducedMotio
 
 export const CHART_MONO = '"DM Mono", monospace';
 const axisTick = { fontSize: 9.5, fill: FAINT, fontFamily: CHART_MONO };
-const grid = "rgba(255,255,255,.06)";
+const grid = "rgba(var(--c-fg-rgb),.06)";
 
 export function ChartEmpty({ note, height = 160 }: { note: string; height?: number }) {
   return (
@@ -80,7 +80,7 @@ export function SignupsChart({ series }: { series: { date: string; value: number
           <CartesianGrid stroke={grid} vertical={false} />
           <XAxis dataKey="date" tick={axisTick} tickFormatter={(d: string) => d.slice(5)} interval={4} axisLine={{ stroke: LINE }} tickLine={false} />
           <YAxis tick={axisTick} allowDecimals={false} axisLine={false} tickLine={false} width={30} />
-          <Tooltip content={<DarkTooltip />} cursor={{ fill: "rgba(255,255,255,.04)" }} />
+          <Tooltip content={<DarkTooltip />} cursor={{ fill: "rgba(var(--c-fg-rgb),.04)" }} />
           <Bar dataKey="value" name="signups" isAnimationActive={!reduced} radius={[2, 2, 0, 0]}>
             {series.map((s, i) => (
               <Cell key={i} fill={s.date === todayIso ? EMBER : MUTED} />
@@ -110,7 +110,7 @@ export function FunnelChart({ stages }: { stages: { label: string; value: number
         <CartesianGrid stroke={grid} horizontal={false} />
         <XAxis type="number" tick={axisTick} allowDecimals={false} axisLine={false} tickLine={false} />
         <YAxis type="category" dataKey="label" width={130} tick={{ ...axisTick, fontSize: 10.5 }} axisLine={false} tickLine={false} />
-        <Tooltip content={<DarkTooltip />} cursor={{ fill: "rgba(255,255,255,.04)" }} />
+        <Tooltip content={<DarkTooltip />} cursor={{ fill: "rgba(var(--c-fg-rgb),.04)" }} />
         <Bar dataKey="value" name="count" fill={MUTED} radius={[0, 3, 3, 0]} isAnimationActive={!reduced}>
           <LabelList
             dataKey="dropPct"
@@ -184,7 +184,7 @@ export function ReadinessHistogram({ buckets, avgPct }: { buckets: Record<string
           <CartesianGrid stroke={grid} vertical={false} />
           <XAxis dataKey="bucket" tick={axisTick} axisLine={{ stroke: LINE }} tickLine={false} />
           <YAxis allowDecimals={false} tick={axisTick} axisLine={false} tickLine={false} width={26} />
-          <Tooltip content={<DarkTooltip />} cursor={{ fill: "rgba(255,255,255,.04)" }} />
+          <Tooltip content={<DarkTooltip />} cursor={{ fill: "rgba(var(--c-fg-rgb),.04)" }} />
           <Bar dataKey="value" name="profiles" fill={MUTED} radius={[2, 2, 0, 0]} isAnimationActive={!reduced} />
         </BarChart>
       </ResponsiveContainer>
@@ -266,7 +266,7 @@ export function PaymentSuccessChart({
                 <CartesianGrid stroke={grid} vertical={false} />
                 <XAxis dataKey="date" tick={axisTick} tickFormatter={(d: string) => d.slice(5)} axisLine={{ stroke: LINE }} tickLine={false} />
                 <YAxis allowDecimals={false} tick={axisTick} axisLine={false} tickLine={false} width={24} />
-                <Tooltip content={<DarkTooltip />} cursor={{ fill: "rgba(255,255,255,.04)" }} />
+                <Tooltip content={<DarkTooltip />} cursor={{ fill: "rgba(var(--c-fg-rgb),.04)" }} />
                 <Bar dataKey="success" name="success" stackId="p" fill={MUTED} isAnimationActive={!reduced} />
                 <Bar dataKey="failed" name="failed" stackId="p" fill={ALERT} isAnimationActive={!reduced} />
               </BarChart>
@@ -302,7 +302,7 @@ export function ConversionByGateChart({ data }: { data: Record<string, number> }
         <CartesianGrid stroke={grid} horizontal={false} />
         <XAxis type="number" tick={axisTick} allowDecimals={false} axisLine={false} tickLine={false} />
         <YAxis type="category" dataKey="gate" width={150} tick={{ ...axisTick, fontSize: 10.5 }} axisLine={false} tickLine={false} />
-        <Tooltip content={<DarkTooltip />} cursor={{ fill: "rgba(255,255,255,.04)" }} />
+        <Tooltip content={<DarkTooltip />} cursor={{ fill: "rgba(var(--c-fg-rgb),.04)" }} />
         <Bar dataKey="n" name="conversions" fill={EMBER} radius={[0, 3, 3, 0]} isAnimationActive={!reduced} />
       </BarChart>
     </ResponsiveContainer>
@@ -326,7 +326,7 @@ export function GenderBreakdownChart({ data }: { data: { value: string; label: s
         <CartesianGrid stroke={grid} horizontal={false} />
         <XAxis type="number" tick={axisTick} allowDecimals={false} axisLine={false} tickLine={false} />
         <YAxis type="category" dataKey="label" width={130} tick={{ ...axisTick, fontSize: 10.5 }} axisLine={false} tickLine={false} />
-        <Tooltip content={<DarkTooltip />} cursor={{ fill: "rgba(255,255,255,.04)" }} />
+        <Tooltip content={<DarkTooltip />} cursor={{ fill: "rgba(var(--c-fg-rgb),.04)" }} />
         <Bar dataKey="count" name="users" radius={[0, 3, 3, 0]} isAnimationActive={!reduced}>
           {rows.map((r) => (
             <Cell key={r.value} fill={isUnknown(r.value) ? FAINT : MUTED} />
@@ -356,7 +356,7 @@ export function ReportVolumeStrip({ series }: { series: { date: string; value: n
           <XAxis dataKey="date" hide />
           <YAxis hide domain={[0, "dataMax"]} />
           <Bar dataKey="value" name="filed" fill={MUTED} radius={[2, 2, 0, 0]} isAnimationActive={!reduced} />
-          <Tooltip content={<DarkTooltip />} cursor={{ fill: "rgba(255,255,255,.04)" }} />
+          <Tooltip content={<DarkTooltip />} cursor={{ fill: "rgba(var(--c-fg-rgb),.04)" }} />
         </BarChart>
       </ResponsiveContainer>
     </div>
@@ -393,7 +393,7 @@ export function GrowthSignupsChart({
             tickLine={false}
           />
           <YAxis tick={axisTick} allowDecimals={false} axisLine={false} tickLine={false} width={30} />
-          <Tooltip content={<DarkTooltip />} cursor={{ fill: "rgba(255,255,255,.04)" }} />
+          <Tooltip content={<DarkTooltip />} cursor={{ fill: "rgba(var(--c-fg-rgb),.04)" }} />
           <Bar dataKey="other" name="everyone else" stackId="s" fill={MUTED} isAnimationActive={!reduced} />
           <Bar dataKey="invited" name="friends + shares" stackId="s" fill={EMBER} isAnimationActive={!reduced} radius={[2, 2, 0, 0]} />
         </BarChart>
@@ -440,7 +440,7 @@ export function DailyRevenueChart({ series }: { series: { date: string; cents: n
             tickLine={false}
           />
           <YAxis tick={axisTick} axisLine={false} tickLine={false} width={40} tickFormatter={(v: number) => `$${v}`} />
-          <Tooltip content={<RevenueTooltip />} cursor={{ fill: "rgba(255,255,255,.04)" }} />
+          <Tooltip content={<RevenueTooltip />} cursor={{ fill: "rgba(var(--c-fg-rgb),.04)" }} />
           <Bar dataKey="usd" name="revenue" isAnimationActive={!reduced} radius={[2, 2, 0, 0]}>
             {data.map((d, i) => (
               <Cell key={i} fill={d.date === todayIso ? EMBER : MUTED} />
