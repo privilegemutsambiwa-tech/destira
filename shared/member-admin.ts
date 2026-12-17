@@ -34,7 +34,9 @@ export const STEP_UP_ACTIONS: readonly MemberAction[] = ["grant_plan_days", "ref
 /** Admin or owner only; support can do the rest. */
 export const ADMIN_ONLY_ACTIONS: readonly MemberAction[] = ["grant_plan_days", "refund_given", "ban", "reinstate"];
 
-export const GRANT_TIERS = ["spark", "flame", "ember"] as const;
+/** "crown" grants Ember for the days plus an active crown (verified members
+ *  only, and it takes a seat), the same as a paid Crown month would. */
+export const GRANT_TIERS = ["spark", "flame", "ember", "crown"] as const;
 export const MAX_GRANT_DAYS = 93;
 export const MAX_CREDIT = 20;
 

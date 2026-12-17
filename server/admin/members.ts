@@ -11,7 +11,7 @@ import type { Express } from "express";
 import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import { db } from "../db";
 import {
-  adminAuditLog, memberSignIns, payments, profiles, reports, riskFlags, subscriptions, users, verificationRequests,
+  adminAuditLog, crownMembers, memberSignIns, payments, profiles, reports, riskFlags, subscriptions, users, verificationRequests,
 } from "@shared/schema";
 import {
   ADMIN_ONLY_ACTIONS, GRANT_TIERS, MAX_CREDIT, MAX_GRANT_DAYS, MEMBER_ACTIONS, STEP_UP_ACTIONS,
@@ -21,6 +21,7 @@ import { adminRoute, requireStepUp } from "./auth";
 import { auditAdmin } from "./audit";
 import { forgetStatus } from "../safety";
 import { notify } from "../push";
+import { crownSettings, forgetCrownCache, isActiveRow, seatsTaken } from "../crown";
 
 const DAY = 86_400_000;
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
@@ -123,26 +124,50 @@ async function apply(adminUserId: string, userId: string, type: MemberAction, re
   if (type === "grant_plan_days") {
     const tier = b.tier as (typeof GRANT_TIERS)[number];
     const days = Math.floor(Number(b.days));
-    if (!GRANT_TIERS.includes(tier)) return { status: 400, message: "Pick Spark, Flame or Ember" };
+    if (!GRANT_TIERS.includes(tier)) return { status: 400, message: "Pick Spark, Flame, Ember or Crown" };
     if (!(days >= 1 && days <= MAX_GRANT_DAYS)) return { status: 400, message: `Grant 1 to ${MAX_GRANT_DAYS} days` };
     const add = days * DAY;
+    const crown = tier === "crown";
+    // Crown rides on Ember (shared/crown.ts): the plan underneath is Ember.
+    const planTier = crown ? "ember" : tier;
+    if (crown) {
+      // The same rules a paid crown has: verified, in good standing, a free seat.
+      if (!p.isVerified) return { status: 409, message: "Not verified. Crown is for verified members only." };
+      if ((p.moderationStatus ?? "active") !== "active") return { status: 409, message: "This account is held or suspended." };
+      const [row] = await db.select().from(crownMembers).where(eq(crownMembers.userId, userId));
+      if (!isActiveRow(row, now)) {
+        const { seatCap } = await crownSettings();
+        if ((await seatsTaken(now)) >= seatCap) return { status: 409, message: `Every Crown seat is taken (${seatCap}). Raise the cap first.` };
+      }
+    }
     await db.transaction(async (tx) => {
       const [sub] = await tx.select().from(subscriptions).where(eq(subscriptions.userId, userId)).orderBy(desc(subscriptions.createdAt)).limit(1);
       const live = sub && sub.status === "active" && sub.currentPeriodEnd && sub.currentPeriodEnd > now;
-      if (sub && live && sub.tier === tier) {
+      if (sub && live && sub.tier === planTier) {
         // Same plan: their paid period just runs longer; it stays a paid plan.
         await tx.update(subscriptions).set({ currentPeriodEnd: new Date(sub.currentPeriodEnd!.getTime() + add), updatedAt: now }).where(eq(subscriptions.id, sub.id));
       } else if (sub) {
         const base = live && sub.currentPeriodEnd ? sub.currentPeriodEnd : now;
         await tx.update(subscriptions).set({
-          tier, status: "active", provider: "grant", period: "monthly", cancelAtPeriodEnd: false,
+          tier: planTier, status: "active", provider: "grant", period: "monthly", cancelAtPeriodEnd: false,
           currentPeriodStart: now, currentPeriodEnd: new Date(base.getTime() + add), updatedAt: now,
         }).where(eq(subscriptions.id, sub.id));
       } else {
-        await tx.insert(subscriptions).values({ userId, tier, status: "active", provider: "grant", currentPeriodStart: now, currentPeriodEnd: new Date(now.getTime() + add) });
+        await tx.insert(subscriptions).values({ userId, tier: planTier, status: "active", provider: "grant", currentPeriodStart: now, currentPeriodEnd: new Date(now.getTime() + add) });
       }
-      await tx.update(profiles).set({ subscriptionTier: tier }).where(eq(profiles.userId, userId));
+      await tx.update(profiles).set({ subscriptionTier: planTier }).where(eq(profiles.userId, userId));
+      if (crown) {
+        const [row] = await tx.select().from(crownMembers).where(eq(crownMembers.userId, userId)).for("update");
+        const base = row && isActiveRow(row, now) ? row.activeUntil! : now;
+        const until = new Date(base.getTime() + add);
+        if (row) {
+          await tx.update(crownMembers).set({ status: "active", activeUntil: until, decidedAt: row.decidedAt ?? now, decidedBy: row.decidedBy ?? adminUserId, reason: null, updatedAt: now }).where(eq(crownMembers.userId, userId));
+        } else {
+          await tx.insert(crownMembers).values({ userId, status: "active", activeUntil: until, appliedAt: now, decidedAt: now, decidedBy: adminUserId });
+        }
+      }
     });
+    if (crown) forgetCrownCache();
     const name = tier[0].toUpperCase() + tier.slice(1);
     notify(userId, "account", { type: "plan", title: `${days} days of ${name}, on us`, body: "From the Destira team. Enjoy.", url: "/plans", tag: "plan-grant" }).catch(() => {});
     return { ok: true, message: `${days} days of ${name} granted` };
