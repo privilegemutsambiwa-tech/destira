@@ -1474,21 +1474,23 @@ export class DatabaseStorage implements IStorage {
     );
   }
 
+  // The NEWEST `limit` messages (since `since`), returned oldest-first so a
+  // chat can render them top to bottom. Taking the first `limit` in
+  // ascending order instead froze busy rooms: past `limit` messages, nothing
+  // new ever came back.
   async getGroupMessages(groupId: number, limit: number = 50, since?: Date): Promise<GroupMessage[]> {
     const where = since
       ? and(eq(groupMessages.groupId, groupId), gte(groupMessages.createdAt, since))
       : eq(groupMessages.groupId, groupId);
-    return db.select().from(groupMessages)
+    const newest = await db.select().from(groupMessages)
       .where(where)
-      .orderBy(asc(groupMessages.createdAt))
+      .orderBy(desc(groupMessages.createdAt), desc(groupMessages.id))
       .limit(limit);
+    return newest.reverse();
   }
 
-  // The actual newest message (for previews) — distinct from getGroupMessages,
-  // which is oldest-first for chat-history pagination. A naive
-  // getGroupMessages(groupId, 1, since) returns the OLDEST message since
-  // `since`, not the newest; that bug is exactly why Lounge previews used to
-  // freeze on the first message after a member joined.
+  // The actual newest message (for previews), without loading a page of
+  // history the way getGroupMessages does.
   async getLatestGroupMessage(groupId: number, since?: Date): Promise<GroupMessage | undefined> {
     const where = since
       ? and(eq(groupMessages.groupId, groupId), gte(groupMessages.createdAt, since))
