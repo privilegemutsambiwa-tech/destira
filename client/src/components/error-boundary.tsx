@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { clientTag } from "@/lib/crash-report";
-import { DestiraMark } from "@/components/brand/logo";
+import { DestiraMark, DestiraLoadingScreen } from "@/components/brand/logo";
+import { isStaleBuildError, reloadForNewBuild } from "@/lib/stale-build";
 
 interface Props {
   children: ReactNode;
@@ -14,6 +15,9 @@ interface State {
   error: Error | null;
   errorId: string | null;
   report: "idle" | "sending" | "sent" | "failed";
+  // A screen file from before the latest deploy: the page reloads into the
+  // new build instead of showing the crash screen (lib/stale-build.ts).
+  reloading: boolean;
 }
 
 // Short enough to read out over the phone, unique enough to find in the logs.
@@ -24,13 +28,18 @@ function newErrorId() {
 // Brief 7.19: a calm screen, "Something broke on our side", retry, and a
 // "Send report" that carries the error id.
 export class ErrorBoundary extends Component<Props, State> {
-  state: State = { error: null, errorId: null, report: "idle" };
+  state: State = { error: null, errorId: null, report: "idle", reloading: false };
 
   static getDerivedStateFromError(error: Error): Partial<State> {
-    return { error, errorId: newErrorId(), report: "idle" };
+    return { error, errorId: newErrorId(), report: "idle", reloading: isStaleBuildError(error) };
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
+    if (this.state.reloading) {
+      if (reloadForNewBuild()) return;
+      // Already reloaded a moment ago and it still fails: a real crash.
+      this.setState({ reloading: false });
+    }
     fetch("/api/client-errors", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -49,7 +58,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
   componentDidUpdate(prevProps: Props) {
     if (this.state.error && prevProps.resetKey !== this.props.resetKey) {
-      this.setState({ error: null, errorId: null, report: "idle" });
+      this.setState({ error: null, errorId: null, report: "idle", reloading: false });
     }
   }
 
@@ -77,6 +86,7 @@ export class ErrorBoundary extends Component<Props, State> {
   render() {
     const { error, errorId, report } = this.state;
     if (!error) return this.props.children;
+    if (this.state.reloading) return <DestiraLoadingScreen />;
     const mailto = `mailto:support@destira.date?subject=${encodeURIComponent(`Crash ${errorId}`)}`;
     return (
       <div className="min-h-dvh flex flex-col items-center justify-center bg-vf-ink text-vf-text px-6 text-center" role="alert">
@@ -87,7 +97,7 @@ export class ErrorBoundary extends Component<Props, State> {
         </p>
         <div className="mt-7 flex flex-col sm:flex-row gap-3 w-full max-w-[320px] sm:max-w-none sm:w-auto">
           <button
-            onClick={() => this.setState({ error: null, errorId: null, report: "idle" })}
+            onClick={() => this.setState({ error: null, errorId: null, report: "idle", reloading: false })}
             className="h-12 px-6 rounded-full bg-vf-ember text-vf-ink font-semibold vf-press"
             data-testid="button-error-retry"
           >

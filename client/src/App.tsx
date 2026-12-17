@@ -10,13 +10,14 @@ import { useAuth } from "@/hooks/use-auth";
 import { useProfile } from "@/hooks/use-profiles";
 import { DestiraLoadingScreen } from "@/components/brand/logo";
 import { ErrorBoundary } from "@/components/error-boundary";
+import { withStaleBuildReload } from "@/lib/stale-build";
 import { consumePendingInvite, resolvePendingInviteRoute, stashPendingEvent } from "@/lib/pending-invite";
 import { useEffect, useLayoutEffect, useState, lazy, createElement, Suspense, type ComponentType } from "react";
 
 // Code-split and NOT linked from anywhere in the member app (no nav item, no
 // Settings row) — reachable only by knowing the exact path. Own session
 // cookie, own QueryClient, own auth; see client/src/admin/.
-const AdminConsoleRoot = lazy(() => import("@/admin"));
+const AdminConsoleRoot = lazy(withStaleBuildReload(() => import("@/admin")));
 
 // Code-split per route instead of one eager bundle — a first-time visitor
 // used to download every screen's JS (Discover, every chat surface, events,
@@ -40,7 +41,10 @@ import { needsAgeGate } from "@shared/signup-test";
 // each screen is opened). Decided once per mount, so a screen already showing
 // never swaps component underneath itself.
 type Screen = ComponentType<any> & { preload: () => Promise<unknown> };
-function screen(load: () => Promise<{ default: ComponentType<any> }>): Screen {
+// A screen whose file is gone after a deploy reloads the page into the new
+// build instead of crashing (see lib/stale-build.ts).
+function screen(importScreen: () => Promise<{ default: ComponentType<any> }>): Screen {
+  const load = withStaleBuildReload(importScreen);
   let loaded: ComponentType<any> | undefined;
   let pending: Promise<unknown> | undefined;
   const Lazy = lazy(() => load().then((m) => { loaded = m.default; return m; }));
@@ -48,7 +52,7 @@ function screen(load: () => Promise<{ default: ComponentType<any> }>): Screen {
     const [Ready] = useState(() => loaded);
     return createElement(Ready ?? Lazy, props);
   }) as Screen;
-  Screen.preload = () => (pending ??= load().then((m) => { loaded = m.default; }).catch(() => { pending = undefined; }));
+  Screen.preload = () => (pending ??= importScreen().then((m) => { loaded = m.default; }).catch(() => { pending = undefined; }));
   return Screen;
 }
 
