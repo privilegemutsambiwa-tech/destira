@@ -4,6 +4,7 @@ import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
 import * as schema from "@shared/schema";
+import { poolMax } from "./pool-size";
 
 // Local dev: embedded, single-process Postgres (PGlite) — nothing to install,
 // data persists to PGLITE_DATA_DIR (default ./.localdb). Production: a real
@@ -13,6 +14,7 @@ import * as schema from "@shared/schema";
 // a single embedded process, not built for a service that gets redeployed
 // or ever scaled past one instance).
 const databaseUrl = process.env.DATABASE_URL;
+
 
 export const client = databaseUrl
   ? new Pool({
@@ -38,7 +40,9 @@ export const client = databaseUrl
       // waiting too long for a free connection. Supabase's transaction
       // pooler is built for many short client connections; 15 is still
       // well inside its limits.
-      max: 15,
+      // Raised 8 -> 15 (Dec 2026), then made mode-aware: 15 is the whole
+      // session-mode pool, so two overlapping deploys ran it out. See poolMax.
+      max: poolMax(databaseUrl),
       idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 10_000,
       // Bounds query EXECUTION time server-side, separate from

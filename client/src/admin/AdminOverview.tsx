@@ -164,7 +164,7 @@ function ErrorPanel({ failedCount, sampleSize }: { failedCount: number; sampleSi
 
 export default function AdminOverview() {
   const [open, setOpen] = useState<string | null>(null);
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, refetch } = useQuery({
     queryKey: ["admin", "overview"],
     queryFn: () => adminGet("/api/admin/overview"),
     refetchInterval: 30_000,
@@ -177,6 +177,13 @@ export default function AdminOverview() {
       <PageHeader title="Overview" sub="Is anything wrong right now. Tap any number to see what's behind it." />
       {isLoading ? (
         <p style={{ color: FAINT }}>Loading…</p>
+      ) : !data ? (
+        <p style={{ color: MUTED }} data-testid="overview-error">
+          Couldn't load the numbers just now.{" "}
+          <button onClick={() => refetch()} style={{ background: "none", border: "none", padding: 0, color: TEXT, textDecoration: "underline", cursor: "pointer", font: "inherit" }}>
+            Try again
+          </button>
+        </p>
       ) : (
         <>
           <div className="console-kpi-grid">
