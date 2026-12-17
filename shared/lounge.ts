@@ -190,3 +190,57 @@ export interface GameNightsForRoom {
   /** Games a night can be (the ones that need no setup). */
   kinds: { kind: string; label: string }[];
 }
+
+// Hangouts planned in a room (Phase 3: from room to real life).
+export const HANGOUT_PLACE_MAX = 80;
+export const HANGOUT_NOTE_MAX = 140;
+/** At least an hour's notice, up to 30 days ahead. */
+export const HANGOUT_MIN_LEAD_MS = 60 * 60_000;
+export const HANGOUT_MAX_AHEAD_MS = 30 * 24 * 3600e3;
+/** Planned hangouts a room can have coming up at once. */
+export const HANGOUT_UPCOMING_MAX = 3;
+/** Everyone who said "I'm in" gets a reminder this long before. */
+export const HANGOUT_REMIND_MS = 2 * 3600e3;
+/** After it starts, it stays at the top of the room as "on now" this long. */
+export const HANGOUT_ON_MS = 3 * 3600e3;
+/** A member is "new" in a room for this long after joining. */
+export const ROOM_NEW_MEMBER_DAYS = 7;
+
+export interface RoomHangout {
+  id: number;
+  /** The card in the chat that announced it. */
+  messageId: number | null;
+  place: string;
+  area: string | null;
+  note: string | null;
+  startsAt: string;
+  status: "planned" | "cancelled";
+  hostName: string;
+  isHost: boolean;
+  going: number;
+  /** Up to five of the names going, host first. */
+  goingNames: string[];
+  imIn: boolean;
+  /** It has started and is still within HANGOUT_ON_MS. */
+  onNow: boolean;
+  canCancel: boolean;
+}
+export interface RoomHangoutsView {
+  /** Upcoming and on now, soonest first, plus any called off in the last day (for the chat cards). */
+  hangouts: RoomHangout[];
+  canPlan: boolean;
+  /** Why this member can't plan one right now, in their words. */
+  cantPlanBecause: string | null;
+}
+
+/** "Host", "Admin" or "New" beside a name in the chat. */
+export function memberBadge(role: string | null | undefined, joinedAt: string | Date | null | undefined, roomCreatedAt: string | Date | null | undefined, now = Date.now()): "Host" | "Admin" | "New" | null {
+  if (role === "owner") return "Host";
+  if (role === "admin") return "Admin";
+  if (!joinedAt) return null;
+  const joined = new Date(joinedAt).getTime();
+  const week = ROOM_NEW_MEMBER_DAYS * 86400e3;
+  // In a room that's itself new, everyone is new: say nothing.
+  if (roomCreatedAt && joined - new Date(roomCreatedAt).getTime() < 86400e3) return null;
+  return now - joined < week ? "New" : null;
+}

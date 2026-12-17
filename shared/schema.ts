@@ -492,6 +492,34 @@ export const gameNightRsvps = pgTable("game_night_rsvps", {
 ]);
 export type GameNight = typeof gameNights.$inferSelect;
 
+// Hangouts members plan in a room: a place and a time, and "I'm in"
+// (server/room-hangouts.ts). Tables are also created at start-up.
+export const roomHangouts = pgTable("room_hangouts", {
+  id: serial("id").primaryKey(),
+  groupId: integer("group_id").notNull().references(() => groups.id),
+  hostId: varchar("host_id").notNull().references(() => users.id),
+  messageId: integer("message_id"),
+  place: text("place").notNull(),
+  area: text("area"),
+  note: text("note"),
+  startsAt: timestamp("starts_at").notNull(),
+  status: text("status").notNull().default("planned"), // planned | cancelled
+  remindedAt: timestamp("reminded_at"),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (t) => [
+  index("room_hangouts_group_idx").on(t.groupId, t.status),
+]);
+
+export const roomHangoutRsvps = pgTable("room_hangout_rsvps", {
+  id: serial("id").primaryKey(),
+  hangoutId: integer("hangout_id").notNull().references(() => roomHangouts.id),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (t) => [
+  uniqueIndex("room_hangout_rsvps_pair_idx").on(t.hangoutId, t.userId),
+]);
+export type RoomHangoutRow = typeof roomHangouts.$inferSelect;
+
 // A game room's own small text thread — deliberately simpler than
 // groupMessages (no polls/images/reactions/replies): this is where the
 // people who joined ONE game talk to each other, separate from the group's

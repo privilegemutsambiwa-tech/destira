@@ -41,6 +41,7 @@ import { registerLoungeModerationRoutes } from "./lounge-moderation";
 import { registerRoomLiveRoutes } from "./room-live";
 import { startRoomStarterSweep } from "./room-welcome";
 import { registerGameNightRoutes, startGameNightSweep } from "./game-nights";
+import { registerHangoutRoutes, startHangoutReminders } from "./room-hangouts";
 import { registerRoomVoiceRoutes } from "./room-voice";
 import { registerEventDoorRoutes, startClicksSweep } from "./event-door";
 import { registerEventExtraRoutes } from "./event-extras";
@@ -144,6 +145,8 @@ export async function registerRoutes(
   startRoomStarterSweep();
   // Lounge: scheduled game nights and voice notes in rooms (Part J).
   registerGameNightRoutes(app, getUserId);
+  registerHangoutRoutes(app, getUserId);
+  startHangoutReminders();
   startGameNightSweep();
   startDateVoucherSweep();
   startEventTicketSweep();
