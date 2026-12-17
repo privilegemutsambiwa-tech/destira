@@ -66,6 +66,9 @@ registerPurchaseKind(PURCHASE_KIND_TICKET, {
     const [e] = await db.select().from(events).where(eq(events.id, eventId));
     if (!e || e.costModel !== "ticket") return { error: 404, message: "Not found" };
     if (e.hostUserId === userId) return { error: 409, message: "It's your event." };
+    // Same visibility as the event page (lazy import: events.ts imports this file).
+    const { assertCanSeeEvent } = await import("./events");
+    try { await assertCanSeeEvent(e, userId); } catch { return { error: 404, message: "Not found" }; }
     if (!onSale(e)) return { error: 409, message: "Tickets for this event aren't on sale." };
     if (await heldTicket(db, e.id, userId)) return { error: 409, message: "You have a ticket already." };
     const no = await seatProblem(db, e, userId);

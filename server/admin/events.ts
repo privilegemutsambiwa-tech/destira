@@ -180,6 +180,12 @@ export function registerAdminEventRoutes(app: Express) {
     try {
       await auditAdmin(req, (req as any).admin.userId, "event.approve", { targetType: "event", targetId: eventId });
       const event = await eventsService.adminApproveEvent(eventId);
+      // Same as every other publish path: tell the members it suits.
+      if (event.status === "published") {
+        void twinEventAlerts
+          .runTwinEventAlerts(event.id)
+          .catch((err) => console.error("twin event alerts failed:", err));
+      }
       res.json(event);
     } catch (e) {
       if (e instanceof eventsService.EventNotFoundError) return res.status(404).json({ message: e.message });

@@ -98,8 +98,14 @@ export async function doorList(e: Event, now = new Date()): Promise<DoorList> {
   };
 }
 
+/** Who runs the door: the host, and at official events (hosted by the Destira
+ *  system account) the member leading it. */
+export function runsDoor(e: Event, userId: string): boolean {
+  return e.hostUserId === userId || (!!e.leadUserId && e.leadUserId === userId);
+}
+
 export async function checkIn(e: Event, hostId: string, body: { a?: unknown; t?: unknown; code?: unknown }, now = new Date()): Promise<CheckInResult | Fail> {
-  if (e.hostUserId !== hostId) return { error: 403, message: "Only the host checks people in. Show this to them at the door." };
+  if (!runsDoor(e, hostId)) return { error: 403, message: "Only the host checks people in. Show this to them at the door." };
   if (!isOpen(e, now)) return { error: 409, message: "The door opens 3 hours before the start and closes 6 hours after the end." };
   const going = await db.select().from(eventAttendees).where(and(eq(eventAttendees.eventId, e.id), eq(eventAttendees.status, "going")));
   let row: typeof going[number] | undefined;
@@ -316,7 +322,7 @@ export function registerEventDoorRoutes(app: Express, getUserId: (req: Request) 
 
   app.get("/api/events/:id/door/pass", wrap(async (req, res, userId, e) => send(res, await doorPass(e, userId, publicOrigin(req)))));
   app.get("/api/events/:id/door", wrap(async (_req, res, userId, e) => {
-    if (e.hostUserId !== userId) return res.status(403).json({ message: "The door list is the host's." });
+    if (!runsDoor(e, userId)) return res.status(403).json({ message: "The door list is the host's." });
     res.json(await doorList(e));
   }));
   app.post("/api/events/:id/door/checkin", wrap(async (req, res, userId, e) => send(res, await checkIn(e, userId, req.body ?? {}))));

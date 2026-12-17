@@ -16,11 +16,13 @@ import {
   useAttendEvent,
   useCancelAttendance,
   useMySeats,
+  useMyEvents,
   searchParamsToQuery,
   type EventSearchParams,
   type EventItem,
 } from "@/hooks/use-events";
 import { useGroups } from "@/hooks/use-interactions";
+import { joinRefusal } from "@shared/event-access";
 import { useAuth } from "@/hooks/use-auth";
 import { useGate } from "@/hooks/use-gate";
 import { usePaywall } from "@/hooks/use-paywall";
@@ -167,6 +169,7 @@ export default function Events() {
   const attend = useAttendEvent();
   const cancel = useCancelAttendance();
   const seats = useMySeats();
+  const myEvents = useMyEvents();
 
   const params = useMemo(() => parseParams(search), [search]);
   const count = activeCount(params);
@@ -210,6 +213,11 @@ export default function Events() {
       if (!sections.has(label)) sections.set(label, []);
       sections.get(label)!.push(event);
     }
+    // Weeks stay in date order; inside a week, the best fit for you comes
+    // first (the server's fit score), then the soonest.
+    sections.forEach((items) =>
+      items.sort((a, b) => (b.fitScore ?? 0) - (a.fitScore ?? 0) || new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime()),
+    );
     return Array.from(sections.entries());
   }, [feed.data]);
 
@@ -267,6 +275,10 @@ export default function Events() {
   const host = () => paywall.guard("host_event", () => setLocation("/events/host"));
   const hostLocked = hostGate?.ok === false;
   const mySeats = seats.data ?? [];
+  // Events you're hosting that haven't ended, soonest first.
+  const hosting = (myEvents.data ?? [])
+    .filter((e) => e.hostUserId === user?.id && (e.status === "published" || e.status === "pending_review") && !joinRefusal({ ...e, status: "published" }))
+    .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime());
   // The tip, your seats and the list come in together: one by one, each
   // pushed the rest down as it arrived.
   const notesSettled = useNotesSettled(["events_intro_tip"]);
@@ -313,6 +325,34 @@ export default function Events() {
             },
           ]}
         />
+        )}
+
+        {!firstLoad && hosting.length > 0 && !searching && (
+          <section className="mb-8" data-testid="section-hosting">
+            <SectionLabel tone="text">You're hosting</SectionLabel>
+            <div className="flex flex-col gap-2">
+              {hosting.map((e) => (
+                <button
+                  key={e.id}
+                  onClick={() => setLocation(`/events/${e.id}`)}
+                  className="flex items-center gap-3 rounded-[16px] border border-vf-line bg-vf-surface2 p-3 text-left hover:border-vf-text/25 transition-colors"
+                  data-testid={`hosting-${e.id}`}
+                >
+                  <div className="w-12 h-12 rounded-[10px] overflow-hidden shrink-0 bg-vf-surface">
+                    {e.coverImageUrl && <img src={e.coverImageUrl.replace(/-1600\.webp$/, "-480.webp")} alt="" className="w-full h-full object-cover" />}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-[14.5px] text-vf-text truncate">{e.title}</div>
+                    <div className="text-[12.5px] text-vf-muted">
+                      {new Date(e.startsAt).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+                      {" · "}
+                      {e.status === "pending_review" ? "In review" : `${e.goingCount} going`}
+                    </div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </section>
         )}
 
         {!firstLoad && mySeats.length > 0 && !searching && (

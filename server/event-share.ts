@@ -6,6 +6,7 @@
 // What a signed-out visitor may see is deliberately narrow: what, when, the
 // suburb/city, the cover, how many are going. Never attendee identities,
 // never a street address, never contact details.
+import { ticketPrice } from "@shared/event-tickets";
 import { existsSync, readFileSync, mkdirSync } from "fs";
 import path from "path";
 import crypto from "crypto";
@@ -38,6 +39,10 @@ export interface PublicEventTeaser {
   sponsorName: string | null;
   hostLabel: string;
   costLine: string;
+  /** Set for a ticketed event: the price a stranger pays, so nothing reads as free. */
+  ticketCents: number | null;
+  /** The host approves each seat. */
+  curated: boolean;
   hasLead: boolean;
 }
 
@@ -81,11 +86,15 @@ export async function getPublicEventTeaser(eventId: number): Promise<PublicEvent
     sponsorName: e.sponsorName,
     hostLabel: e.isOfficial ? "Destira Official" : group?.name ? `Hosted by ${group.name}` : "Hosted by a Destira member",
     costLine:
-      e.costModel === "contribute" && e.contributionAmount != null
+      e.costModel === "ticket" && e.ticketCents != null
+        ? `Ticket ${ticketPrice(e.ticketCents)}, pay with EcoCash`
+        : e.costModel === "contribute" && e.contributionAmount != null
         ? `$${Number(e.contributionAmount)} contribution, settled in person`
         : e.costModel === "pay_own_way"
           ? "Pay your own way"
           : "Free to join",
+    ticketCents: e.costModel === "ticket" ? e.ticketCents ?? null : null,
+    curated: e.seatModel === "curated",
     hasLead: !!e.leadUserId,
   };
 }

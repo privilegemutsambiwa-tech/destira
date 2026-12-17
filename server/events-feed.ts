@@ -259,13 +259,11 @@ function whenBounds(when: SearchParams["when"], now: Date): { from: Date; to: Da
   if (!when || when === "any") return { from: now, to: null };
   if (when === "month") return { from: now, to: new Date(now.getTime() + 30 * 864e5) };
   if (when === "week") return { from: now, to: new Date(now.getTime() + 7 * 864e5) };
-  // weekend: from now, to end of the coming Sunday
-  const d = new Date(now);
-  const daysToSun = (7 - d.getDay()) % 7;
-  const sunEnd = new Date(d);
-  sunEnd.setDate(d.getDate() + daysToSun);
-  sunEnd.setHours(23, 59, 59, 999);
-  return { from: now, to: sunEnd };
+  // weekend: from now, to the end of the coming Sunday in Harare (UTC+2)
+  const local = new Date(now.getTime() + 2 * 3600e3);
+  const daysToSun = (7 - local.getUTCDay()) % 7;
+  const sunEndLocal = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + daysToSun, 23, 59, 59, 999);
+  return { from: now, to: new Date(sunEndLocal - 2 * 3600e3) };
 }
 
 export async function searchEvents(

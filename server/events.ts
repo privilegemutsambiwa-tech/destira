@@ -21,6 +21,7 @@ import { notifyLikersGoing } from "./reminders";
 import { isCrown } from "./crown";
 import { heldTicket, sweepEventTickets } from "./event-tickets";
 import { normalizePayoutNumber } from "@shared/event-tickets";
+import { canSeeEvent, joinRefusal, pickHostEdit, JOIN_REFUSAL_COPY, type JoinRefusal } from "@shared/event-access";
 
 export class EventNotFoundError extends Error {
   constructor() { super("Event not found"); }
@@ -52,6 +53,48 @@ export class TicketRequiredError extends Error {
 
 export class GenderPolicyError extends Error {
   constructor(msg: string) { super(msg); }
+}
+/** The event is called off, not yet open, or already over. */
+export class EventClosedError extends Error {
+  constructor(public reason: JoinRefusal) { super(JOIN_REFUSAL_COPY[reason]); }
+}
+export class EventEditError extends Error {
+  constructor(msg: string) { super(msg); }
+}
+
+/**
+ * Throws EventNotFoundError unless the viewer may see this event: visibility
+ * and status rules (shared/event-access.ts), plus a block either way between
+ * viewer and host. "Not found" rather than "forbidden", so a guessed id says
+ * nothing about what is behind it. Moderators see everything.
+ */
+export async function assertCanSeeEvent(event: Event, viewerId: string, q: typeof db = db): Promise<void> {
+  if (isEventModerator(viewerId)) return;
+  const [row] = await q.select({ status: eventAttendees.status }).from(eventAttendees)
+    .where(and(eq(eventAttendees.eventId, event.id), eq(eventAttendees.userId, viewerId)));
+  const onList = !!row && row.status !== "cancelled";
+  let inGroup = false;
+  if (event.visibility === "group" && event.groupId != null) {
+    const [m] = await q.select({ id: groupMembers.id }).from(groupMembers)
+      .where(and(eq(groupMembers.groupId, event.groupId), eq(groupMembers.userId, viewerId)));
+    inGroup = !!m;
+  }
+  if (!canSeeEvent(event, { viewerId, onList, inGroup })) throw new EventNotFoundError();
+  if (event.hostUserId !== viewerId && !event.isOfficial) {
+    const [blocked] = await q.select({ id: blockedUsers.id }).from(blockedUsers).where(or(
+      and(eq(blockedUsers.blockerId, viewerId), eq(blockedUsers.blockedId, event.hostUserId)),
+      and(eq(blockedUsers.blockerId, event.hostUserId), eq(blockedUsers.blockedId, viewerId)),
+    ));
+    if (blocked) throw new EventNotFoundError();
+  }
+}
+
+/** Loads an event the viewer may see, or throws EventNotFoundError. */
+export async function getVisibleEvent(eventId: number, viewerId: string): Promise<Event> {
+  const [event] = await db.select().from(events).where(eq(events.id, eventId));
+  if (!event) throw new EventNotFoundError();
+  await assertCanSeeEvent(event, viewerId);
+  return event;
 }
 
 export const HOST_WEEKLY_LIMIT = 3;
@@ -131,9 +174,10 @@ export async function approveEvent(eventId: number, moderatorId: string): Promis
   const [event] = await db.select().from(events).where(eq(events.id, eventId));
   if (!event) throw new EventNotFoundError();
   if (event.status !== "pending_review") return event;
+  const videoWaiting = !!event.hostVideoUrl && event.hostVideoStatus !== "approved";
   const [updated] = await db
     .update(events)
-    .set({ status: "published" })
+    .set(videoWaiting ? { status: "published", hostVideoStatus: "approved", hostVideoRejectReason: null } : { status: "published" })
     .where(eq(events.id, eventId))
     .returning();
   return updated;
@@ -337,8 +381,7 @@ export async function listMySeats(viewerId: string) {
 }
 
 export async function getEventDetail(eventId: number, viewerId: string) {
-  const [event] = await db.select().from(events).where(eq(events.id, eventId));
-  if (!event) throw new EventNotFoundError();
+  const event = await getVisibleEvent(eventId, viewerId);
 
   const [blocks, [myRow], [flagRow]] = await Promise.all([
     buildResonanceBlocks([eventId], viewerId),
@@ -461,37 +504,168 @@ export async function createHostedEvent(hostUserId: string, data: HostEventInput
   return event;
 }
 
-// Host edits. status is deliberately not patchable here — it moves only via
-// the review queue and the cancel path.
-export async function updateEvent(eventId: number, hostUserId: string, data: Partial<InsertEvent>): Promise<Event> {
+// Host edits. Only the fields in HOST_EDITABLE_FIELDS (shared/event-access.ts)
+// can change: anything that decides who gets in, where people are sent, what
+// is charged or which chat people join is fixed at creation. A new start time
+// tells everyone on the list.
+export async function updateEvent(eventId: number, hostUserId: string, data: Record<string, unknown>): Promise<Event> {
   const [event] = await db.select().from(events).where(eq(events.id, eventId));
   if (!event) throw new EventNotFoundError();
   if (event.hostUserId !== hostUserId) throw new NotEventHostError();
-  const {
-    status, cancelReason, cancelledAt, hostUserId: _h, createdByUserId: _c,
-    // v3 — server-owned, never patchable by a host edit
-    locationTier: _lt, minAttendees: _ma, infoScore: _is,
-    hostVideoUrl: _hv, hostVideoPosterUrl: _hp, hostVideoDurationSec: _hd,
-    hostVideoStatus: _hs, hostVideoRejectReason: _hr,
-    // official-event fields — admin-owned; a host must not be able to self-declare "official"
-    isOfficial: _io, leadUserId: _lu, sponsorName: _sn, sponsorLogoUrl: _sl, minGoing: _mg,
-    // paid tickets — the price and payout are set once, at creation, and the
-    // payout record is the console's (server/admin/event-tickets.ts)
-    ticketCents: _tc, payoutNumber: _pn, hostPaidOutAt: _hpa, hostPaidOutBy: _hpb, hostPayoutCents: _hpc, hostPayoutNote: _hpn,
-    ...safe
-  } = data as any;
-  const patch: Record<string, unknown> = { ...safe };
-  if ("costModel" in patch && (patch.costModel === "ticket" || event.costModel === "ticket")) delete patch.costModel;
-  if (typeof safe.suburb === "string" || typeof safe.city === "string") {
-    const centroid = await suburbCentroidFor(
-      (safe.suburb as string) ?? event.suburb ?? "",
-      (safe.city as string) ?? event.city ?? "",
-    );
-    patch.lat = centroid?.lat ?? null;
-    patch.lng = centroid?.lng ?? null;
+  if (event.status === "cancelled") throw new EventEditError("This event was called off, so it can't be changed.");
+  const patch = pickHostEdit(data) as Partial<Pick<Event, "title" | "description" | "startsAt" | "endsAt" | "seatCount">>;
+
+  if (patch.startsAt !== undefined) {
+    const at = new Date(patch.startsAt as Date);
+    if (Number.isNaN(at.getTime()) || at.getTime() <= Date.now()) throw new EventEditError("Pick a start time in the future.");
+    patch.startsAt = at;
   }
+  const startsAt = patch.startsAt ?? event.startsAt;
+  if (patch.endsAt != null) {
+    const end = new Date(patch.endsAt as Date);
+    if (Number.isNaN(end.getTime()) || end.getTime() <= startsAt.getTime()) throw new EventEditError("The end has to be after the start.");
+    patch.endsAt = end;
+  }
+  if (patch.seatCount !== undefined) {
+    if (event.seatModel === "open") throw new EventEditError("This event has open seating, so there's no seat count to change.");
+    const n = Number(patch.seatCount);
+    const [{ c }] = await db.select({ c: count() }).from(eventAttendees)
+      .where(and(eq(eventAttendees.eventId, eventId), eq(eventAttendees.status, "going")));
+    if (!Number.isInteger(n) || n < 1 || n > 500) throw new EventEditError("Seats must be between 1 and 500.");
+    if (n < Number(c)) throw new EventEditError(`${c} people already have seats, so it can't go below ${c}.`);
+    patch.seatCount = n;
+  }
+  if (Object.keys(patch).length === 0) return event;
+
   const [updated] = await db.update(events).set(patch).where(eq(events.id, eventId)).returning();
+
+  // More seats on a capped event: let the waitlist in, oldest first.
+  if (patch.seatCount !== undefined && (event.seatCount ?? 0) < (patch.seatCount as number) && event.seatModel === "capped") {
+    promoteFromWaitlist(eventId).catch((e) => console.error("[events] waitlist promotion failed:", e));
+  }
+  if (patch.startsAt !== undefined && patch.startsAt.getTime() !== event.startsAt.getTime()) {
+    notifyTimeChange(updated).catch((e) => console.error("[events] time-change notice failed:", e));
+  }
   return updated;
+}
+
+const harareWhen = (d: Date) => d.toLocaleString("en-GB", {
+  weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Africa/Harare",
+});
+
+async function notifyTimeChange(e: Event): Promise<void> {
+  const { notify } = await import("./push");
+  const people = await db.select({ userId: eventAttendees.userId }).from(eventAttendees)
+    .where(and(eq(eventAttendees.eventId, e.id), inArray(eventAttendees.status, ["going", "waitlisted", "requested"])));
+  for (const { userId } of people) {
+    await notify(userId, "events", {
+      type: "event_moved",
+      title: `"${e.title}" has a new time`,
+      body: `It now starts ${harareWhen(e.startsAt)}. Your seat is still saved.`,
+      url: `/events/${e.id}`,
+      tag: `event-moved-${e.id}`,
+    }, { dedupeKey: `event-moved-${e.id}-${e.startsAt.getTime()}-${userId}` }).catch(() => {});
+  }
+}
+
+/** Tells someone they now have a seat, and adds them to the event chat. */
+async function welcomeToSeat(eventId: number, userId: string, how: "waitlist" | "approved"): Promise<void> {
+  const [e] = await db.select().from(events).where(eq(events.id, eventId));
+  if (!e) return;
+  if (e.chatGroupId != null && !(await storage.getGroupMember(e.chatGroupId, userId))) {
+    const profile = await storage.getProfile(userId);
+    await storage.joinGroup(e.chatGroupId, userId, profile?.groupNickname || profile?.displayName || "Guest");
+  }
+  const { notify } = await import("./push");
+  await notify(userId, "events", {
+    type: "event_seat",
+    title: how === "waitlist" ? `A seat opened up: ${e.title}` : `You're in: ${e.title}`,
+    body: how === "waitlist"
+      ? `You were next on the waitlist, so the seat is yours. It starts ${harareWhen(e.startsAt)}.`
+      : `The host said yes. It starts ${harareWhen(e.startsAt)}.`,
+    url: `/events/${eventId}`,
+    tag: `event-seat-${eventId}`,
+  }, { dedupeKey: `event-seat-${eventId}-${userId}` });
+  notifyLikersGoing(eventId, userId).catch(() => {});
+}
+
+/**
+ * Fills free seats on a capped event from its waitlist, oldest first. With a
+ * gender quota, each person only takes a seat from their own bucket.
+ */
+export async function promoteFromWaitlist(eventId: number): Promise<string[]> {
+  const promoted = await db.transaction(async (tx) => {
+    const [e] = await tx.select().from(events).where(eq(events.id, eventId)).for("update");
+    if (!e || e.status !== "published" || e.seatModel !== "capped" || joinRefusal(e)) return [] as string[];
+    const going = await tx.select({ userId: eventAttendees.userId, gender: profiles.gender }).from(eventAttendees)
+      .leftJoin(profiles, eq(profiles.userId, eventAttendees.userId))
+      .where(and(eq(eventAttendees.eventId, eventId), eq(eventAttendees.status, "going")));
+    const waiting = await tx.select({ id: eventAttendees.id, userId: eventAttendees.userId, gender: profiles.gender }).from(eventAttendees)
+      .leftJoin(profiles, eq(profiles.userId, eventAttendees.userId))
+      .where(and(eq(eventAttendees.eventId, eventId), eq(eventAttendees.status, "waitlisted")))
+      .orderBy(asc(eventAttendees.createdAt), asc(eventAttendees.id));
+    let free = e.seatCount == null ? waiting.length : Math.max(0, e.seatCount - going.length);
+    const quota = e.genderPolicy === "quota";
+    const inBucket = (g: string | null) => going.filter((x) => x.gender === g).length;
+    const out: string[] = [];
+    for (const w of waiting) {
+      if (free <= 0) break;
+      if (quota && (w.gender === "man" || w.gender === "woman")) {
+        const slots = w.gender === "man" ? e.menSlots : e.womenSlots;
+        if (slots != null && inBucket(w.gender) >= slots) continue;
+      }
+      await tx.update(eventAttendees).set({ status: "going", decidedAt: new Date() }).where(eq(eventAttendees.id, w.id));
+      going.push({ userId: w.userId, gender: w.gender });
+      out.push(w.userId);
+      free--;
+    }
+    return out;
+  });
+  for (const userId of promoted) await welcomeToSeat(eventId, userId, "waitlist").catch(() => {});
+  return promoted;
+}
+
+/** Curated events: the host's list of people asking for a seat, oldest first. */
+export async function listSeatRequests(eventId: number, hostUserId: string) {
+  const e = await requireHost(eventId, hostUserId);
+  const rows = await db.select({
+    userId: eventAttendees.userId, createdAt: eventAttendees.createdAt,
+    displayName: profiles.displayName, coverPhotoUrl: profiles.coverPhotoUrl, gender: profiles.gender,
+  }).from(eventAttendees)
+    .leftJoin(profiles, eq(profiles.userId, eventAttendees.userId))
+    .where(and(eq(eventAttendees.eventId, eventId), eq(eventAttendees.status, "requested")))
+    .orderBy(asc(eventAttendees.createdAt));
+  const [{ c }] = await db.select({ c: count() }).from(eventAttendees)
+    .where(and(eq(eventAttendees.eventId, eventId), eq(eventAttendees.status, "going")));
+  return { seatCount: e.seatCount, goingCount: Number(c), requests: rows };
+}
+
+export async function decideSeatRequest(
+  eventId: number, hostUserId: string, userId: string, decision: "approve" | "decline",
+): Promise<{ status: AttendeeStatus }> {
+  const status = await db.transaction(async (tx) => {
+    const [e] = await tx.select().from(events).where(eq(events.id, eventId)).for("update");
+    if (!e) throw new EventNotFoundError();
+    if (e.hostUserId !== hostUserId) throw new NotEventHostError();
+    const [row] = await tx.select().from(eventAttendees)
+      .where(and(eq(eventAttendees.eventId, eventId), eq(eventAttendees.userId, userId)));
+    if (!row || row.status !== "requested") throw new EventEditError("That request isn't waiting any more.");
+    if (decision === "decline") {
+      await tx.update(eventAttendees).set({ status: "declined", decidedAt: new Date() }).where(eq(eventAttendees.id, row.id));
+      return "declined" as AttendeeStatus;
+    }
+    const refusal = joinRefusal(e);
+    if (refusal) throw new EventClosedError(refusal);
+    if (e.seatCount != null) {
+      const [{ c }] = await tx.select({ c: count() }).from(eventAttendees)
+        .where(and(eq(eventAttendees.eventId, eventId), eq(eventAttendees.status, "going")));
+      if (Number(c) >= e.seatCount) throw new EventEditError("Every seat is taken. Add seats first, or decline.");
+    }
+    await tx.update(eventAttendees).set({ status: "going", decidedAt: new Date() }).where(eq(eventAttendees.id, row.id));
+    return "going" as AttendeeStatus;
+  });
+  if (status === "going") await welcomeToSeat(eventId, userId, "approved").catch(() => {});
+  return { status };
 }
 
 async function cancelEventInternal(eventId: number, reason: string): Promise<Event> {
@@ -542,13 +716,17 @@ export async function cancelHostedEvent(
 // skip the EVENT_MODERATOR_IDS check because the admin route itself is
 // already gated by requireAdmin(), a completely separate auth domain from
 // regular user accounts.
+// The reviewer watches the host's video on the same screen before approving,
+// so approving the event approves the video too. Without that, a private
+// home's address could never be released to the people going.
 export async function adminApproveEvent(eventId: number): Promise<Event> {
   const [event] = await db.select().from(events).where(eq(events.id, eventId));
   if (!event) throw new EventNotFoundError();
   if (event.status !== "pending_review") return event;
+  const videoWaiting = !!event.hostVideoUrl && event.hostVideoStatus !== "approved";
   const [updated] = await db
     .update(events)
-    .set({ status: "published" })
+    .set(videoWaiting ? { status: "published", hostVideoStatus: "approved", hostVideoRejectReason: null } : { status: "published" })
     .where(eq(events.id, eventId))
     .returning();
   return updated;
@@ -668,6 +846,11 @@ export async function attendEvent(
       return { status, waitlistPosition: position, chatGroupId: event.chatGroupId };
     }
 
+    // Only a published, visible event that hasn't ended takes new seats.
+    await assertCanSeeEvent(event, userId, tx as unknown as typeof db);
+    const refusal = joinRefusal(event);
+    if (refusal) throw new EventClosedError(refusal);
+
     // A ticketed event's seat comes with a paid ticket; a ticket holder who
     // gave up their seat can take one back while there's room.
     if (event.costModel === "ticket" && event.hostUserId !== userId && !(await heldTicket(tx, eventId, userId))) {
@@ -752,41 +935,29 @@ export async function cancelEventAttendance(
   eventId: number,
   userId: string,
 ): Promise<{ status: AttendeeStatus; promotedUserId?: string }> {
-  return db.transaction(async (tx) => {
+  const freed = await db.transaction(async (tx) => {
     const [event] = await tx.select().from(events).where(eq(events.id, eventId)).for("update");
     if (!event) throw new EventNotFoundError();
 
     const [existing] = await tx.select().from(eventAttendees).where(
       and(eq(eventAttendees.eventId, eventId), eq(eventAttendees.userId, userId))
     );
-    if (!existing || existing.status === "cancelled" || existing.status === "declined") {
-      return { status: "cancelled" as AttendeeStatus };
-    }
+    if (!existing || existing.status === "cancelled" || existing.status === "declined") return false;
 
     const wasGoing = existing.status === "going";
     await tx.update(eventAttendees)
       .set({ status: "cancelled", decidedAt: new Date() })
       .where(eq(eventAttendees.id, existing.id));
-
-    if (!wasGoing || event.seatModel !== "capped") return { status: "cancelled" };
-
-    const [oldestWaitlisted] = await tx.select().from(eventAttendees).where(
-      and(eq(eventAttendees.eventId, eventId), eq(eventAttendees.status, "waitlisted"))
-    ).orderBy(asc(eventAttendees.createdAt)).limit(1);
-
-    if (!oldestWaitlisted) return { status: "cancelled" };
-
-    await tx.update(eventAttendees)
-      .set({ status: "going", decidedAt: new Date() })
-      .where(eq(eventAttendees.id, oldestWaitlisted.id));
-
-    return { status: "cancelled", promotedUserId: oldestWaitlisted.userId };
+    return wasGoing && event.seatModel === "capped";
   });
+  if (!freed) return { status: "cancelled" };
+  // The freed seat goes to the waitlist, who hear about it and join the chat.
+  const promoted = await promoteFromWaitlist(eventId).catch(() => [] as string[]);
+  return { status: "cancelled", promotedUserId: promoted[0] };
 }
 
 export async function getEventAttendeesList(eventId: number, requesterId: string) {
-  const [event] = await db.select().from(events).where(eq(events.id, eventId));
-  if (!event) throw new EventNotFoundError();
+  const event = await getVisibleEvent(eventId, requesterId);
   const isHost = event.hostUserId === requesterId;
 
   const rows = await db.select({
@@ -907,7 +1078,19 @@ export async function addEventPhoto(
       sortOrder: Number(c),
     })
     .returning();
+  // The first photo becomes the cover, so member events don't show a blank card.
+  await db.update(events).set({ coverImageUrl: row.url })
+    .where(and(eq(events.id, eventId), isNull(events.coverImageUrl)));
   return row;
+}
+
+/** Makes one of the event's own photos its cover. */
+export async function setEventCover(eventId: number, photoId: number, hostUserId: string): Promise<Event> {
+  await requireHost(eventId, hostUserId);
+  const [photo] = await db.select().from(eventPhotos).where(and(eq(eventPhotos.id, photoId), eq(eventPhotos.eventId, eventId)));
+  if (!photo) throw new EventNotFoundError();
+  const [updated] = await db.update(events).set({ coverImageUrl: photo.url }).where(eq(events.id, eventId)).returning();
+  return updated;
 }
 
 export async function deleteEventPhoto(eventId: number, photoId: number, hostUserId: string): Promise<EventPhoto | undefined> {
@@ -916,6 +1099,14 @@ export async function deleteEventPhoto(eventId: number, photoId: number, hostUse
     .delete(eventPhotos)
     .where(and(eq(eventPhotos.id, photoId), eq(eventPhotos.eventId, eventId)))
     .returning();
+  // A deleted cover falls back to the next photo, or none.
+  if (deleted) {
+    const [e] = await db.select({ cover: events.coverImageUrl }).from(events).where(eq(events.id, eventId));
+    if (e?.cover === deleted.url) {
+      const [next] = await listEventPhotos(eventId);
+      await db.update(events).set({ coverImageUrl: next?.url ?? null }).where(eq(events.id, eventId));
+    }
+  }
   return deleted;
 }
 

@@ -13,6 +13,7 @@ import { DestiraLockup } from "@/components/brand/logo";
 import { stashPendingEvent } from "@/lib/pending-invite";
 import { stashPendingRsvp } from "@/lib/pending-rsvp";
 import { EventSkeleton } from "@/components/ui-vf/skeletons";
+import { ticketPrice } from "@shared/event-tickets";
 
 interface Teaser {
   id: number;
@@ -33,6 +34,8 @@ interface Teaser {
   hostLabel: string;
   costLine: string;
   hasLead: boolean;
+  ticketCents?: number | null;
+  curated?: boolean;
 }
 
 const EYEBROW = "font-mono text-[10.5px] uppercase tracking-[0.16em] text-vf-faint";
@@ -238,10 +241,19 @@ export default function PublicEvent({ eventId }: { eventId: string }) {
               className="h-12 rounded-full bg-vf-ember text-vf-ink font-semibold text-[15px] btn-press"
               data-testid="public-event-save-seat"
             >
-              {data.isFull ? "Join the waitlist, it's free" : "Save my seat, it's free"}
+              {data.ticketCents != null
+                ? data.isFull ? "Sold out, see what else is on" : `Get a ticket · ${ticketPrice(data.ticketCents)}`
+                : data.curated ? "Ask for a seat, it's free"
+                : data.isFull ? "Join the waitlist, it's free" : "Save my seat, it's free"}
             </button>
           )}
-          <p className="text-center text-[12px] text-vf-faint">Takes about a minute. We'll save your seat as soon as you're in.</p>
+          <p className="text-center text-[12px] text-vf-faint">
+            {data.ticketCents != null
+              ? "Join in about a minute, then pay with EcoCash, OneMoney, InnBucks or card. Full refund if it's called off."
+              : data.curated
+                ? "Takes about a minute. The host says yes to each seat."
+                : "Takes about a minute. We'll save your seat as soon as you're in."}
+          </p>
         </div>
       </div>
     </>,

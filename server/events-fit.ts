@@ -51,8 +51,16 @@ export function haversineKm(aLat: number, aLng: number, bLat: number, bLng: numb
   return R * 2 * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
 }
 
+// Zimbabwe is UTC+2 all year (no daylight saving). Hours and weekdays are read
+// in Harare time, never the server's, so a 19:00 event is "evening" on a UTC
+// host too.
+const HARARE_OFFSET_MS = 2 * 3600e3;
+const inHarare = (d: Date) => new Date(d.getTime() + HARARE_OFFSET_MS);
+export const harareHour = (d: Date) => inHarare(d).getUTCHours();
+export const harareWeekday = (d: Date) => inHarare(d).getUTCDay();
+
 export function timeWindowOf(d: Date): "morning" | "afternoon" | "evening" | "late" {
-  const h = d.getHours();
+  const h = harareHour(d);
   if (h < 12) return "morning";
   if (h < 17) return "afternoon";
   if (h < 21) return "evening";
@@ -112,7 +120,7 @@ export function scoreEventForUser(event: Event, prefs: EventPreferences, ctx: Fe
   if (prefs.timeWindows?.length && prefs.timeWindows.includes(timeWindowOf(event.startsAt))) {
     score += FIT_WEIGHTS.timeWindow;
   }
-  if (prefs.daysOfWeek?.length && prefs.daysOfWeek.includes(event.startsAt.getDay())) {
+  if (prefs.daysOfWeek?.length && prefs.daysOfWeek.includes(harareWeekday(event.startsAt))) {
     score += FIT_WEIGHTS.weekday;
   }
   if (prefs.groupSizeMax != null && event.seatCount != null && event.seatCount <= prefs.groupSizeMax) {
