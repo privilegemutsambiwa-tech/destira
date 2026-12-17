@@ -6,7 +6,7 @@
 // a public profile and a photo, never anyone the viewer blocked or who
 // blocked the viewer.
 import { db } from "./db";
-import { and, count, desc, eq, gt, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { blockedUsers, groupGameParticipants, groupGames, groupMembers, groupMessages, profiles } from "@shared/schema";
 
 export interface RoomFace {
@@ -92,7 +92,11 @@ export async function loungeRoomRows<T extends { id: number; createdAt: Date | n
     eq(groupMembers.groupId, groupMessages.groupId),
     eq(groupMembers.userId, viewerId),
   );
-  const sinceJoined = sql`${groupMessages.createdAt} >= coalesce(${groupMembers.joinedAt}, '-infinity'::timestamp)`;
+  // "Tendai joined" lines aren't conversation: not a preview, not unread.
+  const sinceJoined = and(
+    sql`${groupMessages.createdAt} >= coalesce(${groupMembers.joinedAt}, '-infinity'::timestamp)`,
+    ne(groupMessages.contentType, "system"),
+  );
   const [latest, unread] = myIds.length
     ? await Promise.all([
         db.selectDistinctOn([groupMessages.groupId], {

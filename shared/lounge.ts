@@ -60,6 +60,32 @@ export interface RoomPin {
   pinnedAt: string;
 }
 
+/** A quiet room gets a question from Destira after this long with nobody talking... */
+export const STARTER_QUIET_HOURS = 24;
+/** ...but never more often than this. */
+export const STARTER_GAP_HOURS = 48;
+/** Rooms smaller than this are left alone (two people don't need prompting). */
+export const STARTER_MIN_MEMBERS = 3;
+/** Questions Destira asks quiet rooms, local ones first. */
+export const ROOM_STARTERS: string[] = [
+  "What's the best braai spot you know in your area?",
+  "Sadza with what? Settle it once and for all.",
+  "What song is on repeat for you this week?",
+  "Best place in town for a first date, and why?",
+  "What's one thing you'd show a visitor in your city?",
+  "Weekend plans? Big, small or none at all?",
+  "What's a local spot more people should know about?",
+  "What's the best advice an elder ever gave you?",
+  "Kombi, car or walking: how do you get around, and any stories?",
+  "What are you looking forward to this month?",
+];
+/** Lines a new member can start with, so the first message is one tap away. */
+export const FIRST_LINES = ["Hi everyone 👋", "Hey! I'm new here 🙂", "What's everyone up to today?"];
+/** "Wave" at someone who just joined, for this long after they did. */
+export const WAVE_WINDOW_DAYS = 3;
+/** Message kinds that aren't people talking: they don't count as unread or as a room's latest message. */
+export const NOTICE_KINDS = ["system"] as const;
+
 /** "Farai is typing", "Farai and Tino are typing", "Several people are typing". */
 export function typingLine(names: string[]): string | null {
   if (names.length === 0) return null;
@@ -120,6 +146,8 @@ export interface RoomPostingState {
   rulesText: string | null;
   /** False when the room has rules this member hasn't agreed to yet. */
   rulesAccepted: boolean;
+  /** Whether they've ever said anything here (new members get suggested first lines). */
+  hasPosted?: boolean;
 }
 
 // Game nights and voice notes (Part J, chunk 3).
