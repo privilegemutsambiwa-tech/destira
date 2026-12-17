@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import { Flag, Heart, Loader2 } from "lucide-react";
-import { CrownBadge } from "@/components/crown-badge";
+import { CrownBadge, CrownPlaque, useIsCrown } from "@/components/crown-badge";
 import { IntroduceButton } from "@/components/crown-intro";
 import { DetailChips } from "@/components/detail-chips";
 import { WhyYouMightClick, useClickReasons } from "@/components/why-click";
@@ -78,6 +78,9 @@ export default function ProfileView({ params, userId: userIdProp, preview = fals
   const [answerDrafts, setAnswerDrafts] = useState<Record<number, string>>({});
   const [savingAnswerId, setSavingAnswerId] = useState<number | null>(null);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  // A Crown member's whole profile is shown in the black-and-gold palette
+  // (index.css .vf-crown), whatever the viewer's theme.
+  const isCrownMember = useIsCrown(userId);
   const [confirm, setConfirm] = useState<"block" | "report" | null>(null);
   useBackToClose(!!confirm, () => setConfirm(null));
 
@@ -316,7 +319,12 @@ export default function ProfileView({ params, userId: userIdProp, preview = fals
       >
         <div
           className={`shrink-0 overflow-hidden bg-vf-surface2 w-[120px] lg:w-[196px] ${portraitUrl ? "cursor-pointer" : ""}`}
-          style={{ aspectRatio: "4 / 5", borderRadius: "12px", boxShadow: "0 18px 50px rgba(0,0,0,.55)", outline: "4px solid #0C0910" }}
+          style={{
+            aspectRatio: "4 / 5",
+            borderRadius: "12px",
+            boxShadow: isCrownMember ? "0 0 0 3px #E9B949, 0 0 0 7px #0D0A08, 0 18px 50px rgba(233,185,73,.3)" : "0 18px 50px rgba(0,0,0,.55)",
+            outline: isCrownMember ? undefined : "4px solid #0C0910",
+          }}
           onClick={() => portraitUrl && setLightboxIndex(portraitLightboxIndex)}
           role={portraitUrl ? "button" : undefined}
           tabIndex={portraitUrl ? 0 : undefined}
@@ -345,14 +353,21 @@ export default function ProfileView({ params, userId: userIdProp, preview = fals
             text here when a cover existed made the name unreadable in light
             mode.) */}
         <div className="mt-3 lg:mt-0 lg:pb-2 min-w-0">
+          {isCrownMember && (
+            <div className="mb-2.5 flex justify-center lg:justify-start">
+              <CrownPlaque label="Crown member · checked by Destira" />
+            </div>
+          )}
           {meta && (
             <div className={`${EYEBROW} mb-1.5`}>
               {meta}
             </div>
           )}
           <h1 className="font-display font-normal leading-[1.02] tracking-[-0.01em] text-[clamp(36px,8vw,60px)] text-vf-text" data-testid="text-profile-view-name">
-            {name}
-            {profile.age ? <span>, {profile.age}</span> : null}
+            <span className={isCrownMember ? "vf-crown-name" : undefined}>
+              {name}
+              {profile.age ? <span>, {profile.age}</span> : null}
+            </span>
             <span className="inline-block align-middle ml-3">
               <CrownBadge userId={userId} size={30} />
             </span>
@@ -715,7 +730,11 @@ export default function ProfileView({ params, userId: userIdProp, preview = fals
 
   return (
     <ViewShell preview={preview}>
-      <div className="flex flex-col gap-8">
+      <div
+        className={isCrownMember ? "vf-crown vf-crown-frame flex flex-col gap-8 rounded-[28px] p-3 sm:p-5 -mx-1 sm:mx-0" : "flex flex-col gap-8"}
+        style={isCrownMember ? { background: "linear-gradient(hsl(var(--vf-ink)), hsl(var(--vf-ink))) padding-box, var(--vf-crown-metal) border-box" } : undefined}
+        data-crown={isCrownMember || undefined}
+      >
         {Header}
         {StatusStrip}
         {!preview && <WingmanNote candidateId={userId} />}
