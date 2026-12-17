@@ -68,6 +68,8 @@ export function registerChatRequestsRoutes(app: Express) {
         `${senderNickname} wants to chat privately with you`);
       res.status(201).json(chatReq);
     } catch (e) {
+      // Logged so the console's Errors page shows the real reason, not just this message.
+      console.error("[chat] Failed to create chat request", e);
       res.status(500).json({ message: "Failed to create chat request" });
     }
   });
@@ -88,6 +90,8 @@ export function registerChatRequestsRoutes(app: Express) {
       }));
       res.json(enriched);
     } catch (e) {
+      // Logged so the console's Errors page shows the real reason, not just this message.
+      console.error("[chat] Failed to fetch chat requests", e);
       res.status(500).json({ message: "Failed to fetch chat requests" });
     }
   });
@@ -121,6 +125,8 @@ export function registerChatRequestsRoutes(app: Express) {
       await storage.createNotification(chatReq.requesterId, "chat_request_declined", "Chat Request Declined", "Your private chat request was declined.");
       res.json({ status: "declined" });
     } catch (e) {
+      // Logged so the console's Errors page shows the real reason, not just this message.
+      console.error("[chat] Failed to process chat request", e);
       res.status(500).json({ message: "Failed to process chat request" });
     }
   });
@@ -133,6 +139,8 @@ export function registerChatRequestsRoutes(app: Express) {
       const media = await storage.getMediaMessages(parseInt(req.params.id));
       res.json(media);
     } catch (e) {
+      // Logged so the console's Errors page shows the real reason, not just this message.
+      console.error("[chat] Failed to fetch media", e);
       res.status(500).json({ message: "Failed to fetch media" });
     }
   });
@@ -148,6 +156,8 @@ export function registerChatRequestsRoutes(app: Express) {
       const deleted = await storage.deleteMessageForEveryone(msg.id);
       res.json(deleted);
     } catch (e) {
+      // Logged so the console's Errors page shows the real reason, not just this message.
+      console.error("[chat] Failed to delete message", e);
       res.status(500).json({ message: "Failed to delete message" });
     }
   });
@@ -208,6 +218,8 @@ export function registerChatRequestsRoutes(app: Express) {
       }));
       res.json(enriched);
     } catch (e) {
+      // Logged so the console's Errors page shows the real reason, not just this message.
+      console.error("[chat] Failed to fetch enriched messages", e);
       res.status(500).json({ message: "Failed to fetch enriched messages" });
     }
   });
