@@ -49,6 +49,21 @@ describe("reloading once", () => {
     expect(settled).not.toHaveBeenCalled();
   });
 
+  it("an import Vite resolved with nothing (its preload error started the reload) waits too", async () => {
+    // Vite's preload helper returns undefined once vite:preloadError was
+    // prevented; reading .default from it crashed the screen.
+    const load = withStaleBuildReload(() => Promise.resolve(undefined as unknown as { default: () => null }));
+    const settled = vi.fn();
+    load().then(settled, settled);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(settled).not.toHaveBeenCalled();
+  });
+
+  it("a screen that loads resolves as usual", async () => {
+    const screen = { default: () => null };
+    await expect(withStaleBuildReload(() => Promise.resolve(screen))()).resolves.toBe(screen);
+  });
+
   it("a real error in a screen still rejects", async () => {
     const load = withStaleBuildReload(() => Promise.reject(new Error("boom")));
     await expect(load()).rejects.toThrow("boom");
