@@ -102,7 +102,7 @@ export default function AdminFunnel() {
               return (
                 <div key={s.key} style={{ display: "grid", gridTemplateColumns: "150px 1fr 110px", alignItems: "center", gap: 12, padding: "6px 0" }} title={`${s.label}: ${n}. ${s.hint}`}>
                   <div style={{ fontSize: 13, color: TEXT }}>{s.label}</div>
-                  <div style={{ height: 18, background: "rgba(255,255,255,0.04)", borderRadius: 4, overflow: "hidden" }}>
+                  <div style={{ height: 18, background: "rgba(var(--c-fg-rgb),0.04)", borderRadius: 4, overflow: "hidden" }}>
                     <div style={{ width: `${Math.max(n > 0 ? 1 : 0, (n / max) * 100)}%`, height: "100%", background: EMBER, borderRadius: "0 4px 4px 0" }} />
                   </div>
                   <div style={{ ...MONO, fontSize: 13, color: TEXT, textAlign: "right" }}>

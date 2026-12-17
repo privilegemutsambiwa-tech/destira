@@ -70,7 +70,7 @@ export default function AdminMembers({ id }: { id?: string }) {
               <button
                 key={m.userId}
                 onClick={() => setLocation(`/console/members/${m.userId}`)}
-                style={{ display: "flex", width: "100%", gap: 12, alignItems: "baseline", padding: "10px 14px", borderTop: `1px solid ${LINE}`, background: m.userId === id ? "rgba(255,255,255,.04)" : "transparent", color: TEXT, textAlign: "left", cursor: "pointer", border: "none", borderBottom: "none" }}
+                style={{ display: "flex", width: "100%", gap: 12, alignItems: "baseline", padding: "10px 14px", borderTop: `1px solid ${LINE}`, background: m.userId === id ? "rgba(var(--c-fg-rgb),.04)" : "transparent", color: TEXT, textAlign: "left", cursor: "pointer", border: "none", borderBottom: "none" }}
                 data-testid={`member-result-${m.userId}`}
               >
                 <span style={{ fontSize: 14, fontWeight: 600, minWidth: 160 }}>{m.name ?? "No profile"}</span>
