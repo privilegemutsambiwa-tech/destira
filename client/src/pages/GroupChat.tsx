@@ -39,6 +39,7 @@ import { SwipeReplyRow } from "@/components/swipe-reply-row";
 import { mentionHandle } from "@shared/lounge";
 import { MemberCardSheet, type RoomMemberCard } from "@/components/group-chat/member-card";
 import { PinnedBar, TypingLine, canEdit, useEditRoomMessage, useRoomPins, useRoomPresence } from "@/components/group-chat/room-live";
+import { FirstLines, JoinLine, PromptCard, canWave, isNotice } from "@/components/group-chat/room-welcome";
 
 export default function GroupChatPage({ params }: { params?: { groupId?: string } }) {
   const groupId = Number(params?.groupId);
@@ -106,6 +107,21 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
   const presence = useRoomPresence(groupId, !!group?.isMember);
   const pins = useRoomPins(groupId, !!group?.isMember);
   const editMessage = useEditRoomMessage(groupId);
+  // Waving at someone who just joined: a welcome that @mentions them, so
+  // they hear about it, as a reply to the "joined" line.
+  const wave = async (joinLine: any) => {
+    haptic.tick();
+    try {
+      await sendMessage.mutateAsync({ content: `👋 Welcome, @${mentionHandle(joinLine.nickname)}!`, contentType: "text", replyToMessageId: joinLine.id });
+    } catch (error: any) {
+      toast({ title: "Couldn't wave", description: error?.message, variant: "destructive" });
+    }
+  };
+  const answersTo = useMemo(() => {
+    const n = new Map<number, number>();
+    for (const m of (messages as any[] | undefined) ?? []) if (m.replyToMessageId) n.set(m.replyToMessageId, (n.get(m.replyToMessageId) ?? 0) + 1);
+    return n;
+  }, [messages]);
   const startEdit = (msg: any) => {
     setActiveMessageId(null);
     setReplyTo(null);
@@ -341,6 +357,8 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
     try {
       await sendMessage.mutateAsync(payload);
       slow.sent();
+      // Said something: the suggested first lines can go.
+      queryClient.setQueryData([`/api/groups/${groupId}/posting`], (p: any) => (p ? { ...p, hasPosted: true } : p));
     } catch (error: any) {
       if (isConnectionError(error)) {
         enqueue("group", groupId, text, payload.replyToMessageId);
@@ -523,7 +541,7 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
             const isMe = msg.userId === user?.id;
             const prevMsg = idx > 0 ? messages[idx - 1] : null;
             const showDate = idx === 0 || !isSameDay(prevMsg!.createdAt, msg.createdAt);
-            const groupedWithPrev = !!prevMsg && !showDate && prevMsg.userId === msg.userId && isSameDay(prevMsg.createdAt, msg.createdAt);
+            const groupedWithPrev = !!prevMsg && !showDate && !isNotice(prevMsg) && prevMsg.userId === msg.userId && isSameDay(prevMsg.createdAt, msg.createdAt);
             const isDeleted = msg.isDeletedByAdmin || msg.deletedForEveryone;
             const repliedMsg = msg.replyToMessageId ? messagesMap[msg.replyToMessageId] : null;
 
@@ -533,7 +551,8 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
             });
 
             const initials = (msg.nickname || "?")[0]?.toUpperCase();
-            const joinedHere = !msg.beforeJoin && !!prevMsg?.beforeJoin;
+            // Your own "joined" line says it already.
+            const joinedHere = !msg.beforeJoin && !!prevMsg?.beforeJoin && !(msg.contentType === "system" && msg.userId === user?.id);
 
             return (
               <div key={msg.id}>
@@ -557,6 +576,11 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
                   </div>
                 )}
 
+                {msg.contentType === "system" ? (
+                  <JoinLine msg={msg} mine={msg.userId === user?.id} wave={!!isMember && canWave(msg, user?.id, messages as any[])} onWave={() => void wave(msg)} />
+                ) : msg.contentType === "prompt" ? (
+                  <PromptCard msg={msg} answers={answersTo.get(msg.id) ?? 0} onAnswer={() => (isMember ? startReply(msg) : undefined)} />
+                ) : (
                 <SwipeReplyRow enabled={!!isMember && !isDeleted && !msg.pending} onReply={() => startReply(msg)}>
                 <div
                   id={`msg-${msg.id}`}
@@ -836,6 +860,7 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
                   </div>
                 </div>
                 </SwipeReplyRow>
+                )}
               </div>
             );
           })
@@ -923,6 +948,9 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
         )}
         {isMember && <MentionPicker members={roomMembers as any} meId={user?.id} input={input} onPick={setInput} />}
         {isMember && presence.typing.length > 0 && <TypingLine names={presence.typing} />}
+        {isMember && posting?.rulesAccepted && posting.hasPosted === false && !input && !editing && !replyTo && (
+          <FirstLines onPick={(line) => { setInput(line); requestAnimationFrame(() => inputRef.current?.focus()); }} />
+        )}
         {isMember && posting?.rulesAccepted && !posting.mutedUntil && <SlowModeLine seconds={slow.seconds} left={slow.left} />}
         <div className="vf-composer p-3">
           {groupLoading ? (

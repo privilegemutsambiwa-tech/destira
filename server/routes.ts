@@ -39,6 +39,7 @@ import { registerWingmanRoutes } from "./friends/wingman";
 import { registerLoungeDiscoveryRoutes } from "./lounge-discovery";
 import { registerLoungeModerationRoutes } from "./lounge-moderation";
 import { registerRoomLiveRoutes } from "./room-live";
+import { startRoomStarterSweep } from "./room-welcome";
 import { registerGameNightRoutes, startGameNightSweep } from "./game-nights";
 import { registerRoomVoiceRoutes } from "./room-voice";
 import { registerEventDoorRoutes, startClicksSweep } from "./event-door";
@@ -140,6 +141,7 @@ export async function registerRoutes(
   registerLoungeDiscoveryRoutes(app, getUserId);
   registerLoungeModerationRoutes(app, getUserId);
   registerRoomLiveRoutes(app, getUserId);
+  startRoomStarterSweep();
   // Lounge: scheduled game nights and voice notes in rooms (Part J).
   registerGameNightRoutes(app, getUserId);
   startGameNightSweep();

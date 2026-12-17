@@ -10,6 +10,7 @@ import * as gate from "../gate";
 import * as groupInvite from "../group-invite";
 import * as safety from "../safety";
 import { notifyRoomMessage } from "../lounge-discovery";
+import { announceJoin } from "../room-welcome";
 import { denyIfCantPost } from "../lounge-moderation";
 import { getUserId } from "./shared";
 
@@ -150,6 +151,7 @@ export function registerGroupsRoutes(app: Express) {
       const joinerProfile = await storage.getProfile(userId);
       const nickname = joinerProfile?.groupNickname || fallbackNickname;
       const member = await storage.joinGroup(groupId, userId, nickname);
+      await announceJoin(groupId, userId, nickname);
       res.json(member);
     } catch (e) {
       res.status(500).json({ message: "Failed to join group" });
@@ -204,6 +206,7 @@ export function registerGroupsRoutes(app: Express) {
         const fallbackNickname = `${adjectives[Math.floor(Math.random() * adjectives.length)]} ${nouns[Math.floor(Math.random() * nouns.length)]}`;
         const approvedNickname = joinerProfile?.groupNickname || fallbackNickname;
         await storage.joinGroup(groupId, processed.userId, approvedNickname);
+        await announceJoin(groupId, processed.userId, approvedNickname);
       }
       res.json(processed);
     } catch (e) {
@@ -296,6 +299,7 @@ export function registerGroupsRoutes(app: Express) {
       const fallbackNickname = `${adjectives[Math.floor(Math.random() * adjectives.length)]} ${nouns[Math.floor(Math.random() * nouns.length)]}`;
       const inviteNickname = inviteJoinerProfile?.groupNickname || fallbackNickname;
       const member = await storage.joinGroup(link.groupId, userId, inviteNickname);
+      await announceJoin(link.groupId, userId, inviteNickname);
       res.json({ ...member, groupId: link.groupId, groupName: inviteGroup.name });
     } catch (e) {
       res.status(500).json({ message: "Failed to join via invite" });

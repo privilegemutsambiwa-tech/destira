@@ -39,6 +39,13 @@ async function slowWait(group: Group, userId: string): Promise<number> {
   return Math.max(0, Math.ceil(s - Number(last.ago)));
 }
 
+async function hasPosted(groupId: number, userId: string): Promise<boolean> {
+  const [row] = await db.select({ id: groupMessages.id }).from(groupMessages)
+    .where(and(eq(groupMessages.groupId, groupId), eq(groupMessages.userId, userId), ne(groupMessages.contentType, "system")))
+    .limit(1);
+  return !!row;
+}
+
 export async function postingState(group: Group, m: GroupMember): Promise<RoomPostingState> {
   const mod = isMod(m.role);
   const paused = !mod && m.mutedUntil && new Date(m.mutedUntil) > new Date() ? new Date(m.mutedUntil).toISOString() : null;
@@ -49,6 +56,7 @@ export async function postingState(group: Group, m: GroupMember): Promise<RoomPo
     mutedUntil: paused,
     rulesText: group.rulesText?.trim() || null,
     rulesAccepted: mod || !group.rulesText?.trim() || !!m.rulesAcceptedAt,
+    hasPosted: await hasPosted(group.id, m.userId),
   };
 }
 

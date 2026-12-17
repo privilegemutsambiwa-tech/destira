@@ -1,6 +1,7 @@
 // Lounge rooms: polls, games, reactions, room pictures and search.
 // Split out of server/routes.ts; registered in the same order as before.
 import type { Express } from "express";
+import { announceJoin } from "../room-welcome";
 import { storage } from "../storage";
 import { and } from "drizzle-orm";
 import { putObject, generateFilename } from "../storage/objectStorage";
@@ -393,6 +394,7 @@ export function registerGroupExtrasRoutes(app: Express) {
       const targetProfile = await storage.getProfile(targetUserId);
       const nickname = targetProfile?.groupNickname || targetProfile?.displayName || "Anonymous";
       const member = await storage.joinGroup(groupId, targetUserId, nickname);
+      await announceJoin(groupId, targetUserId, nickname);
       await storage.createNotification(targetUserId, "group_added", "Added to Group", `You've been added to "${group.name}"`);
       res.status(201).json(member);
     } catch (e) {
