@@ -8,7 +8,7 @@ import { BILLING_PERIODS, periodPriceCents, type BillingPeriod } from '@shared/e
 const PAID = [
   { tier: 'spark', name: 'Destira Spark', description: 'See who asked to meet you, plus more room to explore.' },
   { tier: 'flame', name: 'Destira Flame', description: 'The full twin-to-twin transcript every time, and host your own events.' },
-  { tier: 'ember', name: 'Destira Ember', description: 'Nothing counts down — unlimited likes, interviews, groups and events.' },
+  { tier: 'ember', name: 'Destira Ember', description: 'Nothing counts down: unlimited likes, interviews and groups, and up to 10 events a week.' },
 ] as const;
 
 // Stripe's `recurring` shape per billing period. 6-month isn't a native

@@ -37,6 +37,9 @@ export interface TierLimits {
   groupsCreatedMax: number | null;
   /** host your own events */
   canHostEvent: boolean;
+  /** events you can put up (live or in review) per rolling 7 days. Crown
+   *  members have no limit (server/events.ts hostWeeklyLimit). */
+  hostEventsPerWeek: number;
   /** see the names/profiles of people who viewed or liked your story (not just the count) */
   seeStoryEngagers: boolean;
   /** replies you can post to other people's stories per rolling 7 days; null = no limit.
@@ -69,6 +72,7 @@ export const LIMITS: Record<Tier, TierLimits> = {
     groupsMax: 3,
     groupsCreatedMax: 0,
     canHostEvent: false,
+    hostEventsPerWeek: 0,
     seeStoryEngagers: false,
     storyRepliesPerWeek: 0,
     groupChatRequestsPerWeek: 0,
@@ -87,6 +91,7 @@ export const LIMITS: Record<Tier, TierLimits> = {
     groupsMax: 8,
     groupsCreatedMax: 0,
     canHostEvent: false,
+    hostEventsPerWeek: 0,
     seeStoryEngagers: true,
     storyRepliesPerWeek: 20,
     groupChatRequestsPerWeek: 5,
@@ -105,6 +110,7 @@ export const LIMITS: Record<Tier, TierLimits> = {
     groupsMax: 20,
     groupsCreatedMax: 3,
     canHostEvent: true,
+    hostEventsPerWeek: 3,
     seeStoryEngagers: true,
     storyRepliesPerWeek: 60,
     groupChatRequestsPerWeek: 20,
@@ -123,6 +129,7 @@ export const LIMITS: Record<Tier, TierLimits> = {
     groupsMax: null,
     groupsCreatedMax: null,
     canHostEvent: true,
+    hostEventsPerWeek: 10,
     seeStoryEngagers: true,
     storyRepliesPerWeek: null,
     groupChatRequestsPerWeek: null,
@@ -226,7 +233,7 @@ export const PLAN_CARDS: PlanCard[] = [
     pitch: "Read the whole conversation your twins had, and start hosting your own events.",
     gets: [
       "The full twin‑to‑twin transcript, every time",
-      "Host your own events",
+      `Host up to ${LIMITS.flame.hostEventsPerWeek} events a week`,
       `${LIMITS.flame.superLikesPerWeek} super likes a week, and unlimited rewinds`,
       `${LIMITS.flame.dailyLikes} likes a day`,
       `${LIMITS.flame.weeklyInterviews} interviews a week`,
@@ -240,13 +247,13 @@ export const PLAN_CARDS: PlanCard[] = [
     tier: "ember",
     name: "Ember",
     priceCents: LIMITS.ember.priceCents,
-    pitch: "Nothing counts down — unlimited likes, interviews, rooms and events.",
+    pitch: "Nothing counts down: unlimited likes, interviews and rooms, and up to 10 events a week.",
     gets: [
       "Unlimited likes",
       "Unlimited interviews",
       "Unlimited rooms, hosted or joined",
       "The full transcript, every time",
-      "Host your own events",
+      `Host up to ${LIMITS.ember.hostEventsPerWeek} events a week`,
       `${LIMITS.ember.superLikesPerWeek} super likes and ${LIMITS.ember.boostsPerWeek} boost a week`,
       "Unlimited video dates",
     ],

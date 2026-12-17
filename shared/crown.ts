@@ -31,7 +31,7 @@ export type CrownStatus = "applied" | "approved" | "declined" | "active" | "revo
  *  something you already get. */
 export const CROWN_PERKS: { title: string; detail: string; status: "live" | "soon" }[] = [
   { title: "The crown, on your profile", detail: "A crown and a gold frame wherever people see you: Discover, likes, chats and events.", status: "live" },
-  { title: "Everything in Ember", detail: "Unlimited likes, whole twin transcripts, see who likes you, host events.", status: "live" },
+  { title: "Everything in Ember", detail: "Unlimited likes, whole twin transcripts, see who likes you, and host as many events as you like.", status: "live" },
   { title: "Verified, by people", detail: "Every Crown member is checked by the Destira team. That's what the crown means.", status: "live" },
   { title: "Crown Spotlight", detail: "Shown near the top for people who fit you, once a day each, never past anyone's filters.", status: "live" },
   { title: "Direct introductions", detail: "Send a short note with a like to anyone who fits you, as many as you like. They choose; declining is silent.", status: "live" },
