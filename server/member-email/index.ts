@@ -394,7 +394,7 @@ function plan(members: Member[], ctx: WeekContext, settings: MemberEmailSettings
       if (steps.length > 0) {
         if (add("finish_profile", "finish_profile", T.finishProfileEmail(ctxFor(m, "finish_profile"), {
           steps,
-          rewardLine: "Finish your first-day checklist in the app and you'll also unlock 7 more days of Flame.",
+          rewardLine: "Finish your first-day checklist in the app and you'll also unlock 7 days of Flame.",
         }))) continue;
       }
     }
@@ -539,7 +539,7 @@ export async function previewFor(userId: string, kind: MemberEmailKind, now = ne
       const steps = profileSteps(m);
       return T.finishProfileEmail(c, {
         steps: steps.length ? steps : [{ title: "Add a photo", detail: "People say yes to a face.", href: `${o}/photos` }],
-        rewardLine: "Finish your first-day checklist in the app and you'll also unlock 7 more days of Flame.",
+        rewardLine: "Finish your first-day checklist in the app and you'll also unlock 7 days of Flame.",
       });
     }
     case "likes_waiting":

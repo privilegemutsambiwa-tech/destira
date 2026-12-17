@@ -1,11 +1,11 @@
 // "Your first day on Destira": five small actions that turn a fresh account
 // into one that gets something back (a photo, answers, a lounge, an event, a
-// first like), and a real reward for finishing them: 7 more days of Flame.
+// first like), and a real reward for finishing them: 7 days of Flame.
 //
 // Reward rules (idempotent: first_day_rewards has one row per member, ever):
-//   - on the signup Flame trial (still running or lapsed): extend it 7 days
+//   - on a Flame trial (still running or lapsed): extend it 7 days
 //     from whichever is later, now or its current end
-//   - no subscription at all: start a 7-day Flame trial
+//   - no subscription at all (new signups start on Free): start a 7-day Flame trial
 //   - on a paid plan: nothing to extend; the claim is still recorded
 import { db } from "./db";
 import {
@@ -61,7 +61,7 @@ export async function getFirstDayState(userId: string): Promise<FirstDayState> {
     doneCount,
     allDone: doneCount === steps.length,
     claimed: !!claim,
-    rewardLabel: `${REWARD_DAYS} more days of Flame`,
+    rewardLabel: `${REWARD_DAYS} days of Flame`,
   };
 }
 

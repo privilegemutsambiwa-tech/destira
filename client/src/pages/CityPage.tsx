@@ -98,7 +98,7 @@ export default function CityPage({ params }: { params: { city: string } }) {
 
             {!user && (
               <section className="py-8 flex flex-col items-start gap-4">
-                <h2 className="vf-h2">Free to join, with a month of Flame on us.</h2>
+                <h2 className="vf-h2">Free to join. Upgrade when you want more.</h2>
                 <SignupButtons testId="city-bottom" />
               </section>
             )}

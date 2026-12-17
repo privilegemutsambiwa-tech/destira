@@ -1,5 +1,5 @@
 // "Your first day on Destira": five steps that turn a fresh account into one
-// that gets something back, with a real reward for finishing (7 more days of
+// that gets something back, with a real reward for finishing (7 days of
 // Flame). A chip in Discover's top bar; the steps open in a sheet. Hidden
 // once claimed, or for a few days after "Hide for a few days".
 import { useEffect, useState } from "react";
