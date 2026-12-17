@@ -19,6 +19,9 @@
 // composer and the keyboard (reported on a Samsung, Dec 2026).
 import { isNativeApp } from "./native";
 
+/** Fired on window when the space kept for the keyboard changes. */
+export const KEYBOARD_EVENT = "vf-keyboard";
+
 const TEXT_INPUT = /^(text|search|email|url|tel|password|number)$/;
 
 function isTextField(el: Element | null): el is HTMLElement {
@@ -98,7 +101,12 @@ export function initKeyboardOverlay() {
     root.classList.remove("vf-kb-overlay");
     root.style.removeProperty("--vf-kb");
     if (document.querySelector(".h-dvh")) window.scrollTo(0, 0);
+    announce();
   };
+  // Chats keep their newest message in view as the space changes
+  // (hooks/use-keyboard-scroll.ts); the page itself doesn't resize, so
+  // there's no resize event for them to hear.
+  const announce = () => requestAnimationFrame(() => window.dispatchEvent(new Event(KEYBOARD_EVENT)));
   const lift = (kb: number) => {
     root.style.setProperty("--vf-kb", `${Math.round(kb)}px`);
     root.classList.add("vf-kb-overlay");
@@ -106,6 +114,7 @@ export function initKeyboardOverlay() {
     // the page must not scroll too, or the composer rides up off the
     // keyboard (index.css gives only other pages room to scroll).
     if (fullHeight()) window.scrollTo(0, 0);
+    announce();
   };
   const fullHeight = () => !!document.querySelector(".h-dvh");
   // The field asked for its own scroll into view; on a chat that moves the
@@ -161,20 +170,31 @@ export function initKeyboardOverlay() {
   });
 
   // The keyboard can be put away with the back gesture while the field
-  // keeps its focus, and we're never told. On a chat, touching anything
-  // other than the field then lets it go (the space under the composer
-  // closes); tapping the field again brings the keyboard and the space back.
+  // keeps its focus, and we're never told. A plain tap on an empty part of
+  // a chat then lets the field go (the space under the composer closes);
+  // scrolling the messages, or tapping one, leaves the keyboard up, as in
+  // other chat apps. Tapping the field again brings the space back.
+  let down: { x: number; y: number; t: number; target: Element } | null = null;
   document.addEventListener("pointerdown", (e) => {
-    if (resizes || !root.classList.contains("vf-kb-overlay") && !isTextField(document.activeElement)) return;
+    down = null;
+    if (resizes) return;
     const target = e.target as Element;
     const el = document.activeElement;
     if (isTextField(el) && el === target) {
       if (!root.classList.contains("vf-kb-overlay")) schedule();
       return;
     }
-    if (!fullHeight() || !isTextField(el) || target.closest("form, button, [role=button], a")) return;
-    (el as HTMLElement).blur();
+    if (fullHeight() && isTextField(el)) down = { x: e.clientX, y: e.clientY, t: Date.now(), target };
   }, { capture: true });
+  document.addEventListener("pointerup", (e) => {
+    const d = down;
+    down = null;
+    if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 10 || Date.now() - d.t > 400) return;
+    if (d.target.closest("form, button, [role=button], a, input, textarea, [data-testid^='message-']")) return;
+    const el = document.activeElement;
+    if (isTextField(el)) (el as HTMLElement).blur();
+  }, { capture: true });
+  document.addEventListener("pointercancel", () => { down = null; }, { capture: true });
 
   document.addEventListener("focusout", () => {
     window.clearTimeout(check);
