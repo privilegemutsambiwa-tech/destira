@@ -10,10 +10,34 @@ import { CROWN_GRADIENT } from "@/components/crown-badge";
 type Perks = { crown: boolean; privateMode: boolean; introsSentToday: number };
 const MAX = 280;
 
-export function IntroduceButton({ targetId, name }: { targetId: string; name: string }) {
+/** "Introduce yourself": only a Crown member sees it. `gold` is the shiny
+ *  pill under the Discover dock, where it's seen on every card without
+ *  opening the full profile; `outline` is the quieter one on a profile.
+ *  `onSent` runs after a note goes, so Discover can move to the next card. */
+export function IntroduceButton({
+  targetId, name, variant = "outline", onSent,
+}: { targetId: string; name: string; variant?: "outline" | "gold"; onSent?: () => void }) {
   const { data: perks } = useQuery<Perks>({ queryKey: ["/api/crown/perks"], staleTime: 60_000 });
   const [open, setOpen] = useState(false);
   if (!perks?.crown) return null;
+  const first = (name || "").split(/\s+/)[0] || "them";
+  if (variant === "gold") {
+    return (
+      <>
+        <div className="flex justify-center mt-3">
+          <button
+            onClick={() => setOpen(true)}
+            className="vf-crown-plaque vf-press inline-flex items-center gap-2 h-10 px-4 rounded-full text-[13.5px] font-semibold"
+            data-testid="button-introduce-discover"
+          >
+            <Crown className="w-4 h-4" strokeWidth={2.4} />
+            Introduce yourself to {first}
+          </button>
+        </div>
+        {open && <IntroSheet targetId={targetId} name={name} onClose={() => setOpen(false)} onSent={onSent} />}
+      </>
+    );
+  }
   return (
     <>
       <button
@@ -25,12 +49,12 @@ export function IntroduceButton({ targetId, name }: { targetId: string; name: st
         <Crown className="w-4 h-4" style={{ color: "#E9B949" }} />
         Introduce yourself
       </button>
-      {open && <IntroSheet targetId={targetId} name={name} onClose={() => setOpen(false)} />}
+      {open && <IntroSheet targetId={targetId} name={name} onClose={() => setOpen(false)} onSent={onSent} />}
     </>
   );
 }
 
-function IntroSheet({ targetId, name, onClose }: { targetId: string; name: string; onClose: () => void }) {
+function IntroSheet({ targetId, name, onClose, onSent }: { targetId: string; name: string; onClose: () => void; onSent?: () => void }) {
   const qc = useQueryClient();
   const { toast } = useToast();
   const [note, setNote] = useState("");
@@ -42,6 +66,7 @@ function IntroSheet({ targetId, name, onClose }: { targetId: string; name: strin
       qc.invalidateQueries({ queryKey: ["/api/likes/outgoing"] });
       toast({ title: "Introduction sent", description: `${name} will see your note. If it's a yes, you'll match.` });
       onClose();
+      onSent?.();
     },
     // apiRequest errors read "409: {json}"; show the message only.
     onError: (e: any) => {

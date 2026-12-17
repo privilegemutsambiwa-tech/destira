@@ -33,6 +33,7 @@ import { DiscoverNotes } from "@/components/discover/notes";
 import { type FilterChip, getInitialFilter, DiscoverTopBar, BackToEveryone } from "@/components/discover/top-bar";
 import { ProfileCard } from "@/components/discover/profile-card";
 import { NextUp } from "@/components/discover/next-up";
+import { IntroduceButton } from "@/components/crown-intro";
 import { BlockReportDialog } from "@/components/discover/block-report-dialog";
 import { LikesUsedUp, DeckEmpty } from "@/components/discover/empty-states";
 import { DiscoverCardSkeleton } from "@/components/ui-vf/skeletons";
@@ -614,6 +615,22 @@ export default function Discover() {
         />
         </div>
 
+        {/* Crown only (renders nothing otherwise): a like with a short note,
+            right under the dock so it's seen on every card. */}
+        <IntroduceButton
+          variant="gold"
+          targetId={currentProfile.userId}
+          name={currentProfile.displayName || ""}
+          onSent={() => {
+            const id = currentProfile.userId;
+            likeDelivered(id);
+            setExitDir("right");
+            haptic.like();
+            if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+            setUndoPass(null);
+            handleNext(id);
+          }}
+        />
         <BoostControl perks={perks} onBoost={handleBoost} onBuy={() => setBuying("boost")} busy={boosting} />
         <div className="flex items-center justify-between px-1 mt-2 mb-8">
           <p className="vf-small text-vf-faint">
