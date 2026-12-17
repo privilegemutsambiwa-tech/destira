@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Crown as CrownIcon, MapPin, UtensilsCrossed } from "lucide-react";
 import { LayoutShell } from "@/components/layout-shell";
+import { BackButton } from "@/components/back-button";
 import { apiRequest } from "@/lib/queryClient";
 import type { CrownDinnerView, CrownTableMe } from "@shared/crown-table";
 import { CardsSkeleton } from "@/components/ui-vf/skeletons";
@@ -118,6 +119,7 @@ export default function CrownTablePage() {
   return (
     <LayoutShell>
       <div className="max-w-[460px] mx-auto pb-10" data-testid="page-crown-table">
+        <BackButton fallback="/crown" />
         <div className={EYEBROW}>Destira Crown</div>
         <h1 className="font-serif font-normal text-[30px] leading-[1.1] text-vf-text mt-2">Crown Table</h1>
         {isLoading || !data ? (

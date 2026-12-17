@@ -7,7 +7,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { CROWN_GRADIENT } from "@/components/crown-badge";
 
-type Perks = { crown: boolean; privateMode: boolean; introsLeft: number; introsPerDay: number };
+type Perks = { crown: boolean; privateMode: boolean; introsSentToday: number };
 const MAX = 280;
 
 export function IntroduceButton({ targetId, name }: { targetId: string; name: string }) {
@@ -24,14 +24,13 @@ export function IntroduceButton({ targetId, name }: { targetId: string; name: st
       >
         <Crown className="w-4 h-4" style={{ color: "#E9B949" }} />
         Introduce yourself
-        <span className="text-vf-faint text-[12.5px]">{perks.introsLeft} left today</span>
       </button>
-      {open && <IntroSheet targetId={targetId} name={name} left={perks.introsLeft} onClose={() => setOpen(false)} />}
+      {open && <IntroSheet targetId={targetId} name={name} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-function IntroSheet({ targetId, name, left, onClose }: { targetId: string; name: string; left: number; onClose: () => void }) {
+function IntroSheet({ targetId, name, onClose }: { targetId: string; name: string; onClose: () => void }) {
   const qc = useQueryClient();
   const { toast } = useToast();
   const [note, setNote] = useState("");
@@ -82,7 +81,7 @@ function IntroSheet({ targetId, name, left, onClose }: { targetId: string; name:
           data-testid="input-intro-note"
         />
         <div className="flex justify-between text-[12px] text-vf-faint mt-1">
-          <span>{left} of 3 left today</span>
+          <span>Crown only</span>
           <span>{note.length}/{MAX}</span>
         </div>
         {error && <p className="text-[13px] text-[#D0614A] mt-2" data-testid="text-intro-error">{error}</p>}
