@@ -39,7 +39,8 @@ import { SwipeReplyRow } from "@/components/swipe-reply-row";
 import { mentionHandle } from "@shared/lounge";
 import { MemberCardSheet, type RoomMemberCard } from "@/components/group-chat/member-card";
 import { PinnedBar, TypingLine, canEdit, useEditRoomMessage, useRoomPins, useRoomPresence } from "@/components/group-chat/room-live";
-import { HangoutBanner, HangoutBubble, MemberBadge, PlanHangoutSheet, useRoomHangouts } from "@/components/group-chat/room-hangouts";
+import { ReportsWaitingBar } from "@/components/group-chat/room-safety";
+import { HangoutBanner, HangoutBubble, HangoutClicksSheet, MemberBadge, PlanHangoutSheet, useRoomHangouts } from "@/components/group-chat/room-hangouts";
 import { FirstLines, JoinLine, PromptCard, RoomPeek, canWave, isNotice } from "@/components/group-chat/room-welcome";
 
 export default function GroupChatPage({ params }: { params?: { groupId?: string } }) {
@@ -111,6 +112,11 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
   const hangouts = useRoomHangouts(groupId, !!group?.isMember);
   const [planOpen, setPlanOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  // "Who did you click with?" for a hangout: from its chat card, or a push (?clicks=<id>).
+  const [clicksFor, setClicksFor] = useState<number | null>(() => {
+    const v = Number(new URLSearchParams(window.location.search).get("clicks"));
+    return Number.isFinite(v) && v > 0 ? v : null;
+  });
   const openPlan = () => {
     if (hangouts.data && !hangouts.data.canPlan) {
       toast({ title: hangouts.data.cantPlanBecause || "You can't plan a hangout here right now" });
@@ -525,6 +531,7 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
       )}
 
       {isMember && <GameNightBanner groupId={groupId} liveGameShown={!!liveGame} />}
+      <ReportsWaitingBar groupId={groupId} enabled={!!isMember && !!isAdmin} />
       {isMember && <HangoutBanner groupId={groupId} onOpen={(id) => { if (id) void jumpTo(id); }} />}
       {isMember && (
         <PinnedBar
@@ -717,7 +724,7 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
                           ) : msg.contentType === "poll" ? (
                             <PollBubble messageId={msg.id} groupId={groupId} />
                           ) : msg.contentType === "hangout" ? (
-                            <HangoutBubble msg={msg} groupId={groupId} />
+                            <HangoutBubble msg={msg} groupId={groupId} onClicks={setClicksFor} />
                           ) : msg.contentType === "game" ? (
                             <GameBubble messageId={msg.id} groupId={groupId} />
                           ) : msg.contentType === "voice" ? (
@@ -1117,6 +1124,11 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
 
       <PhotoSourceSheet open={showPhotoSource} onClose={() => setShowPhotoSource(false)} onFile={handleImageUpload} title="Send a photo" />
       <PollComposerDialog groupId={groupId} open={showPollDialog} onClose={() => setShowPollDialog(false)} />
+      <HangoutClicksSheet
+        hangoutId={isMember ? clicksFor : null}
+        place={hangouts.data?.hangouts.find((h) => h.id === clicksFor)?.place}
+        onOpenChange={(v) => { if (!v) setClicksFor(null); }}
+      />
       <PlanHangoutSheet
         groupId={groupId}
         open={planOpen}

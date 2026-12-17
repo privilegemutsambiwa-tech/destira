@@ -57,17 +57,34 @@ export function HostDoorLink({ eventId }: { eventId: number }) {
 
 /** After the event: pick, privately, who you'd like to see again. */
 export function EventClicksCard({ eventId }: { eventId: number }) {
-  const key = [`/api/events/${eventId}/clicks`];
+  return <ClicksCard base={`/api/events/${eventId}/clicks`} />;
+}
+
+/**
+ * "Who did you click with?" for anything people met at: an event
+ * (/api/events/:id/clicks) or a room hangout (/api/hangouts/:id/clicks).
+ * `bare` drops the card frame, for use inside a sheet.
+ */
+export function ClicksCard({ base, bare = false, emptyText }: { base: string; bare?: boolean; emptyText?: string }) {
+  const key = [base];
   const { data } = useQuery<EventClicks>({ queryKey: key });
   const qc = useQueryClient();
   const { toast } = useToast();
   const [busy, setBusy] = useState<string | null>(null);
-  if (!data || data.state !== "open" || !data.people.length) return null;
+  if (!data) return bare ? <Loader2 className="w-5 h-5 animate-spin text-vf-faint mx-auto my-6" /> : null;
+  if (data.state !== "open" || !data.people.length) {
+    if (!bare) return null;
+    const why = data.state === "before" ? `Picks open at ${dayHm(data.opensAt)}.`
+      : data.state === "closed" ? "Picks for this one have closed."
+      : data.state === "not_there" ? "Picks are for people who said they'd be there."
+      : emptyText ?? "Nobody here is looking for the same thing as you this time.";
+    return <p className="text-[14px] text-vf-muted py-4" data-testid="clicks-empty">{why}</p>;
+  }
 
   const pick = async (userId: string, kind: ClickKind | null) => {
     setBusy(userId);
     try {
-      const res = await fetch(`/api/events/${eventId}/clicks/${userId}`, {
+      const res = await fetch(`${base}/${userId}`, {
         method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind }),
       });
       const body = await res.json().catch(() => ({}));
@@ -82,9 +99,9 @@ export function EventClicksCard({ eventId }: { eventId: number }) {
   };
 
   return (
-    <section id="clicks" className="rounded-[20px] border border-vf-ember/30 bg-vf-ember/[0.04] p-4" data-testid="event-clicks">
-      <div className="font-serif text-[22px] leading-[1.15] text-vf-text">Who did you click with?</div>
-      <p className="text-[13px] text-vf-muted mt-1 leading-[1.5]">
+    <section id="clicks" className={bare ? "" : "rounded-[20px] border border-vf-ember/30 bg-vf-ember/[0.04] p-4"} data-testid="event-clicks">
+      {!bare && <div className="font-serif text-[22px] leading-[1.15] text-vf-text">Who did you click with?</div>}
+      <p className={`text-[13px] text-vf-muted leading-[1.5] ${bare ? "" : "mt-1"}`}>
         Private. If they pick you too, you'll both get a chat. Open until {dayHm(data.closesAt)}.
       </p>
       <div className="mt-3 flex flex-col gap-2">

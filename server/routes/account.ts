@@ -1,6 +1,7 @@
 // Blocking, reports, feedback, referrals, account and settings.
 // Split out of server/routes.ts; registered in the same order as before.
 import type { Express } from "express";
+import { recordRoomReport } from "../room-safety";
 import { storage } from "../storage";
 import { authStorage, hashPassword, verifyPassword } from "../replit_integrations/auth";
 import { db } from "../db";
@@ -95,6 +96,10 @@ export function registerAccountRoutes(app: Express) {
       // Auto-block so the reporter never has to see this person again — the
       // report persists independently of the block, and can't be undone by it.
       await storage.blockUser(reporterId, targetUserId).catch(() => {});
+      // A room message also goes to that room's own admins.
+      for (const ev of evidence.filter((e: any) => e.type === "group_message")) {
+        await recordRoomReport(reporterId, Number(ev.id), reason || null).catch((e) => console.error("[room-safety] report failed:", e));
+      }
       res.json({ success: true });
     } catch (err) {
       console.error("Report submission error:", err);

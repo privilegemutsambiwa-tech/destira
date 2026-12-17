@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { db } from "../../server/db";
 import { storage } from "../../server/storage";
-import { cancelHangout, hangoutsFor, planHangout, rsvpHangout, runHangoutReminders } from "../../server/room-hangouts";
-import { groupMembers, groups, roomHangouts } from "@shared/schema";
+import { cancelHangout, hangoutClicksFor, hangoutsFor, pickHangoutClick, planHangout, rsvpHangout, runHangoutClicksSweep, runHangoutReminders } from "../../server/room-hangouts";
+import { groupMembers, groups, matches, roomHangouts } from "@shared/schema";
 import { HANGOUT_UPCOMING_MAX, memberBadge } from "@shared/lounge";
 import { addMember, DAY } from "./fixtures";
 
@@ -83,13 +83,63 @@ describe("I'm in, calling it off and the reminder", () => {
     expect((await hangoutsFor(g.id, "hr-b"))!.canPlan).toBe(true);
   });
 
-  it("shows as on now after it starts, then drops off", async () => {
+  it("shows as on now after it starts, then as past on its card, then drops off", async () => {
     const g = await room("hn-a", []);
     const h = (await plan(g.id, "hn-a", 2)) as any;
     await db.update(roomHangouts).set({ startsAt: new Date(Date.now() - HOUR) }).where(eq(roomHangouts.id, h.id));
-    expect((await hangoutsFor(g.id, "hn-a"))!.hangouts[0]).toMatchObject({ onNow: true, canCancel: false });
+    expect((await hangoutsFor(g.id, "hn-a"))!.hangouts[0]).toMatchObject({ onNow: true, past: false, canCancel: false });
     await db.update(roomHangouts).set({ startsAt: new Date(Date.now() - 4 * HOUR) }).where(eq(roomHangouts.id, h.id));
+    // Alone there: nobody to pick.
+    expect((await hangoutsFor(g.id, "hn-a"))!.hangouts[0]).toMatchObject({ onNow: false, past: true, clicksOpen: false });
+    await db.update(roomHangouts).set({ startsAt: new Date(Date.now() - 8 * DAY) }).where(eq(roomHangouts.id, h.id));
     expect((await hangoutsFor(g.id, "hn-a"))!.hangouts).toHaveLength(0);
+  });
+});
+
+describe("who did you click with, after a hangout", () => {
+  it("opens two hours in for people who were going, and a mutual pick is one chat", async () => {
+    const g = await room("hc-a", []);
+    await addMember("hc-b", { gender: "woman", seekingGenders: ["men"], lookingFor: "both" });
+    await addMember("hc-c", { gender: "man", seekingGenders: ["women"], lookingFor: "love" });
+    await addMember("hc-d", { gender: "man", seekingGenders: ["women"], lookingFor: "both" });
+    for (const u of ["hc-b", "hc-c", "hc-d"]) await storage.joinGroup(g.id, u, u);
+    const h = (await plan(g.id, "hc-a", 2)) as any;
+    await rsvpHangout(h.id, "hc-b", true);
+    await rsvpHangout(h.id, "hc-c", true);
+
+    expect((await hangoutClicksFor(h.id, "hc-b"))!.state).toBe("before");
+    expect((await pickHangoutClick(h.id, "hc-b", "hc-c", "love"))).toMatchObject({ error: 409 });
+    await db.update(roomHangouts).set({ startsAt: new Date(Date.now() - 3 * HOUR) }).where(eq(roomHangouts.id, h.id));
+
+    // hc-d never said "I'm in".
+    expect((await hangoutClicksFor(h.id, "hc-d"))!.state).toBe("not_there");
+    const view = (await hangoutClicksFor(h.id, "hc-b"))!;
+    expect(view.state).toBe("open");
+    expect(view.people.map((p) => p.userId)).toContain("hc-c");
+    expect(view.people.find((p) => p.userId === "hc-c")).toMatchObject({ canLove: true, canFriends: false });
+    expect((await hangoutsFor(g.id, "hc-b"))!.hangouts[0].clicksOpen).toBe(true);
+    expect(await pickHangoutClick(h.id, "hc-b", "hc-d", "love")).toMatchObject({ error: 403 });
+    expect(await pickHangoutClick(h.id, "hc-c", "hc-b", "friends")).toMatchObject({ error: 403 });
+
+    expect(await pickHangoutClick(h.id, "hc-b", "hc-c", "love")).toEqual({ status: "picked" });
+    const r = (await pickHangoutClick(h.id, "hc-c", "hc-b", "love")) as any;
+    expect(r).toMatchObject({ status: "mutual", kind: "love" });
+    const [m] = await db.select().from(matches).where(eq(matches.id, r.matchId));
+    expect(m).toMatchObject({ status: "matched", kind: "love" });
+    expect(m.originNote).toMatch(/^You both met at Coffee at Sam Levy's, from Room hc-a/);
+    expect((await hangoutClicksFor(h.id, "hc-b"))!.people.find((p) => p.userId === "hc-c")!.matchId).toBe(r.matchId);
+
+    expect(await runHangoutClicksSweep()).toBeGreaterThanOrEqual(3);
+    expect(await runHangoutClicksSweep()).toBe(0);
+  });
+
+  it("isn't asked for a hangout that was called off", async () => {
+    const g = await room("hx-a", ["hx-b"]);
+    const h = (await plan(g.id, "hx-a", 2)) as any;
+    await rsvpHangout(h.id, "hx-b", true);
+    await cancelHangout(h.id, "hx-a");
+    await db.update(roomHangouts).set({ startsAt: new Date(Date.now() - 3 * HOUR) }).where(eq(roomHangouts.id, h.id));
+    expect((await hangoutClicksFor(h.id, "hx-b"))!.state).toBe("closed");
   });
 });
 

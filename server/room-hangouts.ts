@@ -3,19 +3,25 @@
 //   POST   /api/groups/:id/hangouts     { place, area?, note?, startsAt } a member plans one
 //   POST   /api/hangouts/:id/rsvp       { going } "I'm in" / "Can't make it"
 //   DELETE /api/hangouts/:id            the host or a room admin calls it off
+//   GET    /api/hangouts/:id/clicks     "Who did you click with?" afterwards
+//   POST   /api/hangouts/:id/clicks/:userId  { kind: "love" | "friends" | null }, private
 // Planning one posts a card in the chat and tells the room. Everyone who
-// said "I'm in" gets a reminder two hours before.
+// said "I'm in" gets a reminder two hours before, and afterwards picks
+// privately who they clicked with: a mutual pick becomes one chat.
 import type { Express, Request } from "express";
 import { and, eq, gt, inArray, ne, sql } from "drizzle-orm";
 import { db } from "./db";
-import { groupMembers, groupMessages, groups, roomHangoutRsvps, roomHangouts, type RoomHangoutRow } from "@shared/schema";
+import { groupMembers, groupMessages, groups, roomHangoutClicks, roomHangoutRsvps, roomHangouts, type RoomHangoutRow } from "@shared/schema";
+import type { ClickKind, EventClicks } from "@shared/event-door";
+import { blockedWith, clickCandidates, connectPair } from "./event-door";
 import {
-  HANGOUT_MAX_AHEAD_MS, HANGOUT_MIN_LEAD_MS, HANGOUT_NOTE_MAX, HANGOUT_ON_MS, HANGOUT_PLACE_MAX, HANGOUT_REMIND_MS,
+  HANGOUT_CLICKS_AFTER_MS, HANGOUT_CLICKS_OPEN_MS, HANGOUT_MAX_AHEAD_MS, HANGOUT_MIN_LEAD_MS, HANGOUT_NOTE_MAX, HANGOUT_ON_MS, HANGOUT_PLACE_MAX, HANGOUT_REMIND_MS,
   HANGOUT_UPCOMING_MAX, type RoomHangout, type RoomHangoutsView,
 } from "@shared/lounge";
 import { postingState } from "./lounge-moderation";
 import { notify } from "./push";
 import * as safety from "./safety";
+import { filterReason } from "./room-safety";
 
 const isMod = (role: string | null | undefined) => role === "owner" || role === "admin";
 /** Members read times in Harare time: "Sat 14:00". */
@@ -44,6 +50,16 @@ export async function ensureHangoutSchema(): Promise<void> {
     created_at timestamp DEFAULT now()
   )`);
   await db.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS room_hangout_rsvps_pair_idx ON room_hangout_rsvps (hangout_id, user_id)`);
+  await db.execute(sql`ALTER TABLE room_hangouts ADD COLUMN IF NOT EXISTS clicks_asked_at timestamp`);
+  await db.execute(sql`CREATE TABLE IF NOT EXISTS room_hangout_clicks (
+    id serial PRIMARY KEY,
+    hangout_id integer NOT NULL REFERENCES room_hangouts(id),
+    from_id varchar NOT NULL REFERENCES users(id),
+    to_id varchar NOT NULL REFERENCES users(id),
+    kind text NOT NULL,
+    created_at timestamp NOT NULL DEFAULT now()
+  )`);
+  await db.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS room_hangout_clicks_pair_idx ON room_hangout_clicks (hangout_id, from_id, to_id)`);
 }
 
 async function memberOf(groupId: number, userId: string) {
@@ -73,9 +89,9 @@ async function cantPlan(groupId: number, userId: string, now: number): Promise<s
 export async function hangoutsFor(groupId: number, viewerId: string, now = Date.now()): Promise<RoomHangoutsView | null> {
   const me = await memberOf(groupId, viewerId);
   if (!me) return null;
-  // Still to come or on now; called-off ones stay a day so their chat card can say so.
+  // Still to come, on now, or recent enough that picks are open (for its chat card).
   const rows = (await db.select().from(roomHangouts)
-    .where(and(eq(roomHangouts.groupId, groupId), gt(roomHangouts.startsAt, new Date(now - HANGOUT_ON_MS)))))
+    .where(and(eq(roomHangouts.groupId, groupId), gt(roomHangouts.startsAt, new Date(now - HANGOUT_CLICKS_AFTER_MS - HANGOUT_CLICKS_OPEN_MS)))))
     .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime());
   const ids = rows.map((h) => h.id);
   const rsvps = ids.length
@@ -89,6 +105,7 @@ export async function hangoutsFor(groupId: number, viewerId: string, now = Date.
     const going = rsvps.filter((r) => r.hangoutId === h.id && names.has(r.userId))
       .sort((a, b) => (a.userId === h.hostId ? -1 : b.userId === h.hostId ? 1 : new Date(a.createdAt!).getTime() - new Date(b.createdAt!).getTime()));
     const at = new Date(h.startsAt).getTime();
+    const imIn = going.some((r) => r.userId === viewerId);
     return {
       id: h.id,
       messageId: h.messageId,
@@ -101,8 +118,10 @@ export async function hangoutsFor(groupId: number, viewerId: string, now = Date.
       isHost: h.hostId === viewerId,
       going: going.length,
       goingNames: going.slice(0, 5).map((r) => names.get(r.userId)!),
-      imIn: going.some((r) => r.userId === viewerId),
-      onNow: h.status === "planned" && at <= now,
+      imIn,
+      onNow: h.status === "planned" && at <= now && at > now - HANGOUT_ON_MS,
+      past: at <= now - HANGOUT_ON_MS,
+      clicksOpen: imIn && going.length > 1 && clicksState(h, now) === "open",
       canCancel: h.status === "planned" && at > now && (h.hostId === viewerId || isMod(me.role)),
     };
   });
@@ -127,6 +146,8 @@ export async function planHangout(groupId: number, userId: string, body: any, no
   if (t > now + HANGOUT_MAX_AHEAD_MS) return { error: 400, message: "Up to 30 days ahead" };
 
   const me = (await memberOf(groupId, userId))!;
+  const filtered = await filterReason(groupId, me, [place, area, note].filter(Boolean).join(" \n "), now);
+  if (filtered) return { error: 422, message: filtered };
   const nickname = me.nickname || "Someone";
   const [msg] = await db.insert(groupMessages).values({
     groupId, userId, nickname, contentType: "hangout",
@@ -154,6 +175,96 @@ export async function planHangout(groupId: number, userId: string, body: any, no
 async function hangoutById(id: number) {
   const [h] = await db.select().from(roomHangouts).where(eq(roomHangouts.id, id));
   return h;
+}
+
+// ── who did you click with ─────────────────────────────────────────────
+
+function clicksState(h: RoomHangoutRow, now: number): "before" | "open" | "closed" {
+  if (h.status !== "planned") return "closed";
+  const opens = new Date(h.startsAt).getTime() + HANGOUT_CLICKS_AFTER_MS;
+  if (now < opens) return "before";
+  return now > opens + HANGOUT_CLICKS_OPEN_MS ? "closed" : "open";
+}
+
+/** Who said "I'm in" and is still in the room. */
+async function wentTo(h: RoomHangoutRow): Promise<Set<string>> {
+  const rows = await db.select({ userId: roomHangoutRsvps.userId }).from(roomHangoutRsvps)
+    .innerJoin(groupMembers, and(eq(groupMembers.groupId, h.groupId), eq(groupMembers.userId, roomHangoutRsvps.userId)))
+    .where(eq(roomHangoutRsvps.hangoutId, h.id));
+  return new Set(rows.map((r) => r.userId));
+}
+
+export async function hangoutClicksFor(id: number, userId: string, now = Date.now()): Promise<EventClicks | null> {
+  const h = await hangoutById(id);
+  if (!h || !(await memberOf(h.groupId, userId))) return null;
+  const opens = new Date(new Date(h.startsAt).getTime() + HANGOUT_CLICKS_AFTER_MS);
+  const base = { opensAt: opens.toISOString(), closesAt: new Date(opens.getTime() + HANGOUT_CLICKS_OPEN_MS).toISOString(), title: h.place, people: [] };
+  const went = await wentTo(h);
+  if (!went.has(userId)) return { ...base, state: "not_there" };
+  const state = clicksState(h, now);
+  if (state !== "open") return { ...base, state };
+  const blocked = await blockedWith(userId);
+  const ids = Array.from(went).filter((u) => u !== userId && !blocked.has(u));
+  const mine = await db.select({ toId: roomHangoutClicks.toId, kind: roomHangoutClicks.kind }).from(roomHangoutClicks)
+    .where(and(eq(roomHangoutClicks.hangoutId, id), eq(roomHangoutClicks.fromId, userId)));
+  const back = await db.select({ fromId: roomHangoutClicks.fromId }).from(roomHangoutClicks)
+    .where(and(eq(roomHangoutClicks.hangoutId, id), eq(roomHangoutClicks.toId, userId)));
+  return { ...base, state, people: await clickCandidates(userId, ids, mine, new Set(back.map((b) => b.fromId))) };
+}
+
+export async function pickHangoutClick(id: number, fromId: string, toId: string, kind: ClickKind | null, now = Date.now()) {
+  const view = await hangoutClicksFor(id, fromId, now);
+  if (!view) return { error: 404, message: "Not found" } as Fail;
+  if (view.state === "not_there") return { error: 403, message: "Picks are for people who said they'd be there." } as Fail;
+  if (view.state !== "open") return { error: 409, message: "Picks open two hours after the start and close a week later." } as Fail;
+  const them = view.people.find((p) => p.userId === toId);
+  if (!them) return { error: 403, message: "You can pick people who were going." } as Fail;
+  if (kind === "love" && !them.canLove) return { error: 403, message: "More is only for two people who are both here for it." } as Fail;
+  if (kind === "friends" && !them.canFriends) return { error: 403, message: "Friends is only for two people both here for friends." } as Fail;
+  if (!kind) {
+    await db.delete(roomHangoutClicks).where(and(eq(roomHangoutClicks.hangoutId, id), eq(roomHangoutClicks.fromId, fromId), eq(roomHangoutClicks.toId, toId)));
+    return { status: "removed" as const };
+  }
+  await db.insert(roomHangoutClicks).values({ hangoutId: id, fromId, toId, kind })
+    .onConflictDoUpdate({ target: [roomHangoutClicks.hangoutId, roomHangoutClicks.fromId, roomHangoutClicks.toId], set: { kind } });
+  const [back] = await db.select().from(roomHangoutClicks)
+    .where(and(eq(roomHangoutClicks.hangoutId, id), eq(roomHangoutClicks.fromId, toId), eq(roomHangoutClicks.toId, fromId)));
+  if (!back) return { status: "picked" as const };
+  const both: ClickKind = kind === "love" && back.kind === "love" ? "love" : "friends";
+  if (both === "friends" && !them.canFriends) return { status: "picked" as const };
+  const h = (await hangoutById(id))!;
+  const [room] = await db.select({ name: groups.name }).from(groups).where(eq(groups.id, h.groupId));
+  const note = `You both met at ${h.place}, from ${room?.name ?? "a Lounge room"}`;
+  const matchId = await connectPair(fromId, toId, both, note, `hangout-click-${id}`);
+  return { status: "mutual" as const, kind: both, matchId };
+}
+
+/** Once a hangout is over, asks everyone who was going (at least two of them). */
+export async function runHangoutClicksSweep(now = Date.now()): Promise<number> {
+  const due = await db.select().from(roomHangouts).where(and(
+    eq(roomHangouts.status, "planned"), sql`${roomHangouts.clicksAskedAt} IS NULL`,
+    sql`${roomHangouts.startsAt} <= ${new Date(now - HANGOUT_CLICKS_AFTER_MS)}`,
+    gt(roomHangouts.startsAt, new Date(now - 3 * 24 * 3600e3)),
+  ));
+  let asked = 0;
+  for (const h of due) {
+    const [claimed] = await db.update(roomHangouts).set({ clicksAskedAt: new Date(now) })
+      .where(and(eq(roomHangouts.id, h.id), sql`${roomHangouts.clicksAskedAt} IS NULL`)).returning({ id: roomHangouts.id });
+    if (!claimed) continue;
+    const went = Array.from(await wentTo(h));
+    if (went.length < 2) continue;
+    for (const userId of went) {
+      notify(userId, "lounge", {
+        type: "hangout_clicks",
+        title: "Who did you click with?",
+        body: `From ${h.place}. Pick privately: if they pick you too, you'll get a chat.`,
+        url: `/lounge/group/${h.groupId}?clicks=${h.id}`,
+        tag: `hangout-clicks-${h.id}`,
+      }).catch(() => {});
+      asked++;
+    }
+  }
+  return asked;
 }
 
 export async function rsvpHangout(id: number, userId: string, going: boolean, now = Date.now()): Promise<{ ok: true } | Fail> {
@@ -222,7 +333,10 @@ export async function runHangoutReminders(now = Date.now()): Promise<number> {
 let timer: NodeJS.Timeout | null = null;
 export function startHangoutReminders(): void {
   if (timer) return;
-  const tick = () => runHangoutReminders().catch((e) => console.error("[hangouts] reminders failed:", e));
+  const tick = () => {
+    runHangoutReminders().catch((e) => console.error("[hangouts] reminders failed:", e));
+    runHangoutClicksSweep().catch((e) => console.error("[hangouts] clicks sweep failed:", e));
+  };
   setTimeout(tick, 30_000);
   timer = setInterval(tick, 5 * 60_000);
 }
@@ -259,6 +373,33 @@ export function registerHangoutRoutes(app: Express, getUserId: (req: Request) =>
     const r = await rsvpHangout(num(req.params.id), userId, req.body?.going !== false);
     if ("error" in r) return res.status(r.error).json({ message: r.message });
     res.json(r);
+  });
+
+  app.get("/api/hangouts/:id/clicks", async (req, res) => {
+    const userId = getUserId(req);
+    if (!userId) return res.sendStatus(401);
+    try {
+      const out = await hangoutClicksFor(num(req.params.id), userId);
+      if (!out) return res.sendStatus(404);
+      res.set("Cache-Control", "no-store").json(out);
+    } catch (e) {
+      console.error("[hangouts] clicks failed:", e);
+      res.status(500).json({ message: "Something went wrong" });
+    }
+  });
+
+  app.post("/api/hangouts/:id/clicks/:userId", async (req, res) => {
+    const userId = getUserId(req);
+    if (!userId) return res.sendStatus(401);
+    const k = req.body?.kind;
+    try {
+      const r = await pickHangoutClick(num(req.params.id), userId, String(req.params.userId), k === "love" || k === "friends" ? k : null);
+      if ("error" in r) return res.status(r.error).json({ message: r.message });
+      res.json(r);
+    } catch (e) {
+      console.error("[hangouts] pick failed:", e);
+      res.status(500).json({ message: "Something went wrong" });
+    }
   });
 
   app.delete("/api/hangouts/:id", async (req, res) => {

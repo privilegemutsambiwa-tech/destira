@@ -1,6 +1,7 @@
 // Lounge rooms: create, join, invites, members and messages.
 // Split out of server/routes.ts; registered in the same order as before.
 import type { Express } from "express";
+import { denyIfFiltered } from "../room-safety";
 import { storage } from "../storage";
 import { and, inArray } from "drizzle-orm";
 import { db } from "../db";
@@ -503,6 +504,7 @@ export function registerGroupsRoutes(app: Express) {
         return res.status(403).json({ message: "Only admins can post media in this group" });
       }
       if (await denyIfCantPost(res, group, member)) return;
+      if (await denyIfFiltered(res, groupId, member, content)) return;
 
       let displayNickname = member.nickname;
       if (!displayNickname) {

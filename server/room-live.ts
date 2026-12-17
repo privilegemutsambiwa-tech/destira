@@ -19,6 +19,7 @@ import {
   type RoomPeekMessage, type RoomPin, type RoomPresence,
 } from "@shared/lounge";
 import * as safety from "./safety";
+import { denyIfFiltered } from "./room-safety";
 
 type Seen = { at: number; typingUntil: number; name: string };
 const presence = new Map<number, Map<string, Seen>>();
@@ -226,6 +227,7 @@ export function registerRoomLiveRoutes(app: Express, getUserId: (req: Request) =
         return res.status(400).json({ code: "too_late", message: `Messages can be edited for ${ROOM_EDIT_MINUTES} minutes after sending.` });
       }
       if (content === msg.content) return res.json({ ...msg, originalContent: null, mediaKey: null });
+      if (await denyIfFiltered(res, groupId, me, content)) return;
       if (await safety.blockIfHeld(res, userId)) return;
       const [saved] = await db.update(groupMessages)
         // The first version stays on the server for reports, never sent to clients.
