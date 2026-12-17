@@ -253,7 +253,7 @@ function InviteModal({ onClose, onInvited, myRole }: { onClose: () => void; onIn
         autoFocus
         value={email}
         onChange={(e) => setEmail(e.target.value)}
-        style={{ width: "100%", height: 34, borderRadius: 6, border: `1px solid ${LINE}`, background: "rgba(255,255,255,.04)", color: TEXT, fontSize: 13, padding: "0 10px", boxSizing: "border-box", marginBottom: 10 }}
+        style={{ width: "100%", height: 34, borderRadius: 6, border: `1px solid ${LINE}`, background: "rgba(var(--c-fg-rgb),.04)", color: TEXT, fontSize: 13, padding: "0 10px", boxSizing: "border-box", marginBottom: 10 }}
         data-testid="invite-email"
       />
       <select value={role} onChange={(e) => setRole(e.target.value as AdminRole)} style={{ width: "100%", height: 34, borderRadius: 6, border: `1px solid ${LINE}`, background: SURFACE, color: TEXT, fontSize: 13, padding: "0 8px" }} data-testid="invite-role">
@@ -331,7 +331,7 @@ function RoleChangeModal({
         value={reason}
         onChange={(e) => setReason(e.target.value)}
         rows={3}
-        style={{ width: "100%", borderRadius: 6, border: `1px solid ${LINE}`, background: "rgba(255,255,255,.04)", color: TEXT, fontSize: 13, padding: 10, boxSizing: "border-box", resize: "vertical", fontFamily: "inherit" }}
+        style={{ width: "100%", borderRadius: 6, border: `1px solid ${LINE}`, background: "rgba(var(--c-fg-rgb),.04)", color: TEXT, fontSize: 13, padding: 10, boxSizing: "border-box", resize: "vertical", fontFamily: "inherit" }}
         data-testid="role-change-reason"
       />
       {error && <p style={{ color: ALERT, fontSize: 12.5, marginTop: 10 }}>{error}</p>}

@@ -3,11 +3,11 @@ import { useLocation } from "wouter";
 import { PasswordInput } from "@/components/ui/password-input";
 import { adminPost } from "./api";
 
-const INK = "#0C0910";
-const SURFACE = "#161220";
-const LINE = "rgba(255,255,255,.09)";
-const TEXT = "#F5F0EA";
-const MUTED = "#A79FB4";
+const INK = "var(--c-ink)";
+const SURFACE = "var(--c-surface)";
+const LINE = "rgba(var(--c-fg-rgb),.09)";
+const TEXT = "var(--c-text)";
+const MUTED = "var(--c-muted)";
 const EMBER = "#FF6B4A";
 
 const INPUT: React.CSSProperties = {
@@ -15,7 +15,7 @@ const INPUT: React.CSSProperties = {
   height: 42,
   borderRadius: 8,
   border: `1px solid ${LINE}`,
-  background: "rgba(255,255,255,.04)",
+  background: "rgba(var(--c-fg-rgb),.04)",
   color: TEXT,
   padding: "0 12px",
   fontSize: 14,

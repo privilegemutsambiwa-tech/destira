@@ -4,6 +4,36 @@
    only reaches for a stylesheet where inline can't express it: responsive
    grid breakpoints and prefers-reduced-motion. */
 
+/* Console theme. Dark is the default; the light theme is a clean white
+   look chosen from the side menu (see useConsoleTheme in AdminShell).
+   Variables live on :root because the mobile menu is portaled outside
+   .console-root. */
+:root {
+  --c-ink: #0C0910;
+  --c-surface: #161220;
+  --c-surface2: #14101C;
+  --c-line: rgba(255,255,255,.09);
+  --c-text: #F5F0EA;
+  --c-muted: #A79FB4;
+  --c-faint: #867E98;
+  --c-ok: #8FE3C7;
+  --c-fg-rgb: 255,255,255;
+}
+:root[data-console-theme="light"] {
+  --c-ink: #F7F7F8;
+  --c-surface: #FFFFFF;
+  --c-surface2: #FFFFFF;
+  --c-line: rgba(24,24,27,.10);
+  --c-text: #18181B;
+  --c-muted: #52525B;
+  --c-faint: #71717A;
+  --c-ok: #1F7A55;
+  --c-fg-rgb: 24,24,27;
+  color-scheme: light;
+}
+:root[data-console-theme="light"] .console-root aside { background: #FFFFFF; }
+
+
 .console-kpi-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

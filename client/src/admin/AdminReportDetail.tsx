@@ -251,7 +251,7 @@ const selectStyle: React.CSSProperties = {
   height: 34,
   borderRadius: 6,
   border: `1px solid ${LINE}`,
-  background: "rgba(255,255,255,.04)",
+  background: "rgba(var(--c-fg-rgb),.04)",
   color: TEXT,
   fontSize: 13,
   padding: "0 10px",

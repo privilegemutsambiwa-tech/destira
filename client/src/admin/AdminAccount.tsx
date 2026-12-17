@@ -9,7 +9,7 @@ const Section = ({ title, children }: { title: string; children: React.ReactNode
     {children}
   </div>
 );
-const fieldStyle: React.CSSProperties = { width: "100%", height: 34, borderRadius: 6, border: `1px solid ${LINE}`, background: "rgba(255,255,255,.04)", color: TEXT, fontSize: 13, padding: "0 10px", boxSizing: "border-box" };
+const fieldStyle: React.CSSProperties = { width: "100%", height: 34, borderRadius: 6, border: `1px solid ${LINE}`, background: "rgba(var(--c-fg-rgb),.04)", color: TEXT, fontSize: 13, padding: "0 10px", boxSizing: "border-box" };
 const primaryBtn: React.CSSProperties = { height: 32, padding: "0 14px", borderRadius: 6, border: "none", background: EMBER, color: "#1a0e08", fontSize: 12.5, fontWeight: 600, cursor: "pointer" };
 const secondaryBtn: React.CSSProperties = { height: 32, padding: "0 12px", borderRadius: 6, border: `1px solid ${LINE}`, background: "transparent", color: MUTED, fontSize: 12.5, cursor: "pointer" };
 
@@ -198,7 +198,7 @@ function RecoveryCodesModal({ codes, onClose }: { codes: string[]; onClose: () =
       <p style={{ fontSize: 12, color: ALERT, marginTop: 0, marginBottom: 12 }}>Shown once. Save these now — they won't be shown again.</p>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 16 }}>
         {codes.map((c) => (
-          <div key={c} style={{ ...MONO, fontSize: 13, color: TEXT, background: "rgba(255,255,255,.04)", border: `1px solid ${LINE}`, borderRadius: 6, padding: "6px 10px", textAlign: "center" }}>
+          <div key={c} style={{ ...MONO, fontSize: 13, color: TEXT, background: "rgba(var(--c-fg-rgb),.04)", border: `1px solid ${LINE}`, borderRadius: 6, padding: "6px 10px", textAlign: "center" }}>
             {c}
           </div>
         ))}
