@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { db } from "../../server/db";
 import { emailLog, errorGroupHours, errorGroups } from "@shared/schema";
-import { _resetErrorLogForTests, fingerprintOf, flushErrors, logError, normalizeMessage, redact, type LoggedError } from "../../server/admin/error-log";
+import { _resetErrorLogForTests, fingerprintOf, flushErrors, logError, normalizeMessage, redact, resolveAllOpen, type LoggedError } from "../../server/admin/error-log";
 
 const boom = (over: Partial<LoggedError> = {}): LoggedError => ({
   kind: "server", method: "GET", route: "/api/things/:id", status: 500, message: "Failed to load thing 42", cause: "TypeError: x is undefined", ...over,
@@ -74,6 +74,29 @@ describe("resolving", () => {
     logError(boom());
     await flushErrors();
     expect((await groups())[0].state).toBe("muted");
+  });
+});
+
+describe("mark all resolved", () => {
+  it("resolves every open error of the kind shown, leaves muted and the other kind alone", async () => {
+    logError(boom());
+    logError(boom({ route: "/api/other" }));
+    logError(boom({ route: "/api/muted" }));
+    logError({ kind: "client", method: "PAGE", route: "/discover", status: 0, message: "x is not a function", cause: null });
+    await flushErrors();
+    const muted = (await groups()).find((g) => g.route === "/api/muted")!;
+    await db.update(errorGroups).set({ state: "muted" }).where(eq(errorGroups.id, muted.id));
+
+    const n = await resolveAllOpen({ cutoff: new Date(Date.now() - 86_400_000), kind: "server", adminId: "admin-1" });
+    expect(n).toBe(2);
+    const byRoute = Object.fromEntries((await groups()).map((g) => [g.route, g]));
+    expect(byRoute["/api/things/:id"]).toMatchObject({ state: "resolved", resolvedBy: "admin-1" });
+    expect(byRoute["/api/other"].state).toBe("resolved");
+    expect(byRoute["/api/muted"].state).toBe("muted");
+    expect(byRoute["/discover"].state).toBe("open");
+
+    expect(await resolveAllOpen({ cutoff: new Date(Date.now() - 86_400_000), kind: null, adminId: "admin-1" })).toBe(1);
+    expect((await groups()).filter((g) => g.state === "open")).toHaveLength(0);
   });
 });
 

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { adminGet, adminPatch } from "./api";
+import { adminGet, adminPatch, adminPost } from "./api";
+import { ClearAllButton } from "./ClearAllButton";
 import { pressable } from "@/lib/a11y";
 import { PageHeader, LABEL, MONO, LINE, SURFACE, MUTED, FAINT, TEXT, formatDateTime } from "./AdminShell";
 import { FEEDBACK_CATEGORY_LABEL } from "@shared/admin";
@@ -40,15 +41,30 @@ export default function AdminFeedback() {
     qc.invalidateQueries({ queryKey: ["admin", "overview"] });
   };
 
+  const reviewAll = async () => {
+    await adminPost("/api/admin/feedback/review-all");
+    setPage(1);
+    qc.invalidateQueries({ queryKey: ["admin", "feedback"] });
+    qc.invalidateQueries({ queryKey: ["admin", "overview"] });
+  };
+
   return (
     <div>
       <PageHeader title="Feedback" sub="A different job from reports — no target user, no action, just a note." />
-      <div style={{ marginBottom: 14 }}>
+      <div style={{ marginBottom: 14, display: "flex", gap: 8, flexWrap: "wrap" }}>
         <select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} style={{ height: 34, borderRadius: 6, border: `1px solid ${LINE}`, background: SURFACE, color: TEXT, fontSize: 12.5, padding: "0 8px" }}>
           <option value="open">Open</option>
           <option value="reviewed">Reviewed</option>
           <option value="">All</option>
         </select>
+        {status === "open" && (data?.total ?? 0) > 0 && (
+          <ClearAllButton
+            label="Mark all reviewed"
+            confirmLabel={`Mark all ${data.total} reviewed?`}
+            onConfirm={reviewAll}
+            testId="button-feedback-review-all"
+          />
+        )}
       </div>
 
       {isLoading ? (

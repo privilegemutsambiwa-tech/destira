@@ -28,6 +28,22 @@ export function registerAdminFeedbackRoutes(app: Express) {
     }
   });
 
+  // "Mark all reviewed": every open note at once.
+  adminRoute(app, "post", "/api/admin/feedback/review-all", "support", async (req, res) => {
+    try {
+      const adminId = (req as any).admin.userId as string;
+      const updated = await db
+        .update(feedback)
+        .set({ status: "reviewed" })
+        .where(eq(feedback.status, "open"))
+        .returning({ id: feedback.id });
+      await auditAdmin(req, adminId, "feedback.review_all", { details: { count: updated.length } });
+      res.json({ reviewed: updated.length });
+    } catch (e) {
+      res.status(500).json({ message: "Failed to update" });
+    }
+  });
+
   adminRoute(app, "patch", "/api/admin/feedback/:id", "support", async (req, res) => {
     const id = Number(req.params.id);
     if (req.body?.status !== "reviewed" && req.body?.status !== "open") {
