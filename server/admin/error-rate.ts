@@ -39,7 +39,15 @@ const als = new AsyncLocalStorage<{ cause: string | null }>();
 let consolePatched = false;
 
 function describeArg(a: unknown): string | null {
-  if (a instanceof Error) return `${a.name}: ${a.message}`;
+  if (a instanceof Error) {
+    // A database failure arrives as Drizzle's "Failed query: <sql>", with
+    // the real reason (a timeout, a dropped connection, a missing column)
+    // in .cause. Lead with that reason: the text is cut at 300 characters
+    // and the SQL alone says nothing about what went wrong.
+    const cause = (a as { cause?: unknown }).cause;
+    if (cause instanceof Error && cause.message) return `${cause.name}: ${cause.message} (in ${a.message})`;
+    return `${a.name}: ${a.message}`;
+  }
   if (typeof a === "string") return a;
   return null;
 }
