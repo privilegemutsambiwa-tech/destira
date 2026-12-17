@@ -7,11 +7,11 @@ import {
 import {
   Popover, PopoverContent, PopoverTrigger
 } from "@/components/ui/popover";
-import { ArrowLeft, Send, Info, Loader2, Paperclip, BarChart3, Dices, Star, Reply, Copy, Trash2, X, Users, MessageSquarePlus, Crown, Flag, CheckCheck, ChevronDown, Pin, PinOff, Pencil } from "lucide-react";
+import { ArrowLeft, Send, Info, Loader2, Paperclip, BarChart3, Dices, Star, Reply, Copy, Trash2, X, Users, MessageSquarePlus, Crown, Flag, CheckCheck, ChevronDown, Pin, PinOff, Pencil, MapPin, Plus } from "lucide-react";
 import { useGroup, useEnrichedGroupMessages, useSendGroupMessage, useAddReaction, useRemoveReaction, useDeleteOwnMessage, useJoinGroup, useStarMessage, useUnstarMessage, useCreateChatRequest, useMarkGroupSeen, useGroups, useGroupMembers, useOlderRoomMessages } from "@/hooks/use-interactions";
 import { MentionPicker } from "@/components/mention-picker";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ROOM_PAGE_SIZE } from "@shared/lounge";
+import { ROOM_PAGE_SIZE, memberBadge } from "@shared/lounge";
 import { GameNightBanner } from "@/components/game-nights";
 import { RoomVoiceBubble, useRoomVoice } from "@/components/room-voice";
 import { MicButton, RecordingBar } from "@/components/dm-composer-extras";
@@ -39,6 +39,7 @@ import { SwipeReplyRow } from "@/components/swipe-reply-row";
 import { mentionHandle } from "@shared/lounge";
 import { MemberCardSheet, type RoomMemberCard } from "@/components/group-chat/member-card";
 import { PinnedBar, TypingLine, canEdit, useEditRoomMessage, useRoomPins, useRoomPresence } from "@/components/group-chat/room-live";
+import { HangoutBanner, HangoutBubble, MemberBadge, PlanHangoutSheet, useRoomHangouts } from "@/components/group-chat/room-hangouts";
 import { FirstLines, JoinLine, PromptCard, RoomPeek, canWave, isNotice } from "@/components/group-chat/room-welcome";
 
 export default function GroupChatPage({ params }: { params?: { groupId?: string } }) {
@@ -107,6 +108,22 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
   const presence = useRoomPresence(groupId, !!group?.isMember);
   const pins = useRoomPins(groupId, !!group?.isMember);
   const editMessage = useEditRoomMessage(groupId);
+  const hangouts = useRoomHangouts(groupId, !!group?.isMember);
+  const [planOpen, setPlanOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const openPlan = () => {
+    if (hangouts.data && !hangouts.data.canPlan) {
+      toast({ title: hangouts.data.cantPlanBecause || "You can't plan a hangout here right now" });
+      return;
+    }
+    setPlanOpen(true);
+  };
+  // "Host", "Admin" or "New" beside each name in the chat.
+  const badgeOf = useMemo(() => {
+    const m = new Map<string, ReturnType<typeof memberBadge>>();
+    for (const r of (roomMembers as any[] | undefined) ?? []) m.set(r.userId, memberBadge(r.role, r.joinedAt, group?.createdAt));
+    return m;
+  }, [roomMembers, group?.createdAt]);
   // Waving at someone who just joined: a welcome that @mentions them, so
   // they hear about it, as a reply to the "joined" line.
   const wave = async (joinLine: any) => {
@@ -508,6 +525,7 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
       )}
 
       {isMember && <GameNightBanner groupId={groupId} liveGameShown={!!liveGame} />}
+      {isMember && <HangoutBanner groupId={groupId} onOpen={(id) => { if (id) void jumpTo(id); }} />}
       {isMember && (
         <PinnedBar
           pins={pins.pins}
@@ -615,6 +633,7 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
                         data-testid={`nickname-${msg.id}`}
                       >
                         {msg.nickname || "Anonymous"}
+                        <MemberBadge label={badgeOf.get(msg.userId) ?? null} />
                         {msg.subscriptionTier === "vip" && (
                           <Crown className="w-3 h-3 shrink-0" style={{ color: TEXT }} />
                         )}
@@ -697,6 +716,8 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
                             <video src={msg.mediaUrl} className="rounded-lg max-w-[250px] max-h-[300px]" controls data-testid={`video-${msg.id}`} />
                           ) : msg.contentType === "poll" ? (
                             <PollBubble messageId={msg.id} groupId={groupId} />
+                          ) : msg.contentType === "hangout" ? (
+                            <HangoutBubble msg={msg} groupId={groupId} />
                           ) : msg.contentType === "game" ? (
                             <GameBubble messageId={msg.id} groupId={groupId} />
                           ) : msg.contentType === "voice" ? (
@@ -1001,24 +1022,37 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
               >
                 <Paperclip className="w-4 h-4" />
               </button>
-              <button aria-label="Start a poll"
-                type="button"
-                className="w-9 h-9 flex items-center justify-center btn-press rounded-full"
-                style={{ color: MUTED, background: "transparent" }}
-                onClick={() => setShowPollDialog(true)}
-                data-testid="button-poll"
-              >
-                <BarChart3 className="w-4 h-4" />
-              </button>
-              <button aria-label="Start a game"
-                type="button"
-                className="w-9 h-9 flex items-center justify-center btn-press rounded-full"
-                style={{ color: MUTED, background: "transparent" }}
-                onClick={() => setLocation(`/lounge/group/${groupId}/games`)}
-                data-testid="button-game"
-              >
-                <Dices className="w-4 h-4" />
-              </button>
+              {/* Poll, game and hangout share one button, so the box keeps room to type. */}
+              <Popover open={moreOpen} onOpenChange={setMoreOpen}>
+                <PopoverTrigger asChild>
+                  <button aria-label="More: poll, game or hangout"
+                    type="button"
+                    className="w-9 h-9 flex items-center justify-center btn-press rounded-full"
+                    style={{ color: MUTED, background: "transparent" }}
+                    data-testid="button-more"
+                  >
+                    <Plus className="w-[18px] h-[18px]" />
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent side="top" align="start" className="w-56 p-1.5" style={{ background: SURFACE2, border: `1px solid ${LINE}` }}>
+                  {[
+                    { label: "Plan a hangout", Icon: MapPin, testId: "button-hangout", run: openPlan },
+                    { label: "Start a poll", Icon: BarChart3, testId: "button-poll", run: () => setShowPollDialog(true) },
+                    { label: "Play a game", Icon: Dices, testId: "button-game", run: () => setLocation(`/lounge/group/${groupId}/games`) },
+                  ].map(({ label, Icon, testId, run }) => (
+                    <button
+                      key={testId}
+                      type="button"
+                      onClick={() => { setMoreOpen(false); run(); }}
+                      className="w-full flex items-center gap-3 px-3 h-11 rounded-lg text-left text-[14px] vf-press"
+                      style={{ color: TEXT }}
+                      data-testid={testId}
+                    >
+                      <Icon className="w-4 h-4" style={{ color: EMBER }} /> {label}
+                    </button>
+                  ))}
+                </PopoverContent>
+              </Popover>
               <textarea
                 ref={inputRef}
                 value={input}
@@ -1083,6 +1117,12 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
 
       <PhotoSourceSheet open={showPhotoSource} onClose={() => setShowPhotoSource(false)} onFile={handleImageUpload} title="Send a photo" />
       <PollComposerDialog groupId={groupId} open={showPollDialog} onClose={() => setShowPollDialog(false)} />
+      <PlanHangoutSheet
+        groupId={groupId}
+        open={planOpen}
+        onOpenChange={setPlanOpen}
+        onPlanned={() => queryClient.invalidateQueries({ queryKey: ["/api/groups", groupId, "messages-enriched"] })}
+      />
       <MessageInfoDialog groupId={groupId} messageId={messageInfoId} onClose={() => setMessageInfoId(null)} />
       <RemoveMessageSheet groupId={groupId} message={removeTarget} onClose={() => setRemoveTarget(null)} />
       {paywall.sheet}
