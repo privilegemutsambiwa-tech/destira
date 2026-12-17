@@ -1,6 +1,7 @@
 import { Loader2 } from "lucide-react";
 import { useReducedMotion, motion } from "framer-motion";
 import type { EventItem } from "@/hooks/use-events";
+import { joinRefusal } from "@shared/event-access";
 import { VfAvatar } from "@/components/ui-vf";
 
 function formatDay(dateStr: string): string {
@@ -32,6 +33,11 @@ export function eventActionState(
   const isFull = seatModel === "capped" && seatCount != null && resonance.goingCount >= seatCount;
 
   if (isHost) return { label: "Manage", variant: "ghost", kind: "manage" };
+  // Called off or over: nothing to join, and nothing to give up.
+  const closed = joinRefusal(event);
+  if (closed === "cancelled") return { label: "Called off", variant: "ghost", kind: null };
+  if (closed === "over") return { label: myStatus === "going" ? "You had a seat" : "This one's over", variant: "ghost", kind: null };
+  if (closed) return { label: "Not open yet", variant: "ghost", kind: null };
   if (myStatus === "going") return { label: "Going", variant: "ghost", kind: "cancel" };
   if (myStatus === "waitlisted") {
     return {

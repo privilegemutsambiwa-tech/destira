@@ -20,6 +20,8 @@ import { EventSkeleton } from "@/components/ui-vf/skeletons";
 import { toLocalInput, formatFullDate, formatTime, SEAT_MODEL_COPY, genderLabel, genderPolicyLabel } from "@/components/event-detail/event-detail-utils";
 import { OfficialLeadPanel, HostTicketsCard } from "@/components/event-detail/host-panels";
 import { EventReportDialog, useEventSharing } from "@/components/event-detail/event-sharing";
+import { EventGallery, ContactHost, SeatRequestsPanel } from "@/components/event-detail/event-media";
+import { joinRefusal } from "@shared/event-access";
 
 export default function EventDetail({ params }: { params: { id: string } }) {
   const eventId = Number(params.id);
@@ -40,7 +42,7 @@ export default function EventDetail({ params }: { params: { id: string } }) {
   const cancelEvent = useCancelEvent();
   const ensureChat = useEnsureEventChat();
   const [editing, setEditing] = useState(false);
-  const [edit, setEdit] = useState({ title: "", description: "", startsAt: "" });
+  const [edit, setEdit] = useState({ title: "", description: "", startsAt: "", seatCount: "" });
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
   const { toast } = useToast();
@@ -60,7 +62,9 @@ export default function EventDetail({ params }: { params: { id: string } }) {
     autoRsvpTried.current = true;
     clearPendingRsvp();
     const active = event.myStatus === "going" || event.myStatus === "waitlisted" || event.myStatus === "requested";
-    if (active || event.status !== "published" || event.hostUserId === user.id) return;
+    if (active || joinRefusal(event) || event.hostUserId === user.id) return;
+    // A ticketed event: go straight to paying, the seat follows.
+    if (event.costModel === "ticket" && event.ticketCents != null) return setBuyingTicket(true);
     attend.mutate(
       { eventId: event.id, seatModel: event.seatModel },
       { onSuccess: (r) => { setSeatJustSaved(true); toast({ title: r.status === "going" ? "Your seat is saved" : r.status === "waitlisted" ? "You're on the waitlist" : "Request sent to the host" }); } },
@@ -238,6 +242,7 @@ export default function EventDetail({ params }: { params: { id: string } }) {
                 </>
               )}
             </dl>
+            <EventGallery event={event} isHost={isHost} />
             <EventHostCard eventId={event.id} />
 
             {(event.myStatus === "going" || (resources && resources.length > 0)) && (
@@ -360,6 +365,7 @@ export default function EventDetail({ params }: { params: { id: string } }) {
             {event.isOfficial && event.status === "published" && (
               <OfficialLeadPanel event={event} />
             )}
+            {event.iAmLead && !isHost && event.status === "published" && <HostDoorLink eventId={event.id} />}
 
             {state.kind !== "manage" && (
               <button
@@ -406,6 +412,7 @@ export default function EventDetail({ params }: { params: { id: string } }) {
                 Open event chat
               </button>
             )}
+            {!isHost && <ContactHost event={event} />}
             {event.status !== "cancelled" && (
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2 self-start">
                 {event.myStatus === "going" && (
@@ -449,6 +456,7 @@ export default function EventDetail({ params }: { params: { id: string } }) {
               <div className="border-t border-vf-line pt-4 flex flex-col gap-3">
                 <div className="font-mono uppercase tracking-[0.16em] text-[10.5px] text-vf-faint">You're hosting</div>
                 {event.status === "published" && <HostDoorLink eventId={event.id} />}
+                {event.seatModel === "curated" && event.status === "published" && <SeatRequestsPanel eventId={event.id} />}
 
                 {!editing && !cancelOpen && (
                   <div className="flex flex-col gap-2">
@@ -459,6 +467,7 @@ export default function EventDetail({ params }: { params: { id: string } }) {
                             title: event.title,
                             description: event.description ?? "",
                             startsAt: toLocalInput(event.startsAt),
+                            seatCount: event.seatCount != null ? String(event.seatCount) : "",
                           });
                           setEditing(true);
                         }}
@@ -517,6 +526,24 @@ export default function EventDetail({ params }: { params: { id: string } }) {
                       onChange={(e) => setEdit((s) => ({ ...s, startsAt: e.target.value }))}
                       data-testid="input-edit-starts"
                     />
+                    {event.seatModel !== "open" && (
+                      <label className="flex items-center justify-between gap-3 text-[13px] text-vf-muted">
+                        Seats
+                        <input
+                          type="number"
+                          min={1}
+                          max={500}
+                          inputMode="numeric"
+                          className="w-24 bg-vf-ink border border-vf-line rounded-[10px] px-3 h-10 text-[14px] text-vf-text outline-none focus:border-vf-mint/50"
+                          value={edit.seatCount}
+                          onChange={(e) => setEdit((s) => ({ ...s, seatCount: e.target.value }))}
+                          data-testid="input-edit-seats"
+                        />
+                      </label>
+                    )}
+                    <p className="text-[11.5px] text-vf-faint leading-[1.5]">
+                      Everyone going is told if the time changes. Extra seats go to the waitlist first.
+                    </p>
                     <div className="flex gap-2">
                       <button
                         onClick={() => setEditing(false)}
@@ -529,13 +556,16 @@ export default function EventDetail({ params }: { params: { id: string } }) {
                         onClick={() => {
                           const dt = new Date(edit.startsAt);
                           if (Number.isNaN(dt.getTime())) return;
+                          const seats = Number(edit.seatCount);
+                          const moved = dt.getTime() !== new Date(event.startsAt).getTime();
                           updateEvent.mutate(
                             {
                               eventId: event.id,
                               patch: {
                                 title: edit.title.trim(),
                                 description: edit.description.trim() || null,
-                                startsAt: dt.toISOString(),
+                                ...(moved ? { startsAt: dt.toISOString() } : {}),
+                                ...(event.seatModel !== "open" && edit.seatCount && seats !== event.seatCount ? { seatCount: seats } : {}),
                               },
                             },
                             { onSuccess: () => setEditing(false) },

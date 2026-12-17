@@ -614,3 +614,62 @@ export function useCancelAttendance() {
     },
   });
 }
+
+// ── Curated seats: the host's yes/no list ──────────────────────────────
+export interface SeatRequest {
+  userId: string;
+  createdAt: string | null;
+  displayName: string | null;
+  coverPhotoUrl: string | null;
+  gender: string | null;
+}
+
+export function useSeatRequests(eventId: number, enabled: boolean) {
+  return useQuery<{ seatCount: number | null; goingCount: number; requests: SeatRequest[] }>({
+    queryKey: ["/api/events", eventId, "requests"],
+    queryFn: async () => {
+      const res = await fetch(`/api/events/${eventId}/requests`, { credentials: "include" });
+      if (!res.ok) return { seatCount: null, goingCount: 0, requests: [] };
+      return res.json();
+    },
+    enabled,
+  });
+}
+
+export function useDecideSeatRequest() {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  return useMutation({
+    mutationFn: async ({ eventId, userId, decision }: { eventId: number; userId: string; decision: "approve" | "decline" }) => {
+      const res = await fetch(`/api/events/${eventId}/requests/${encodeURIComponent(userId)}`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ decision }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body?.message || "Couldn't save that");
+      return body as { status: AttendeeStatus };
+    },
+    onSuccess: (_d, v) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/events", v.eventId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/events", v.eventId, "requests"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/events", v.eventId, "attendees"] });
+    },
+    onError: (err: Error) => toast({ title: err.message, variant: "destructive" }),
+  });
+}
+
+export function useSetEventCover() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ eventId, photoId }: { eventId: number; photoId: number }) => {
+      const res = await fetch(`/api/events/${eventId}/photos/${photoId}/cover`, { method: "POST", credentials: "include" });
+      if (!res.ok) throw new Error("Couldn't set the cover");
+    },
+    onSuccess: (_d, v) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/events", v.eventId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/events/mine"] });
+    },
+  });
+}

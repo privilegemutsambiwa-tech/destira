@@ -302,6 +302,7 @@ export function registerEventsRoutes(app: Express) {
     } catch (e) {
       if (e instanceof eventsService.EventNotFoundError) return res.status(404).json({ message: e.message });
       if (e instanceof eventsService.NotEventHostError) return res.status(403).json({ message: e.message });
+      if (e instanceof eventsService.EventEditError) return res.status(422).json({ message: e.message });
       console.error("Update event error:", e);
       res.status(500).json({ message: "Failed to update event" });
     }
@@ -319,6 +320,7 @@ export function registerEventsRoutes(app: Express) {
       if (e instanceof eventsService.EventNotFoundError) return res.status(404).json({ message: e.message });
       if (e instanceof eventsService.GenderPolicyError) return res.status(403).json({ message: e.message });
       if (e instanceof eventsService.TicketRequiredError) return res.status(402).json({ code: "ticket_required", message: e.message });
+      if (e instanceof eventsService.EventClosedError) return res.status(409).json({ code: e.reason, message: e.message });
       console.error("Attend event error:", e);
       res.status(500).json({ message: "Failed to join event" });
     }
@@ -369,6 +371,41 @@ export function registerEventsRoutes(app: Express) {
       if (e instanceof eventsService.EventNotFoundError) return res.status(404).json({ message: e.message });
       console.error("List attendees error:", e);
       res.status(500).json({ message: "Failed to fetch attendees" });
+    }
+  });
+
+  // Curated events: the host sees who's asking and says yes or no.
+  app.get("/api/events/:id/requests", async (req, res) => {
+    const userId = getUserId(req);
+    if (!userId) return res.sendStatus(401);
+    const eventId = parseInt(req.params.id, 10);
+    if (Number.isNaN(eventId)) return res.status(400).json({ message: "Invalid event id" });
+    try {
+      res.json(await eventsService.listSeatRequests(eventId, userId));
+    } catch (e) {
+      if (e instanceof eventsService.EventNotFoundError) return res.status(404).json({ message: e.message });
+      if (e instanceof eventsService.NotEventHostError) return res.status(403).json({ message: e.message });
+      console.error("List seat requests error:", e);
+      res.status(500).json({ message: "Failed to load requests" });
+    }
+  });
+
+  app.post("/api/events/:id/requests/:userId", async (req, res) => {
+    const userId = getUserId(req);
+    if (!userId) return res.sendStatus(401);
+    const eventId = parseInt(req.params.id, 10);
+    if (Number.isNaN(eventId)) return res.status(400).json({ message: "Invalid event id" });
+    const decision = req.body?.decision;
+    if (decision !== "approve" && decision !== "decline") return res.status(400).json({ message: "Say approve or decline" });
+    try {
+      res.json(await eventsService.decideSeatRequest(eventId, userId, String(req.params.userId), decision));
+    } catch (e) {
+      if (e instanceof eventsService.EventNotFoundError) return res.status(404).json({ message: e.message });
+      if (e instanceof eventsService.NotEventHostError) return res.status(403).json({ message: e.message });
+      if (e instanceof eventsService.EventEditError) return res.status(409).json({ message: e.message });
+      if (e instanceof eventsService.EventClosedError) return res.status(409).json({ message: e.message });
+      console.error("Decide seat request error:", e);
+      res.status(500).json({ message: "Failed to save" });
     }
   });
 
@@ -485,6 +522,22 @@ export function registerEventsRoutes(app: Express) {
     }
   });
 
+  app.post("/api/events/:id/photos/:photoId/cover", async (req, res) => {
+    const userId = getUserId(req);
+    if (!userId) return res.sendStatus(401);
+    const eventId = parseInt(req.params.id, 10);
+    const photoId = parseInt(req.params.photoId, 10);
+    if (Number.isNaN(eventId) || Number.isNaN(photoId)) return res.status(400).json({ message: "Invalid id" });
+    try {
+      res.json(await eventsService.setEventCover(eventId, photoId, userId));
+    } catch (e) {
+      if (e instanceof eventsService.EventNotFoundError) return res.status(404).json({ message: e.message });
+      if (e instanceof eventsService.NotEventHostError) return res.status(403).json({ message: e.message });
+      console.error("Set event cover error:", e);
+      res.status(500).json({ message: "Failed to set the cover" });
+    }
+  });
+
   // What "going" attendees are volunteering to bring — visible to every
   // other attendee, not just the host. No auth restriction on the read side
   // beyond being logged in: this is the same audience that can already see
@@ -495,9 +548,11 @@ export function registerEventsRoutes(app: Express) {
     const eventId = parseInt(req.params.id, 10);
     if (Number.isNaN(eventId)) return res.status(400).json({ message: "Invalid event id" });
     try {
+      await eventsService.getVisibleEvent(eventId, userId);
       const resources = await eventsService.listEventResources(eventId);
       res.json(resources);
     } catch (e) {
+      if (e instanceof eventsService.EventNotFoundError) return res.status(404).json({ message: e.message });
       console.error("List event resources error:", e);
       res.status(500).json({ message: "Failed to fetch resources" });
     }
