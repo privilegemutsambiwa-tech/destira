@@ -9,7 +9,7 @@ import {
   useRespondChatRequest,
 } from "@/hooks/use-interactions";
 import { Heart, Loader2, Star, X } from "lucide-react";
-import { CrownBadge, CROWN_GRADIENT } from "@/components/crown-badge";
+import { CrownBadge, CrownPlaque, CROWN_GRADIENT, useIsCrown } from "@/components/crown-badge";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { useToast } from "@/hooks/use-toast";
@@ -151,13 +151,15 @@ function LikeCard({
   const name: string = like.profile?.displayName || t("likes.someone");
   const first = name.split(/\s+/)[0];
   const photo: string | null = like.profile?.coverPhotoUrl || like.profile?.photoUrl || null;
+  const crown = useIsCrown(like.fromUserId);
   return (
     <motion.div
       initial={reduce ? false : { opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: Math.min(index, 8) * 0.04, duration: 0.24 }}
-      className="relative rounded-[20px] overflow-hidden border border-vf-line bg-vf-surface2 aspect-[4/5]"
+      className={`relative rounded-[20px] overflow-hidden aspect-[4/5] ${crown ? "vf-crown vf-crown-frame" : "border border-vf-line bg-vf-surface2"}`}
       data-testid={`row-like-${like.matchId}`}
+      data-crown={crown || undefined}
     >
       <button
         type="button"
@@ -169,12 +171,17 @@ function LikeCard({
         {photo ? (
           <img src={photo} alt="" className="absolute inset-0 w-full h-full object-cover" loading="lazy" />
         ) : (
-          <span className="absolute inset-0 flex items-center justify-center" style={{ background: avatarColor(like.fromUserId) }}>
-            <span className="font-display text-white/85 text-[56px]">{first[0]?.toUpperCase()}</span>
+          <span className="absolute inset-0 flex items-center justify-center" style={{ background: crown ? "radial-gradient(circle at 50% 35%, #2A2016, #0D0A08 75%)" : avatarColor(like.fromUserId) }}>
+            <span className={`font-display text-[56px] ${crown ? "vf-crown-name" : "text-white/85"}`}>{first[0]?.toUpperCase()}</span>
           </span>
         )}
         <span className="absolute inset-x-0 bottom-0 h-3/5 bg-gradient-to-t from-vf-scrim to-transparent" />
-        <span className="absolute left-3 right-3 bottom-[60px] font-display text-[20px] leading-tight truncate" style={{ color: "#F5F0EA" }}>
+        {crown && (
+          <span className="absolute left-3 bottom-[88px]">
+            <CrownPlaque small />
+          </span>
+        )}
+        <span className={`absolute left-3 right-3 bottom-[60px] font-display text-[20px] leading-tight truncate ${crown ? "vf-crown-name" : ""}`} style={crown ? undefined : { color: "#F5F0EA" }}>
           {first}{like.profile?.age ? `, ${like.profile.age}` : ""}
         </span>
       </button>
