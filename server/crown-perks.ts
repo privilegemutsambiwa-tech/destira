@@ -19,8 +19,6 @@ import { activeCrownIds, forgetCrownCache, isCrown, privateCrownIds } from "./cr
 
 /** Spotlights a viewer sees in a day, at most; each Crown member once. */
 export const SPOTLIGHTS_PER_DAY = 2;
-/** Direct introductions a Crown member can send in a day. */
-export const INTROS_PER_DAY = 3;
 export const INTRO_MAX = 280;
 export const INTRO_MIN = 10;
 
@@ -167,12 +165,12 @@ export function registerCrownPerkRoutes(app: Express, getUserId: (req: Request) 
     if (!userId) return res.sendStatus(401);
     try {
       const [row] = await db.select({ privateMode: crownMembers.privateMode }).from(crownMembers).where(eq(crownMembers.userId, userId));
-      const sent = await introsSentToday(userId);
+      // No daily cap on introductions (owner decision, Dec 2026): it's
+      // Crown's headline perk. Sent today is shown, never a limit.
       res.json({
         crown: await isCrown(userId),
         privateMode: !!row?.privateMode,
-        introsLeft: Math.max(0, INTROS_PER_DAY - sent),
-        introsPerDay: INTROS_PER_DAY,
+        introsSentToday: await introsSentToday(userId),
       });
     } catch (e) {
       console.error("[crown] perks failed:", e);
@@ -196,7 +194,7 @@ export function registerCrownPerkRoutes(app: Express, getUserId: (req: Request) 
   });
 
   // Send a like with a note. Same checks as an ordinary like, plus: Crown
-  // only, INTROS_PER_DAY a day, and the note goes through the scam scanner.
+  // only, and the note goes through the scam scanner. No daily cap.
   app.post("/api/crown/intros", async (req, res) => {
     const userId = getUserId(req);
     if (!userId) return res.sendStatus(401);
@@ -208,9 +206,6 @@ export function registerCrownPerkRoutes(app: Express, getUserId: (req: Request) 
     if (await safety.blockIfHeld(res, userId)) return;
     try {
       if (!(await isCrown(userId))) return res.status(403).json({ message: "Introductions are a Crown perk." });
-      if ((await introsSentToday(userId)) >= INTROS_PER_DAY) {
-        return res.status(429).json({ message: `That's your ${INTROS_PER_DAY} introductions for today. More tomorrow.` });
-      }
       const [target] = await db
         .select({ moderationStatus: profiles.moderationStatus, onboardingCompleted: profiles.onboardingCompleted })
         .from(profiles)
@@ -236,7 +231,7 @@ export function registerCrownPerkRoutes(app: Express, getUserId: (req: Request) 
       await storage.incrementDailyLikes(userId);
       const match = await storage.createMatch(userId, targetId);
       const [intro] = await db.insert(crownIntros).values({ matchId: match.id, fromUserId: userId, toUserId: targetId, note }).returning();
-      res.status(201).json({ matchId: match.id, introId: intro.id, introsLeft: Math.max(0, INTROS_PER_DAY - (await introsSentToday(userId))) });
+      res.status(201).json({ matchId: match.id, introId: intro.id });
 
       // "Allowance" and other money talk: same scanner as chats.
       safety.scanText({ senderId: userId, text: note, source: "intro", refId: intro.id, recipientId: targetId }).catch(() => {});

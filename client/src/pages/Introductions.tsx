@@ -6,6 +6,7 @@ import { Link } from "wouter";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Crown as CrownIcon, Loader2, ShieldCheck } from "lucide-react";
 import { LayoutShell } from "@/components/layout-shell";
+import { BackButton } from "@/components/back-button";
 import { apiRequest } from "@/lib/queryClient";
 import { MATCHMAKER_CHAT_MAX, type MatchmakerIntroView, type MatchmakerMe } from "@shared/matchmaker";
 import { CardsSkeleton } from "@/components/ui-vf/skeletons";
@@ -137,6 +138,7 @@ export default function IntroductionsPage() {
   return (
     <LayoutShell>
       <div className="max-w-[460px] mx-auto pb-10" data-testid="page-introductions">
+        <BackButton fallback="/crown" />
         <div className={EYEBROW}>Your Destira matchmaker</div>
         <h1 className="font-serif font-normal text-[30px] leading-[1.1] text-vf-text mt-2">Introductions</h1>
         {isLoading || !data ? (

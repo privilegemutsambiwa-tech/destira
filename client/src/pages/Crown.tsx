@@ -250,9 +250,9 @@ function Shell({ children }: { children: React.ReactNode }) {
   );
 }
 
-type Perks = { crown: boolean; privateMode: boolean; introsLeft: number; introsPerDay: number };
+type Perks = { crown: boolean; privateMode: boolean; introsSentToday: number };
 
-// A Crown member's own switches: private mode, and introductions left today.
+// A Crown member's own switches: private mode, and introductions (no daily cap).
 function PerksPanel() {
   const qc = useQueryClient();
   const { data: p } = useQuery<Perks>({ queryKey: ["/api/crown/perks"] });
@@ -290,7 +290,8 @@ function PerksPanel() {
       </div>
       <div>
         <div className="text-[14.5px] text-vf-text">
-          Introductions: <span className="font-mono" data-testid="text-intros-left">{p.introsLeft}</span> of {p.introsPerDay} left today
+          Introductions: as many as you like
+          {p.introsSentToday > 0 && <span className="text-vf-faint text-[12.5px]"> · <span className="font-mono" data-testid="text-intros-sent">{p.introsSentToday}</span> sent today</span>}
         </div>
         <p className="text-[13px] text-vf-muted mt-0.5 leading-[1.45]">
           Open someone's profile and tap "Introduce yourself" to send a like with a short note. They choose; you won't be told if they decline.
