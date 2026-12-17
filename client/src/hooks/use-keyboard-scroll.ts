@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { KEYBOARD_EVENT } from "@/lib/keyboard-overlay";
 
 /**
  * Re-anchors a chat's message list to the latest message when the on-screen
@@ -21,7 +22,6 @@ export function useKeyboardScroll(onChange: () => void) {
 
   useEffect(() => {
     const vv = window.visualViewport;
-    if (!vv) return;
     let raf = 0;
     const handle = () => {
       cancelAnimationFrame(raf);
@@ -29,9 +29,13 @@ export function useKeyboardScroll(onChange: () => void) {
       // aren't perfectly synchronous; this avoids scrolling mid-transition.
       raf = requestAnimationFrame(() => onChangeRef.current());
     };
-    vv.addEventListener("resize", handle);
+    vv?.addEventListener("resize", handle);
+    // The Android app builds whose page doesn't shrink for the keyboard
+    // (lib/keyboard-overlay.ts) say so with their own event instead.
+    window.addEventListener(KEYBOARD_EVENT, handle);
     return () => {
-      vv.removeEventListener("resize", handle);
+      vv?.removeEventListener("resize", handle);
+      window.removeEventListener(KEYBOARD_EVENT, handle);
       cancelAnimationFrame(raf);
     };
   }, []);
