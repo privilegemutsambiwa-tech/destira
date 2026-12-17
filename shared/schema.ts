@@ -349,11 +349,22 @@ export const groupMessages = pgTable("group_messages", {
   // /api/groups/:id/voice/:messageId, never /uploads) and how long it is.
   mediaKey: text("media_key"),
   durationMs: integer("duration_ms"),
+  // Changed by its sender (within ROOM_EDIT_MINUTES); the chat says "edited".
+  editedAt: timestamp("edited_at"),
   createdAt: timestamp("created_at").defaultNow(),
 }, (t) => [
   // A room's chat, unread counts and previews all read "this room, by time".
   index("group_messages_group_created_idx").on(t.groupId, t.createdAt),
 ]);
+
+// Messages a room's admins pinned to the top of its chat (server/room-live.ts).
+export const roomPins = pgTable("room_pins", {
+  id: serial("id").primaryKey(),
+  groupId: integer("group_id").notNull().references(() => groups.id),
+  messageId: integer("message_id").notNull().references(() => groupMessages.id),
+  pinnedBy: varchar("pinned_by").notNull().references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (t) => [uniqueIndex("room_pins_group_message_idx").on(t.groupId, t.messageId)]);
 
 export const starredMessages = pgTable("starred_messages", {
   id: serial("id").primaryKey(),
