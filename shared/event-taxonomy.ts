@@ -15,6 +15,8 @@
 export const EVENT_KINDS = [
   "music", "food", "outdoors", "sport", "film", "books", "art", "faith",
   "games", "making", "learning", "dancing", "volunteering", "nightlife", "wellness",
+  // How Zimbabwe goes out (docs: Events plan, Dec 2026).
+  "braai", "sundowner", "day party", "picnic",
 ] as const;
 export const EVENT_VIBES = ["quiet", "loud", "active", "seated", "outdoors", "late", "early"] as const;
 export const EVENT_PLACE_TYPES = ["home", "bar", "restaurant", "outdoors", "venue", "studio", "sports"] as const;

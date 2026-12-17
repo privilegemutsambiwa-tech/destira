@@ -3,6 +3,7 @@ import { useReducedMotion, motion } from "framer-motion";
 import type { EventItem } from "@/hooks/use-events";
 import { joinRefusal } from "@shared/event-access";
 import { VfAvatar } from "@/components/ui-vf";
+import { eventImage } from "@/lib/event-image";
 
 function formatDay(dateStr: string): string {
   return new Date(dateStr).toLocaleDateString("en-US", { weekday: "short" }).toUpperCase();
@@ -82,10 +83,24 @@ export function OfficialBadge({ sponsorName }: { sponsorName?: string | null }) 
   );
 }
 
+/** "3 going like hiking and jazz too": people going who share 2+ of your
+ *  interests. Only facts both people put on their profiles. */
+export function inCommonLine(event: EventItem): string | null {
+  const c = event.resonance.inCommon;
+  if (!c || c.count === 0) return null;
+  const who = c.count === 1 ? "1 person going" : `${c.count} going`;
+  const likes = c.count === 1 ? "likes" : "like";
+  if (c.interests.length === 2) return `${who} ${likes} ${c.interests[0].toLowerCase()} and ${c.interests[1].toLowerCase()} too`;
+  if (c.interests.length === 1) return `${who} ${likes} ${c.interests[0].toLowerCase()} too`;
+  return `${who} ${c.count === 1 ? "shares" : "share"} your interests`;
+}
+
 export function eventResonanceSignal(event: EventItem): { text: string; color: "mint" | "gold" } | null {
   const official = officialStatusLine(event);
   if (official) return official;
   const { resonance } = event;
+  const common = inCommonLine(event);
+  if (common) return { text: common, color: "mint" };
   if (resonance.notableAttendees.length > 0) {
     return { text: `${resonance.notableAttendees[0].name.split(" ")[0]} is going`, color: "mint" };
   }
@@ -175,7 +190,7 @@ export function EventRow({ event, groupName, isHost, pending, onOpen, onAttend, 
         </div>
         {event.coverImageUrl && (
           <div className="hidden sm:block w-12 h-12 rounded-[10px] overflow-hidden shrink-0 border border-vf-line">
-            <img src={event.coverImageUrl} alt="" className="w-full h-full object-cover" />
+            <img src={eventImage(event.coverImageUrl, 960)} alt="" loading="lazy" className="w-full h-full object-cover" />
           </div>
         )}
       </div>

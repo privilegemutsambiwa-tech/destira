@@ -5,7 +5,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "../../server/db";
 import { storage } from "../../server/storage";
 import * as ev from "../../server/events";
-import { runsDoor } from "../../server/event-door";
+import { runsDoor, doorPass, checkIn } from "../../server/event-door";
 import { forgetCrownCache } from "../../server/crown";
 import { events, eventAttendees, twinNotifications, blockedUsers, crownMembers } from "@shared/schema";
 import { addMember, DAY } from "./fixtures";
@@ -197,5 +197,22 @@ describe("how many events a host can put up each week", () => {
     expect(await ev.hostWeeklyLimit("hl-flame")).toBe(3);
     expect(await ev.hostWeeklyLimit("hl-ember")).toBe(10);
     expect(await ev.hostWeeklyLimit("hl-crown")).toBeNull();
+  });
+});
+
+describe("the door pass", () => {
+  it("is handed out as soon as you have a seat, but only checks in while the door is open", async () => {
+    await addMember("dp-host");
+    await addMember("dp-a");
+    const e = await makeEvent("dp-host", { startsAt: new Date(Date.now() + 2 * DAY) });
+    await ev.attendEvent(e.id, "dp-a");
+    const pass = await doorPass(e, "dp-a", "https://destira.date");
+    expect("error" in pass).toBe(false);
+    if ("error" in pass) return;
+    expect(pass.open).toBe(false);
+    expect(pass.qr).toMatch(/^data:image\/png/);
+    expect(pass.code).toHaveLength(6);
+    const early = await checkIn(e, "dp-host", { code: pass.code! });
+    expect(early).toMatchObject({ error: 409 });
   });
 });

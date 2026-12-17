@@ -39,6 +39,7 @@ import {
   VfSheet,
   VfSkeleton,
 } from "@/components/ui-vf";
+import { eventImage } from "@/lib/event-image";
 
 const DISTANCES = [5, 10, 25, 50] as const;
 const WHENS: { value: NonNullable<EventSearchParams["when"]>; label: string }[] = [
@@ -292,7 +293,7 @@ export default function Events() {
           <div className="flex-1 min-w-0">
             <h1 className="vf-display text-vf-text text-[clamp(30px,3.6vw,44px)] leading-[1.05]">The point is the meeting.</h1>
             <p className="vf-body text-vf-muted mt-2 max-w-[52ch]">
-              Small, hosted, in real rooms. Your twin flags who's going that you'd get on with.
+              Small, hosted, in real rooms. Each one shows how many people going like what you like.
             </p>
           </div>
           <div className="flex items-center gap-1 shrink-0 -mr-2">
@@ -339,7 +340,7 @@ export default function Events() {
                   data-testid={`hosting-${e.id}`}
                 >
                   <div className="w-12 h-12 rounded-[10px] overflow-hidden shrink-0 bg-vf-surface">
-                    {e.coverImageUrl && <img src={e.coverImageUrl.replace(/-1600\.webp$/, "-480.webp")} alt="" className="w-full h-full object-cover" />}
+                    {e.coverImageUrl && <img src={eventImage(e.coverImageUrl, 480)} alt="" className="w-full h-full object-cover" />}
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="text-[14.5px] text-vf-text truncate">{e.title}</div>

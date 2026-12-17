@@ -11,6 +11,8 @@ export interface EventResonance {
   highReadCount: number;
   /** Up to five visible attendees for the avatar stack. Not ranked by any score. */
   notableAttendees: { id: string; name: string; avatarUrl: string | null }[];
+  /** People going who share 2+ of your interests (facts from both profiles). */
+  inCommon?: { count: number; interests: string[] };
 }
 
 export interface EventItem {

@@ -16,7 +16,9 @@ const dayHm = (iso: string) =>
 export function DoorPassCard({ eventId }: { eventId: number }) {
   const { data } = useQuery<DoorPass>({
     queryKey: [`/api/events/${eventId}/door/pass`],
-    // While the pass is up, check every few seconds so it turns into "You're in" after the scan.
+    // Kept on the phone with the rest of the app's data (lib/offline-cache.ts),
+    // so the pass still opens at a venue with no signal.
+    // While the door is open, check every few seconds so it turns into "You're in" after the scan.
     refetchInterval: (q) => (q.state.data?.open && !q.state.data?.checkedInAt ? 5000 : false),
   });
   if (!data) return null;
@@ -28,7 +30,7 @@ export function DoorPassCard({ eventId }: { eventId: number }) {
       </div>
     );
   }
-  if (!data.open || !data.qr) {
+  if (!data.qr) {
     return (
       <div className="rounded-[20px] border border-vf-line p-4 text-[12.5px] text-vf-faint" data-testid="door-pass-later">
         Your door pass shows here from {dayHm(data.opensAt)}. The host scans it when you arrive.
@@ -40,7 +42,10 @@ export function DoorPassCard({ eventId }: { eventId: number }) {
       <div className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-[#6b6258]">Door pass</div>
       <img src={data.qr} alt="Door pass QR code" className="w-[200px] h-[200px]" />
       <div className="font-mono text-[18px] tracking-[0.3em] text-[#1d1813]" data-testid="door-pass-code">{data.code}</div>
-      <p className="text-[12.5px] text-[#6b6258] text-center">Show this to the host at the door.</p>
+      <p className="text-[12.5px] text-[#6b6258] text-center">
+        {data.open ? "Show this to the host at the door." : `The door opens ${dayHm(data.opensAt)}. Show this to the host when you arrive.`}
+        {" "}It's saved on this phone, so it works with no signal.
+      </p>
     </div>
   );
 }

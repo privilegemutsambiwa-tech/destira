@@ -3,6 +3,7 @@
 import { it, expect, describe } from "vitest";
 import { canSeeEvent, joinRefusal, pickHostEdit, HOST_EDITABLE_FIELDS } from "../../shared/event-access";
 import { timeWindowOf, harareWeekday } from "../../server/events-fit";
+import { interestsInCommon } from "../../server/events";
 
 const base = {
   status: "published",
@@ -80,5 +81,19 @@ describe("Harare time", () => {
   it("reads 23:00 UTC Saturday as Sunday in Harare", () => {
     // 2026-12-19 is a Saturday.
     expect(harareWeekday(new Date("2026-12-19T23:00:00Z"))).toBe(0);
+  });
+});
+
+describe("interestsInCommon", () => {
+  it("counts people going who share 2+ interests, and names the most shared", () => {
+    const out = interestsInCommon(
+      ["Hiking", "Jazz", "Cooking", "Chess"],
+      [["hiking", "jazz"], ["jazz", "cooking", "football"], ["hiking"], ["chess", "jazz", "hiking"]],
+    );
+    expect(out.count).toBe(3);
+    expect(out.interests).toEqual(["Jazz", "Hiking"]);
+  });
+  it("is empty when nobody shares enough", () => {
+    expect(interestsInCommon(["Hiking"], [["hiking"], []])).toEqual({ count: 0, interests: [] });
   });
 });

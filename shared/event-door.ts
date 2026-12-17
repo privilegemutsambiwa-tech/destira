@@ -32,7 +32,8 @@ export interface DoorPass {
   open: boolean;
   opensAt: string;
   checkedInAt: string | null;
-  /** A QR (data: URL) of the link the host scans. Only while open and not yet in. */
+  /** A QR (data: URL) of the link the host scans. From the moment you have a
+   *  seat until you're in (the phone keeps a copy for the door). */
   qr: string | null;
   /** The link the QR holds. */
   link: string | null;

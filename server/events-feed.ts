@@ -145,7 +145,7 @@ export type FeedEvent = SerializedEvent & {
   leadName: string | null;
 };
 
-const EMPTY_BLOCK: ResonanceBlock = { goingCount: 0, highReadCount: 0, notableAttendees: [] };
+const EMPTY_BLOCK: ResonanceBlock = { goingCount: 0, highReadCount: 0, notableAttendees: [], inCommon: { count: 0, interests: [] } };
 
 async function decorate(
   scored: Array<{ event: Event; score: number; distanceKm: number }>,
