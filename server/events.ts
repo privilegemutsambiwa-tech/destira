@@ -22,7 +22,7 @@ import { isCrown } from "./crown";
 import { getEffectiveTier } from "./gate";
 import { LIMITS } from "@shared/entitlements";
 import { heldTicket, sweepEventTickets } from "./event-tickets";
-import { normalizePayoutNumber } from "@shared/event-tickets";
+import { TICKET_HOST_NEEDS_VERIFIED, normalizePayoutNumber } from "@shared/event-tickets";
 import { canSeeEvent, joinRefusal, pickHostEdit, JOIN_REFUSAL_COPY, type JoinRefusal } from "@shared/event-access";
 
 export class EventNotFoundError extends Error {
@@ -39,6 +39,10 @@ export class NotGroupMemberError extends Error {
 // (shared/entitlements.ts hostEventsPerWeek). Keeps the calendar real.
 export class HostRateLimitError extends Error {
   constructor(limit: number) { super(`You've put up ${limit} events this week. Give it a few days.`); }
+}
+/** Selling tickets needs a verified host (shared/event-tickets.ts). */
+export class TicketHostNotVerifiedError extends Error {
+  constructor() { super(TICKET_HOST_NEEDS_VERIFIED); }
 }
 export class ModeratorOnlyError extends Error {
   constructor() { super("Only a moderator can review events"); }
@@ -474,6 +478,11 @@ export async function createHostedEvent(hostUserId: string, data: HostEventInput
   const liveOrPending = recent.filter((r) => r.status === "published" || r.status === "pending_review");
   const limit = await hostWeeklyLimit(hostUserId);
   if (limit != null && liveOrPending.length >= limit) throw new HostRateLimitError(limit);
+
+  if (data.costModel === "ticket") {
+    const [p] = await db.select({ v: profiles.isVerified }).from(profiles).where(eq(profiles.userId, hostUserId));
+    if (!p?.v) throw new TicketHostNotVerifiedError();
+  }
 
   // v3: resolve place, compute the tier (never trust the client), and pull
   // venue name / address / suburb from a matched place.

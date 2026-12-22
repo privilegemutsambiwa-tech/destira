@@ -19,6 +19,7 @@ import { ticketPrice } from "@shared/event-tickets";
 import { EventSkeleton } from "@/components/ui-vf/skeletons";
 import { toLocalInput, formatFullDate, formatTime, SEAT_MODEL_COPY, genderLabel, genderPolicyLabel } from "@/components/event-detail/event-detail-utils";
 import { OfficialLeadPanel, HostTicketsCard } from "@/components/event-detail/host-panels";
+import { TicketMoney } from "@/components/event-detail/ticket-money";
 import { EventReportDialog, useEventSharing } from "@/components/event-detail/event-sharing";
 import { EventGallery, ContactHost, SeatRequestsPanel } from "@/components/event-detail/event-media";
 import { joinRefusal } from "@shared/event-access";
@@ -347,7 +348,7 @@ export default function EventDetail({ params }: { params: { id: string } }) {
               )}
               {event.costModel === "ticket" && event.ticketCents != null && (
                 <div className="mt-2 font-mono text-[10px] uppercase tracking-[0.12em] text-vf-faint leading-[1.5]" data-testid="event-ticket-line">
-                  Ticket · {ticketPrice(event.ticketCents)} · paid through Destira · your seat once it's paid · full refund if the event is called off
+                  Ticket · {ticketPrice(event.ticketCents)} · paid through Destira · your seat once it's paid · full refund within 48 hours if the event is called off
                 </div>
               )}
             </div>
@@ -384,6 +385,9 @@ export default function EventDetail({ params }: { params: { id: string } }) {
               <p className="text-[12px] text-vf-faint leading-[1.5]" data-testid="event-ticket-held">
                 You have a ticket. If you give up your seat, the ticket isn't refunded, but you can take a seat back while there's room. If the event is called off, you get it all back.
               </p>
+            )}
+            {!isHost && event.costModel === "ticket" && user && (
+              <TicketMoney event={event} onSeated={() => { refreshEvent(); setSeatJustSaved(true); }} />
             )}
             {isHost && event.costModel === "ticket" && <HostTicketsCard eventId={event.id} />}
             {event.costModel === "ticket" && event.ticketCents != null && (

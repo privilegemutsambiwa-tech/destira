@@ -6,7 +6,7 @@ import type { Express } from "express";
 import { and, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { db } from "../db";
 import { eventTickets, events, payments, profiles } from "@shared/schema";
-import { HOST_PAYOUT_DAYS, eventEndsAt, ticketPrice } from "@shared/event-tickets";
+import { HOST_PAYOUT_DAYS, eventEndsAt, refundDueBy, ticketPrice } from "@shared/event-tickets";
 import { adminRoute } from "./auth";
 import { auditAdmin } from "./audit";
 import { notify } from "../push";
@@ -47,8 +47,9 @@ export function registerAdminEventTicketRoutes(app: Express) {
       const now = Date.now();
       const due = await db.select({ t: eventTickets, title: events.title, startsAt: events.startsAt }).from(eventTickets)
         .innerJoin(events, eq(events.id, eventTickets.eventId)).where(eq(eventTickets.status, "refund_due")).orderBy(eventTickets.createdAt);
-      const pays = due.length ? await db.select({ id: payments.id, provider: payments.provider, phone: payments.phoneNumberMasked, ref: payments.providerReference })
-        .from(payments).where(inArray(payments.id, due.map((d) => d.t.paymentId))) : [];
+      const payIds = due.map((d) => d.t.paymentId).filter((x): x is number => x != null);
+      const pays = payIds.length ? await db.select({ id: payments.id, provider: payments.provider, phone: payments.phoneNumberMasked, ref: payments.providerReference })
+        .from(payments).where(inArray(payments.id, payIds)) : [];
       const unpaid = await unpaidEvents();
       const done = await db.select().from(events).where(and(eq(events.costModel, "ticket"), isNotNull(events.hostPaidOutAt))).orderBy(desc(events.hostPaidOutAt)).limit(20);
       const nm = await names([...due.map((d) => d.t.userId), ...unpaid.map((x) => x.e.hostUserId), ...done.map((e) => e.hostUserId)]);
@@ -58,6 +59,8 @@ export function registerAdminEventTicketRoutes(app: Express) {
           return {
             id: t.id, buyerName: nm.get(t.userId) ?? "No name", eventId: t.eventId, eventTitle: title, startsAt: startsAt.toISOString(),
             amountCents: t.amountCents, reason: t.refundReason, paidAt: t.createdAt.toISOString(),
+            // Members are promised their money within REFUND_PROMISE_HOURS.
+            dueBy: refundDueBy(t.refundDueAt ?? t.createdAt).toISOString(), overdue: refundDueBy(t.refundDueAt ?? t.createdAt).getTime() < now,
             paidWith: p ? `${p.provider}${p.phone ? `, ${p.phone}` : ""}` : null, paymentRef: p?.ref ?? null,
           };
         }),
@@ -89,7 +92,7 @@ export function registerAdminEventTicketRoutes(app: Express) {
       if (!t) return res.status(404).json({ message: "Not waiting for a refund." });
       await auditAdmin(req, adminId(req), "tickets.refunded", { targetType: "event_ticket", targetId: t.id, details: { note, amountCents: t.amountCents, eventId: t.eventId } });
       notify(t.userId, "account", {
-        type: "event_ticket", title: "Your ticket refund was sent", body: `${ticketPrice(t.amountCents)} is on its way back to you.`, url: "/settings#payments", tag: `ticket-${t.paymentId}`,
+        type: "event_ticket", title: "Your ticket refund was sent", body: `${ticketPrice(t.amountCents)} is on its way back to you.`, url: "/settings#payments", tag: t.paymentId != null ? `ticket-${t.paymentId}` : `ticket-c${t.id}`,
       }).catch(() => {});
       res.json({ ok: true });
     } catch (e) {

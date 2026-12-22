@@ -198,6 +198,7 @@ export function registerEventsRoutes(app: Express) {
     } catch (e) {
       if (e instanceof eventsService.NotGroupMemberError) return res.status(403).json({ message: e.message });
       if (e instanceof eventsService.HostRateLimitError) return res.status(429).json({ message: e.message });
+      if (e instanceof eventsService.TicketHostNotVerifiedError) return res.status(403).json({ message: e.message, code: "verify_to_sell" });
       console.error("Create event error:", e);
       res.status(500).json({ message: "Failed to create event" });
     }

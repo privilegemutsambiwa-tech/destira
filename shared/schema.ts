@@ -1846,19 +1846,21 @@ export const eventAttendees = pgTable("event_attendees", {
 ]);
 
 // Paid event tickets (server/event-tickets.ts). One row per confirmed
-// payment. paid -> (the host cancels, or the seat was gone) refund_due -> refunded
+// payment, or one spend of Destira credit (payment_id null).
+// paid -> (the host cancels, or the seat was gone) refund_due -> refunded
 export const eventTickets = pgTable(
   "event_tickets",
   {
     id: serial("id").primaryKey(),
     eventId: integer("event_id").notNull().references(() => events.id),
     userId: varchar("user_id").notNull().references(() => users.id),
-    paymentId: integer("payment_id").notNull().unique(),
+    paymentId: integer("payment_id").unique(), // null: paid with Destira credit
     amountCents: integer("amount_cents").notNull(),
     feeCents: integer("fee_cents").notNull(),
     status: text("status").notNull(),
     refundReason: text("refund_reason"),
     createdAt: timestamp("created_at").notNull(),
+    refundDueAt: timestamp("refund_due_at"),
     refundedAt: timestamp("refunded_at"),
     refundedBy: varchar("refunded_by"),
     refundNote: text("refund_note"),
@@ -1866,6 +1868,22 @@ export const eventTickets = pgTable(
   (t) => [index("event_tickets_event_idx").on(t.eventId, t.status), index("event_tickets_user_idx").on(t.userId)],
 );
 export type EventTicket = typeof eventTickets.$inferSelect;
+
+// Destira credit (server/member-credits.ts): a ledger, never a balance column.
+// + a ticket refund taken as credit; - a ticket paid with it.
+export const memberCredits = pgTable(
+  "member_credits",
+  {
+    id: serial("id").primaryKey(),
+    userId: varchar("user_id").notNull().references(() => users.id),
+    cents: integer("cents").notNull(),
+    reason: text("reason").notNull(),
+    refType: text("ref_type"),
+    refId: integer("ref_id"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("member_credits_user_idx").on(t.userId)],
+);
 
 // "Who did you click with?" after an event (Part J): private picks between
 // people who were there; a mutual pick becomes one chat.

@@ -18,7 +18,7 @@ import {
 import { HostVideoRecorder, type RecordedVideo } from "@/components/host-video-recorder";
 import { PhotoSourceSheet } from "@/components/photo-source-sheet";
 import { EVENT_KINDS, EVENT_VIBES, EVENT_PLACE_TYPES, EVENT_ACCESS_NEEDS } from "@shared/event-taxonomy";
-import { HOST_PAYOUT_DAYS, TICKET_FEE_PERCENT, hostShareCents, normalizePayoutNumber, ticketPrice } from "@shared/event-tickets";
+import { HOST_PAYOUT_DAYS, TICKET_FEE_PERCENT, TICKET_HOST_NEEDS_VERIFIED, hostShareCents, normalizePayoutNumber, ticketPrice } from "@shared/event-tickets";
 
 const KNOWN_SUBURBS = [
   "Avondale", "Borrowdale", "Mount Pleasant", "Newlands", "Milton Park",
@@ -584,17 +584,29 @@ export default function HostEvent() {
                   ["contribute", "Everyone chips in"],
                   ["pay_own_way", "Everyone pays their own"],
                   ["ticket", "Sell tickets through Destira"],
-                ] as const).map(([v, label]) => (
-                  <button
-                    key={v}
-                    type="button"
-                    onClick={() => set({ costModel: v })}
-                    className={`text-left rounded-[12px] border px-3.5 h-11 text-[14px] transition-colors ${d.costModel === v ? "border-vf-mint/50 bg-vf-mint/10 text-vf-text" : "border-vf-line text-vf-muted hover:text-vf-text"}`}
-                  >
-                    {label}
-                  </button>
-                ))}
+                ] as const).map(([v, label]) => {
+                  // Selling tickets needs a verified host: people are paying them.
+                  const locked = v === "ticket" && !profile?.isVerified;
+                  return (
+                    <button
+                      key={v}
+                      type="button"
+                      onClick={() => !locked && set({ costModel: v })}
+                      disabled={locked}
+                      className={`text-left rounded-[12px] border px-3.5 h-11 text-[14px] transition-colors disabled:opacity-50 ${d.costModel === v ? "border-vf-mint/50 bg-vf-mint/10 text-vf-text" : "border-vf-line text-vf-muted hover:text-vf-text"}`}
+                      data-testid={`cost-${v}`}
+                    >
+                      {label}{locked ? " (verified hosts)" : ""}
+                    </button>
+                  );
+                })}
               </div>
+              {!profile?.isVerified && (
+                <p className="mt-2 text-[12px] text-vf-faint leading-[1.5]" data-testid="ticket-verify-note">
+                  {TICKET_HOST_NEEDS_VERIFIED}{" "}
+                  <button type="button" onClick={() => setLocation("/settings#verify")} className="text-vf-mint underline">Verify now</button>
+                </p>
+              )}
               {d.costModel === "contribute" && (
                 <div className="mt-3 flex flex-col gap-2">
                   <div className="flex items-center gap-2">

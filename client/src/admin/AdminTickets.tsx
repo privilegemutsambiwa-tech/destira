@@ -8,7 +8,7 @@ import { PageHeader, StatTile, LABEL, MONO, LINE, SURFACE, MUTED, FAINT, TEXT, A
 // host's share once their event is over: the ticket total less Destira's 10%,
 // due within 3 days.
 type Data = {
-  refundsDue: { id: number; buyerName: string; eventId: number; eventTitle: string; startsAt: string; amountCents: number; reason: string | null; paidAt: string; paidWith: string | null; paymentRef: string | null }[];
+  refundsDue: { id: number; buyerName: string; eventId: number; eventTitle: string; startsAt: string; amountCents: number; reason: string | null; paidAt: string; paidWith: string | null; paymentRef: string | null; dueBy: string; overdue: boolean }[];
   payouts: { eventId: number; title: string; hostName: string; payoutNumber: string | null; sold: number; grossCents: number; feeCents: number; hostCents: number; endedAt: string; dueBy: string; overdue: boolean }[];
   upcoming: { eventId: number; title: string; hostName: string; startsAt: string; priceCents: number; sold: number; grossCents: number; hostCents: number }[];
   paidOut: { eventId: number; title: string; hostName: string; cents: number; paidOutAt: string; note: string | null }[];
@@ -17,6 +17,7 @@ type Data = {
 const GOLD = "#E9B949";
 const money = (c: number) => `$${(c / 100).toFixed(2)}`;
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+const dayTime = (iso: string) => new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const input: React.CSSProperties = { background: SURFACE, border: `1px solid ${LINE}`, color: TEXT, borderRadius: 8, padding: "6px 9px", fontSize: 13, fontFamily: "inherit" };
 
 export default function AdminTickets() {
@@ -77,6 +78,9 @@ function RefundRow({ r, busy, onDone }: { r: Data["refundsDue"][number]; busy: b
       <div style={{ fontSize: 14.5, fontWeight: 600, color: TEXT }}>{money(r.amountCents)} to {r.buyerName}</div>
       <div style={{ ...MONO, fontSize: 11.5, color: FAINT, marginTop: 2 }}>Ticket for {r.eventTitle} ({day(r.startsAt)}) · paid {day(r.paidAt)}{r.paidWith ? ` with ${r.paidWith}` : ""}{r.paymentRef ? ` · ref ${r.paymentRef}` : ""}</div>
       <div style={{ fontSize: 13, color: MUTED, marginTop: 4 }}>{r.reason}</div>
+      <div style={{ ...MONO, fontSize: 11.5, marginTop: 4, color: r.overdue ? ALERT : GOLD }} data-testid={`tickets-refund-due-${r.id}`}>
+        {r.overdue ? `Late: promised by ${dayTime(r.dueBy)}` : `Promised by ${dayTime(r.dueBy)}`}
+      </div>
       <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
         <input style={{ ...input, flex: "1 1 240px" }} placeholder="How it was sent back (EcoCash reference)" value={note} onChange={(e) => setNote(e.target.value)} data-testid={`tickets-refund-note-${r.id}`} />
         <button style={btn(GOLD)} disabled={busy || note.trim().length < 3} onClick={() => onDone(note.trim())} data-testid={`tickets-refunded-${r.id}`}>Mark refunded</button>
