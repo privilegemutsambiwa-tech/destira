@@ -4,6 +4,7 @@
 // creation (see server/events.ts createHostedEvent) and is handled reactively
 // through the reports queue instead.
 import type { Express } from "express";
+import { notifyFollowers } from "../event-live";
 import { adminRoute } from "./auth";
 import { auditAdmin } from "./audit";
 import * as eventsService from "../events";
@@ -185,6 +186,8 @@ export function registerAdminEventRoutes(app: Express) {
         void twinEventAlerts
           .runTwinEventAlerts(event.id)
           .catch((err) => console.error("twin event alerts failed:", err));
+        // People who follow this host hear first (server/event-live.ts).
+        void notifyFollowers(event).catch((err) => console.error("follower alerts failed:", err));
       }
       res.json(event);
     } catch (e) {

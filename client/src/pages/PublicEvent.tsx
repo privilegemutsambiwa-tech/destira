@@ -12,6 +12,7 @@ import { CalendarDays, MapPin, Users, Sparkles, ShieldCheck } from "lucide-react
 import { DestiraLockup } from "@/components/brand/logo";
 import { stashPendingEvent } from "@/lib/pending-invite";
 import { stashPendingRsvp } from "@/lib/pending-rsvp";
+import { depositPrice } from "@shared/event-deposits";
 import { EventSkeleton } from "@/components/ui-vf/skeletons";
 import { ticketPrice } from "@shared/event-tickets";
 
@@ -35,6 +36,7 @@ interface Teaser {
   costLine: string;
   hasLead: boolean;
   ticketCents?: number | null;
+  depositCents?: number | null;
   curated?: boolean;
 }
 
@@ -244,6 +246,7 @@ export default function PublicEvent({ eventId }: { eventId: string }) {
               {data.ticketCents != null
                 ? data.isFull ? "Sold out, see what else is on" : `Get a ticket · ${ticketPrice(data.ticketCents)}`
                 : data.curated ? "Ask for a seat, it's free"
+                : data.depositCents != null ? `${data.isFull ? "Join the waitlist" : "Save my seat"} · ${depositPrice(data.depositCents)} deposit`
                 : data.isFull ? "Join the waitlist, it's free" : "Save my seat, it's free"}
             </button>
           )}
@@ -252,7 +255,9 @@ export default function PublicEvent({ eventId }: { eventId: string }) {
               ? "Join in about a minute, then pay with EcoCash, OneMoney, InnBucks or card. Full refund if it's called off."
               : data.curated
                 ? "Takes about a minute. The host says yes to each seat."
-                : "Takes about a minute. We'll save your seat as soon as you're in."}
+                : data.depositCents != null
+                  ? "Your name and age, then the deposit with EcoCash. It comes back as credit when you're checked in at the door."
+                  : "Your name and age, and your seat is saved. The rest of your profile can wait."}
           </p>
         </div>
       </div>

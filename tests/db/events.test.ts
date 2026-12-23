@@ -216,3 +216,43 @@ describe("the door pass", () => {
     expect(early).toMatchObject({ error: 409 });
   });
 });
+
+describe("co-hosts", () => {
+  it("the host picks someone going; they can edit, run the door and answer requests, but not call it off", async () => {
+    await addMember("ch-host");
+    await addMember("ch-co");
+    await addMember("ch-x");
+    await addMember("ch-asker");
+    const e = await makeEvent("ch-host", { seatModel: "curated", seatCount: 10 });
+    await expect(ev.addCoHost(e.id, "ch-host", "ch-co")).rejects.toBeInstanceOf(ev.EventEditError); // not going yet
+    await db.insert(eventAttendees).values({ eventId: e.id, userId: "ch-co", status: "going" });
+    await expect(ev.addCoHost(e.id, "ch-co", "ch-co")).rejects.toBeInstanceOf(ev.NotEventHostError);
+    expect(await ev.addCoHost(e.id, "ch-host", "ch-co")).toEqual(["ch-co"]);
+    expect(await ev.addCoHost(e.id, "ch-host", "ch-co")).toEqual(["ch-co"]); // once
+
+    const fresh = (await db.select().from(events).where(eq(events.id, e.id)))[0];
+    expect(runsDoor(fresh, "ch-co")).toBe(true);
+    expect(runsDoor(fresh, "ch-x")).toBe(false);
+    expect((await ev.updateEvent(e.id, "ch-co", { title: "Braai, by two" })).title).toBe("Braai, by two");
+    await expect(ev.updateEvent(e.id, "ch-x", { title: "Nope" })).rejects.toBeInstanceOf(ev.NotEventHostError);
+    await db.insert(eventAttendees).values({ eventId: e.id, userId: "ch-asker", status: "requested" });
+    expect((await ev.listSeatRequests(e.id, "ch-co")).requests).toHaveLength(1);
+    expect((await ev.decideSeatRequest(e.id, "ch-co", "ch-asker", "approve")).status).toBe("going");
+    await expect(ev.cancelHostedEvent(e.id, "ch-co", "no")).rejects.toBeInstanceOf(ev.NotEventHostError);
+    const detail = await ev.getEventDetail(e.id, "ch-co");
+    expect(detail).toMatchObject({ iAmCoHost: true, coHosts: [{ userId: "ch-co" }], payoutNumber: null });
+  });
+
+  it("stops when they give up their seat, or step down", async () => {
+    await addMember("cs-host");
+    await addMember("cs-a");
+    await addMember("cs-b");
+    const e = await makeEvent("cs-host");
+    await db.insert(eventAttendees).values([{ eventId: e.id, userId: "cs-a", status: "going" }, { eventId: e.id, userId: "cs-b", status: "going" }]);
+    await ev.addCoHost(e.id, "cs-host", "cs-a");
+    await ev.addCoHost(e.id, "cs-host", "cs-b");
+    await ev.cancelEventAttendance(e.id, "cs-a");
+    expect(await ev.removeCoHost(e.id, "cs-b", "cs-b")).toEqual([]);
+    await expect(ev.removeCoHost(e.id, "cs-a", "cs-b")).rejects.toBeInstanceOf(ev.NotEventHostError);
+  });
+});

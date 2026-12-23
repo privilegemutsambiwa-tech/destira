@@ -7,6 +7,7 @@
 // suburb/city, the cover, how many are going. Never attendee identities,
 // never a street address, never contact details.
 import { ticketPrice } from "@shared/event-tickets";
+import { depositPrice } from "@shared/event-deposits";
 import { existsSync, readFileSync, mkdirSync } from "fs";
 import path from "path";
 import crypto from "crypto";
@@ -41,6 +42,8 @@ export interface PublicEventTeaser {
   costLine: string;
   /** Set for a ticketed event: the price a stranger pays, so nothing reads as free. */
   ticketCents: number | null;
+  /** Show-up deposit (shared/event-deposits.ts), cents. */
+  depositCents: number | null;
   /** The host approves each seat. */
   curated: boolean;
   hasLead: boolean;
@@ -90,10 +93,13 @@ export async function getPublicEventTeaser(eventId: number): Promise<PublicEvent
         ? `Ticket ${ticketPrice(e.ticketCents)}, pay with EcoCash`
         : e.costModel === "contribute" && e.contributionAmount != null
         ? `$${Number(e.contributionAmount)} contribution, settled in person`
+        : e.depositCents != null
+          ? `${e.costModel === "pay_own_way" ? "Pay your own way" : "Free"}, with a ${depositPrice(e.depositCents)} show-up deposit you get back at the door`
         : e.costModel === "pay_own_way"
           ? "Pay your own way"
           : "Free to join",
     ticketCents: e.costModel === "ticket" ? e.ticketCents ?? null : null,
+    depositCents: e.costModel !== "ticket" ? e.depositCents ?? null : null,
     curated: e.seatModel === "curated",
     hasLead: !!e.leadUserId,
   };

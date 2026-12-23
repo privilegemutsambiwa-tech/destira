@@ -147,6 +147,8 @@ export default function Essentials() {
     if (!needsAboutYou(profile)) {
       setYouSkipped(true);
       setIdx((i) => (i === 0 ? 1 : i));
+      // Back after a quick seat from an event link: pick up where they left off.
+      if (profile.gender) setIdx((i) => (i < 2 ? 2 : i));
     }
     if (profile.displayName) setName(profile.displayName);
     if (profile.dateOfBirth) setDob(profile.dateOfBirth);
@@ -212,6 +214,14 @@ export default function Essentials() {
 
   const skips = (i: number, m = mode) => m === "friends" && DATING_ONLY_STEPS.includes(STEPS[i]);
   const next = (m = mode) => {
+    // Came from a shared event link (WhatsApp): a name, an 18+ date of birth
+    // and gender are all a seat needs. They go straight to the event, and
+    // the rest of this comes back before they use anything else.
+    const rsvpFirst = peekPendingRsvp();
+    if (rsvpFirst && STEPS[idx] === "gender") {
+      setLocation(`/events/${rsvpFirst}`);
+      return;
+    }
     let to = idx + 1;
     while (to < STEPS.length && skips(to, m)) to++;
     if (to >= STEPS.length) {

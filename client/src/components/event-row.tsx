@@ -2,6 +2,8 @@ import { Loader2 } from "lucide-react";
 import { useReducedMotion, motion } from "framer-motion";
 import type { EventItem } from "@/hooks/use-events";
 import { joinRefusal } from "@shared/event-access";
+import { depositLine } from "@shared/event-deposits";
+import { firstPickUntil } from "@shared/event-live";
 import { VfAvatar } from "@/components/ui-vf";
 import { eventImage } from "@/lib/event-image";
 
@@ -54,6 +56,11 @@ export function eventActionState(
     return { label: `Ticket · $${(event.ticketCents / 100).toFixed(2)}`, variant: "solid", kind: "ticket" };
   }
   if (seatModel === "curated") return { label: "Request seat", variant: "gold-outline", kind: "attend" };
+  // A show-up deposit (shared/event-deposits.ts) is paid on the event page first.
+  if (event.depositCents != null) {
+    const d = `$${(event.depositCents / 100).toFixed(event.depositCents % 100 ? 2 : 0)} deposit`;
+    return isFull ? { label: `Join waitlist · ${d}`, variant: "ghost", kind: "ticket" } : { label: `Save a seat · ${d}`, variant: "solid", kind: "ticket" };
+  }
   if (isFull) return { label: "Join waitlist", variant: "ghost", kind: "attend" };
   return { label: "Save a seat", variant: "solid", kind: "attend" };
 }
@@ -104,7 +111,14 @@ export function eventResonanceSignal(event: EventItem): { text: string; color: "
   if (resonance.notableAttendees.length > 0) {
     return { text: `${resonance.notableAttendees[0].name.split(" ")[0]} is going`, color: "mint" };
   }
-  if (event.emberFirstPick) return { text: "Ember members get first pick", color: "gold" };
+  if (event.emberFirstPick) {
+    // Enforced on the server for FIRST_PICK_HOURS after the event goes up.
+    const until = firstPickUntil(event);
+    if (until && until.getTime() > Date.now()) {
+      const at = until.toLocaleString("en-GB", { timeZone: "Africa/Harare", weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false });
+      return { text: `Ember and Crown first pick · open to all ${at}`, color: "gold" };
+    }
+  }
   // A brand-new event with nobody going yet used to show no signal line at
   // all here, which read as "nothing happening" right when a host most needs
   // the first RSVP. An inviting line costs nothing and disappears the moment
@@ -199,6 +213,11 @@ export function EventRow({ event, groupName, isHost, pending, onOpen, onAttend, 
         {event.isOfficial && <div className="mb-1.5"><OfficialBadge sponsorName={event.sponsorName} /></div>}
         <button type="button" onClick={(e) => { e.stopPropagation(); onOpen(); }} className="block w-full text-left text-[16.5px] sm:text-[17.5px] leading-snug text-vf-text line-clamp-2 break-words">{event.title}</button>
         <div className="text-[13px] text-vf-muted mt-1 truncate">{metaParts.join(" · ")}</div>
+        {event.depositCents != null && event.costModel !== "ticket" && (
+          <div className="font-mono text-[10px] mt-2 uppercase tracking-[0.12em] text-vf-faint truncate" data-testid={`event-deposit-${event.id}`}>
+            {depositLine(event.depositCents)}
+          </div>
+        )}
         {event.costModel === "ticket" && event.ticketCents != null && (
           <div className="font-mono text-[10px] mt-2 uppercase tracking-[0.12em] text-vf-faint truncate" data-testid={`event-ticket-${event.id}`}>
             {`Ticket · $${(event.ticketCents / 100).toFixed(2)} · paid through Destira, your seat once it's paid`}

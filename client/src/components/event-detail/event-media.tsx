@@ -1,4 +1,5 @@
 // Event page: the host's photos and video, the host's number for people going,
+import { useQueryClient } from "@tanstack/react-query";
 // and the host's yes/no list for curated events.
 import { useRef, useState } from "react";
 import { Loader2, Phone, MessageCircle, Star, Trash2, ImagePlus, Check, X } from "lucide-react";
@@ -246,6 +247,57 @@ export function SeatRequestsPanel({ eventId }: { eventId: number }) {
       )}
       {full && requests.length > 0 && (
         <p className="text-[12px] text-vf-faint">Every seat is taken. Add seats under Edit to say yes to more.</p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The host's co-hosts (shared/event-access.ts): up to 3 people going, who can
+ * edit the event, run the door and answer seat requests.
+ */
+export function CoHostsPanel({ eventId, coHosts, going }: {
+  eventId: number;
+  coHosts: { userId: string; name: string }[];
+  going: { userId: string; displayName: string | null }[];
+}) {
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const [busy, setBusy] = useState(false);
+  const [pick, setPick] = useState("");
+  const call = async (method: "POST" | "DELETE", userId: string) => {
+    setBusy(true);
+    try {
+      const res = await fetch(method === "POST" ? `/api/events/${eventId}/cohosts` : `/api/events/${eventId}/cohosts/${encodeURIComponent(userId)}`, {
+        method, credentials: "include", headers: { "Content-Type": "application/json" },
+        body: method === "POST" ? JSON.stringify({ userId }) : undefined,
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) return toast({ title: body?.message || "Couldn't save that", variant: "destructive" });
+      setPick("");
+      qc.invalidateQueries({ queryKey: ["/api/events", eventId] });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const candidates = going.filter((g) => !coHosts.some((c) => c.userId === g.userId));
+  return (
+    <div className="flex flex-col gap-2" data-testid="cohosts-panel">
+      <div className="text-[12.5px] text-vf-muted">Co-hosts can edit the event, check people in and answer requests. The money and calling it off stay with you.</div>
+      {coHosts.map((c) => (
+        <div key={c.userId} className="flex items-center justify-between text-[13px] text-vf-text">
+          <span>{c.name}</span>
+          <button disabled={busy} onClick={() => call("DELETE", c.userId)} className="text-vf-faint hover:text-vf-text text-[12px]" data-testid={`cohost-remove-${c.userId}`}>Remove</button>
+        </div>
+      ))}
+      {coHosts.length < 3 && candidates.length > 0 && (
+        <div className="flex gap-2">
+          <select value={pick} onChange={(e) => setPick(e.target.value)} className="flex-1 bg-vf-ink border border-vf-line rounded-[10px] px-2 h-9 text-[13px] text-vf-text" data-testid="cohost-pick">
+            <option value="">Add a co-host from who's going</option>
+            {candidates.map((g) => <option key={g.userId} value={g.userId}>{g.displayName || "A member"}</option>)}
+          </select>
+          <button disabled={busy || !pick} onClick={() => call("POST", pick)} className="px-3 h-9 rounded-full border border-vf-line text-vf-soft text-[13px] disabled:opacity-50" data-testid="cohost-add">Add</button>
+        </div>
       )}
     </div>
   );

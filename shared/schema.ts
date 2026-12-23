@@ -1627,6 +1627,8 @@ export const events = pgTable("events", {
   // Paid tickets (shared/event-tickets.ts): the price, the host's wallet for
   // the payout (host and console only), and the payout once it's sent.
   ticketCents: integer("ticket_cents"),
+  // Show-up deposit on a non-ticket event (shared/event-deposits.ts), in cents.
+  depositCents: integer("deposit_cents"),
   payoutNumber: text("payout_number"),
   hostPaidOutAt: timestamp("host_paid_out_at"),
   hostPaidOutBy: varchar("host_paid_out_by"),
@@ -1656,6 +1658,10 @@ export const events = pgTable("events", {
   // that must be reached by the 48h mark or the event is called off.
   isOfficial: boolean("is_official").notNull().default(false),
   leadUserId: varchar("lead_user_id").references(() => users.id),
+  // Co-hosts (shared/event-access.ts): up to MAX_COHOSTS people the host
+  // picked from those going. They edit, run the door and decide requests;
+  // the money, the address and calling it off stay the host's.
+  coHostIds: jsonb("co_host_ids").$type<string[]>().notNull().default([]),
   sponsorName: text("sponsor_name"),
   sponsorLogoUrl: text("sponsor_logo_url"),
   minGoing: integer("min_going"),
@@ -1846,19 +1852,21 @@ export const eventAttendees = pgTable("event_attendees", {
 ]);
 
 // Paid event tickets (server/event-tickets.ts). One row per confirmed
-// payment. paid -> (the host cancels, or the seat was gone) refund_due -> refunded
+// payment, or one spend of Destira credit (payment_id null).
+// paid -> (the host cancels, or the seat was gone) refund_due -> refunded
 export const eventTickets = pgTable(
   "event_tickets",
   {
     id: serial("id").primaryKey(),
     eventId: integer("event_id").notNull().references(() => events.id),
     userId: varchar("user_id").notNull().references(() => users.id),
-    paymentId: integer("payment_id").notNull().unique(),
+    paymentId: integer("payment_id").unique(), // null: paid with Destira credit
     amountCents: integer("amount_cents").notNull(),
     feeCents: integer("fee_cents").notNull(),
     status: text("status").notNull(),
     refundReason: text("refund_reason"),
     createdAt: timestamp("created_at").notNull(),
+    refundDueAt: timestamp("refund_due_at"),
     refundedAt: timestamp("refunded_at"),
     refundedBy: varchar("refunded_by"),
     refundNote: text("refund_note"),
@@ -1866,6 +1874,84 @@ export const eventTickets = pgTable(
   (t) => [index("event_tickets_event_idx").on(t.eventId, t.status), index("event_tickets_user_idx").on(t.userId)],
 );
 export type EventTicket = typeof eventTickets.$inferSelect;
+
+// The night keeps going (server/event-live.ts, shared/event-live.ts).
+// Host updates to the people going, a photo roll from guests, and follows.
+export const eventUpdates = pgTable(
+  "event_updates",
+  {
+    id: serial("id").primaryKey(),
+    eventId: integer("event_id").notNull().references(() => events.id),
+    authorId: varchar("author_id").notNull().references(() => users.id),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("event_updates_event_idx").on(t.eventId)],
+);
+export const eventRollPhotos = pgTable(
+  "event_roll_photos",
+  {
+    id: serial("id").primaryKey(),
+    eventId: integer("event_id").notNull().references(() => events.id),
+    userId: varchar("user_id").notNull().references(() => users.id),
+    url: text("url").notNull(),
+    width: integer("width"),
+    height: integer("height"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("event_roll_photos_event_idx").on(t.eventId)],
+);
+export const hostFollows = pgTable(
+  "host_follows",
+  {
+    followerId: varchar("follower_id").notNull().references(() => users.id),
+    hostId: varchar("host_id").notNull().references(() => users.id),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.followerId, t.hostId] }), index("host_follows_host_idx").on(t.hostId)],
+);
+
+// Show-up deposits (server/event-deposits.ts). One row per deposit paid,
+// through Paynow or with Destira credit (payment_id null).
+// held -> returned (credit: they came, gave up the seat in time, never got a
+// seat, or the event was off) | kept (a no-show: it goes to the host)
+// returned -> refund_due -> refunded when they ask for it on EcoCash instead.
+export const eventDeposits = pgTable(
+  "event_deposits",
+  {
+    id: serial("id").primaryKey(),
+    eventId: integer("event_id").notNull().references(() => events.id),
+    userId: varchar("user_id").notNull().references(() => users.id),
+    paymentId: integer("payment_id").unique(),
+    amountCents: integer("amount_cents").notNull(),
+    status: text("status").notNull(),
+    reason: text("reason"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    settledAt: timestamp("settled_at"),
+    refundDueAt: timestamp("refund_due_at"),
+    refundedAt: timestamp("refunded_at"),
+    refundedBy: varchar("refunded_by"),
+    refundNote: text("refund_note"),
+  },
+  (t) => [index("event_deposits_event_idx").on(t.eventId, t.status), index("event_deposits_user_idx").on(t.userId)],
+);
+export type EventDeposit = typeof eventDeposits.$inferSelect;
+
+// Destira credit (server/member-credits.ts): a ledger, never a balance column.
+// + a ticket refund taken as credit; - a ticket paid with it.
+export const memberCredits = pgTable(
+  "member_credits",
+  {
+    id: serial("id").primaryKey(),
+    userId: varchar("user_id").notNull().references(() => users.id),
+    cents: integer("cents").notNull(),
+    reason: text("reason").notNull(),
+    refType: text("ref_type"),
+    refId: integer("ref_id"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("member_credits_user_idx").on(t.userId)],
+);
 
 // "Who did you click with?" after an event (Part J): private picks between
 // people who were there; a mutual pick becomes one chat.
@@ -2040,6 +2126,8 @@ export const hostEventSchema = z
     contactWhatsapp: z.string().trim().max(40).optional().or(z.literal("")),
     // Paid tickets: the price in cents and the EcoCash number to pay the host.
     ticketCents: z.coerce.number().int().nullable().optional(),
+    // Show-up deposit (non-ticket events): one of DEPOSIT_CHOICES_CENTS.
+    depositCents: z.coerce.number().int().nullable().optional(),
     payoutNumber: z.string().trim().max(20).optional().or(z.literal("")),
     genderPolicy: eventGenderPolicyEnum.default("mixed"),
     menSlots: z.coerce.number().int().min(1).max(500).nullable().optional(),
@@ -2076,6 +2164,18 @@ export const hostEventSchema = z
   .refine((d) => d.costModel !== "ticket" || d.seatModel !== "curated", {
     message: "Ticketed events can't be request-only: a paid ticket is a seat",
     path: ["seatModel"],
+  })
+  .refine((d) => d.depositCents == null || (d.costModel !== "ticket" && [100, 200, 500].includes(d.depositCents)), {
+    message: "A show-up deposit is $1, $2 or $5, on an event without tickets",
+    path: ["depositCents"],
+  })
+  .refine((d) => d.depositCents == null || d.seatModel !== "curated", {
+    message: "Request-only events can't take a deposit",
+    path: ["seatModel"],
+  })
+  .refine((d) => d.depositCents == null || /^(?:\+?263|0)?7\d{8}$/.test((d.payoutNumber || "").replace(/[\s-]/g, "")), {
+    message: "Add the EcoCash number we send kept deposits to (07XX XXX XXX)",
+    path: ["payoutNumber"],
   });
 
 // POST /api/events/:id/cancel — a reason attendees will see.

@@ -18,8 +18,10 @@ import * as emailTemplates from "../email/templates";
 import { REPORT_CATEGORIES } from "@shared/admin";
 import { reports as reportsTable } from "@shared/schema";
 import { upload, uploadVideo, getUserId } from "./shared";
+import { notifyFollowers } from "../event-live";
 
 export function registerEventsRoutes(app: Express) {
+  eventsService.ensureEventColumns().catch((e) => console.error("[events] column check failed:", e));
   // ---- Events ----
   app.get("/api/events", async (req, res) => {
     const userId = getUserId(req);
@@ -193,11 +195,14 @@ export function registerEventsRoutes(app: Express) {
         void twinEventAlerts
           .runTwinEventAlerts(event.id)
           .catch((err) => console.error("twin event alerts failed:", err));
+        // People who follow this host hear first (server/event-live.ts).
+        void notifyFollowers(event).catch((err) => console.error("follower alerts failed:", err));
       }
       res.status(201).json(event);
     } catch (e) {
       if (e instanceof eventsService.NotGroupMemberError) return res.status(403).json({ message: e.message });
       if (e instanceof eventsService.HostRateLimitError) return res.status(429).json({ message: e.message });
+      if (e instanceof eventsService.TicketHostNotVerifiedError) return res.status(403).json({ message: e.message, code: "verify_to_sell" });
       console.error("Create event error:", e);
       res.status(500).json({ message: "Failed to create event" });
     }
@@ -216,6 +221,8 @@ export function registerEventsRoutes(app: Express) {
         void twinEventAlerts
           .runTwinEventAlerts(event.id)
           .catch((err) => console.error("twin event alerts failed:", err));
+        // People who follow this host hear first (server/event-live.ts).
+        void notifyFollowers(event).catch((err) => console.error("follower alerts failed:", err));
       }
       res.json(event);
     } catch (e) {
@@ -320,6 +327,8 @@ export function registerEventsRoutes(app: Express) {
       if (e instanceof eventsService.EventNotFoundError) return res.status(404).json({ message: e.message });
       if (e instanceof eventsService.GenderPolicyError) return res.status(403).json({ message: e.message });
       if (e instanceof eventsService.TicketRequiredError) return res.status(402).json({ code: "ticket_required", message: e.message });
+      if (e instanceof eventsService.DepositRequiredError) return res.status(402).json({ code: "deposit_required", message: e.message });
+      if (e instanceof eventsService.FirstPickError) return res.status(403).json({ code: "first_pick", message: e.message, until: e.until.toISOString() });
       if (e instanceof eventsService.EventClosedError) return res.status(409).json({ code: e.reason, message: e.message });
       console.error("Attend event error:", e);
       res.status(500).json({ message: "Failed to join event" });
@@ -408,6 +417,26 @@ export function registerEventsRoutes(app: Express) {
       res.status(500).json({ message: "Failed to save" });
     }
   });
+
+  // Co-hosts: the host adds someone going, or takes them off; a co-host can step down.
+  const coHostRoute = (fn: (eventId: number, actor: string, target: string) => Promise<string[]>) => async (req: any, res: any) => {
+    const userId = getUserId(req);
+    if (!userId) return res.sendStatus(401);
+    const eventId = parseInt(req.params.id, 10);
+    const target = String(req.params.userId ?? req.body?.userId ?? "");
+    if (Number.isNaN(eventId) || !target) return res.status(400).json({ message: "Say who" });
+    try {
+      res.json({ coHostIds: await fn(eventId, userId, target) });
+    } catch (e) {
+      if (e instanceof eventsService.EventNotFoundError) return res.status(404).json({ message: e.message });
+      if (e instanceof eventsService.NotEventHostError) return res.status(403).json({ message: e.message });
+      if (e instanceof eventsService.EventEditError) return res.status(409).json({ message: e.message });
+      console.error("Co-host error:", e);
+      res.status(500).json({ message: "Failed to save" });
+    }
+  };
+  app.post("/api/events/:id/cohosts", coHostRoute(eventsService.addCoHost));
+  app.delete("/api/events/:id/cohosts/:userId", coHostRoute(eventsService.removeCoHost));
 
   // Suburb typeahead + reverse lookup for the signup essentials "area" screen.
   app.get("/api/geo/suburbs", async (req, res) => {

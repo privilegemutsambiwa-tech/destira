@@ -12,6 +12,8 @@ import type { Express, Request } from "express";
 import QRCode from "qrcode";
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { db } from "./db";
+import { returnOnCheckIn } from "./event-deposits";
+import { runsEvent } from "@shared/event-access";
 import { blockedUsers, eventAttendees, eventClicks, events, matches, profiles, type Event } from "@shared/schema";
 import { ageFromDob } from "@shared/essentials";
 import { wantsFriends, wantsLove } from "@shared/friends";
@@ -104,7 +106,7 @@ export async function doorList(e: Event, now = new Date()): Promise<DoorList> {
 /** Who runs the door: the host, and at official events (hosted by the Destira
  *  system account) the member leading it. */
 export function runsDoor(e: Event, userId: string): boolean {
-  return e.hostUserId === userId || (!!e.leadUserId && e.leadUserId === userId);
+  return runsEvent(e, userId) || (!!e.leadUserId && e.leadUserId === userId);
 }
 
 export async function checkIn(e: Event, hostId: string, body: { a?: unknown; t?: unknown; code?: unknown }, now = new Date()): Promise<CheckInResult | Fail> {
@@ -124,6 +126,8 @@ export async function checkIn(e: Event, hostId: string, body: { a?: unknown; t?:
   // Once: the first scan wins, a second one just says so.
   const [set] = await db.update(eventAttendees).set({ checkedInAt: now, checkedInBy: hostId })
     .where(and(eq(eventAttendees.id, row.id), isNull(eventAttendees.checkedInAt))).returning();
+  // A show-up deposit comes back the moment they're in (server/event-deposits.ts).
+  if (set && e.depositCents != null) await returnOnCheckIn(e.id, row.userId).catch((err) => console.error("[deposits] return on check-in failed:", err));
   const person = (await doorPeople(e.id)).find((p) => p.attendeeId === row!.id)!;
   return set ? { status: "checked_in", person } : { status: "already", person };
 }

@@ -42,3 +42,34 @@ export interface HostTicketSummary {
   paidOutCents: number | null;
   payoutNumberMasked: string | null;
 }
+
+// Money you can trust (Events Phase 3, Dec 2026).
+//
+// A refund is promised within REFUND_PROMISE_HOURS of the event being called
+// off (EcoCash refunds are sent by hand from the console). The buyer doesn't
+// have to wait: they can take it at once as Destira credit, which pays for
+// their next ticket. A ticket bought with credit goes back to credit by
+// itself if that event is called off too.
+export const REFUND_PROMISE_HOURS = 48;
+export const CREDIT_REFUND_NOTE = "Destira credit";
+
+/** Only a verified member (selfie check) can sell tickets: money goes to them. */
+export const TICKET_HOST_NEEDS_VERIFIED = "Verify your profile before you sell tickets. People are paying you, so they need to know you're real.";
+
+export type MyTicketStatus = "paid" | "refund_due" | "refunded";
+
+/** The buyer's own ticket for one event (GET /api/events/:id/my-ticket). */
+export interface MyTicket {
+  status: MyTicketStatus;
+  amountCents: number;
+  paidWithCredit: boolean;
+  refundReason: string | null;
+  /** When a refund_due ticket's money is promised by. */
+  refundDueBy: string | null;
+  refundedAt: string | null;
+  /** True when the refund went to Destira credit. */
+  refundedAsCredit: boolean;
+  creditCents: number;
+}
+
+export const refundDueBy = (from: Date | string) => new Date(new Date(from).getTime() + REFUND_PROMISE_HOURS * 3600e3);

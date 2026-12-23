@@ -12,14 +12,25 @@
 // own seat isn't refunded; you keep the ticket and can take the seat back
 // while one is free.
 //
-//   GET /api/events/:id/tickets   the host's sales: sold, Destira's 10%, their share, payout status
+// Phase 3: the refund is promised within REFUND_PROMISE_HOURS, and the buyer
+// can take it at once as Destira credit (server/member-credits.ts) instead,
+// then pay for another ticket with that credit. A ticket bought with credit
+// goes straight back to credit if its event is called off.
+//
+//   GET  /api/events/:id/tickets          the host's sales: sold, Destira's 10%, their share, payout status
+//   GET  /api/events/:id/my-ticket        the buyer's own ticket and refund state, and their credit
+//   POST /api/events/:id/my-ticket/credit take a refund now, as Destira credit
+//   POST /api/events/:id/tickets/credit   buy a ticket with Destira credit
+//   GET  /api/me/credit                   the member's credit balance
 import type { Express, Request } from "express";
-import { and, count, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { db } from "./db";
 import { eventAttendees, eventTickets, events, profiles, type Event } from "@shared/schema";
 import {
-  HOST_PAYOUT_DAYS, PURCHASE_KIND_TICKET, eventEndsAt, ticketFeeCents, ticketPrice, type HostTicketSummary,
+  CREDIT_REFUND_NOTE, HOST_PAYOUT_DAYS, REFUND_PROMISE_HOURS, PURCHASE_KIND_TICKET, eventEndsAt, refundDueBy, ticketFeeCents, ticketPrice,
+  type HostTicketSummary, type MyTicket,
 } from "@shared/event-tickets";
+import { addCredit, creditBalance, ensureCreditSchema, lockCredit } from "./member-credits";
 import { registerPurchaseKind } from "./purchase-kinds";
 import { notify } from "./push";
 import { storage } from "./storage";
@@ -57,6 +68,28 @@ export async function heldTicket(q: any, eventId: number, userId: string) {
   return t ?? null;
 }
 
+/** After a ticket is bought and committed: seat them in the event chat. */
+async function seatInChat(e: Event, userId: string) {
+  if (e.chatGroupId == null) return;
+  try {
+    if (!(await storage.getGroupMember(e.chatGroupId, userId))) {
+      const p = await storage.getProfile(userId);
+      await storage.joinGroup(e.chatGroupId, userId, p?.groupNickname || p?.displayName || "Guest");
+    }
+  } catch {}
+}
+
+/** Mark them going (inside the purchase's transaction). */
+async function markGoing(tx: any, eventId: number, userId: string, now: Date) {
+  const [existing] = await tx.select().from(eventAttendees)
+    .where(and(eq(eventAttendees.eventId, eventId), eq(eventAttendees.userId, userId)));
+  if (existing) await tx.update(eventAttendees).set({ status: "going", decidedAt: now }).where(eq(eventAttendees.id, existing.id));
+  else await tx.insert(eventAttendees).values({ eventId, userId, status: "going", decidedAt: now });
+}
+
+/** A notification tag per ticket (a credit ticket has no payment). */
+const ticketTag = (t: { id?: number; paymentId: number | null }) => (t.paymentId != null ? `ticket-${t.paymentId}` : `ticket-c${t.id}`);
+
 const onSale = (e: Event) => e.status === "published" && e.costModel === "ticket" && e.ticketCents != null && e.startsAt.getTime() > Date.now();
 
 registerPurchaseKind(PURCHASE_KIND_TICKET, {
@@ -89,28 +122,16 @@ registerPurchaseKind(PURCHASE_KIND_TICKET, {
           : null;
     await tx.insert(eventTickets).values({
       eventId: e.id, userId: pay.userId, paymentId: pay.id, amountCents: pay.amount, feeCents: ticketFeeCents(pay.amount),
-      status: refund ? "refund_due" : "paid", refundReason: refund, createdAt: now,
+      status: refund ? "refund_due" : "paid", refundReason: refund, refundDueAt: refund ? now : null, createdAt: now,
     }).onConflictDoNothing();
-    if (!refund) {
-      const [existing] = await tx.select().from(eventAttendees)
-        .where(and(eq(eventAttendees.eventId, e.id), eq(eventAttendees.userId, pay.userId)));
-      if (existing) await tx.update(eventAttendees).set({ status: "going", decidedAt: now }).where(eq(eventAttendees.id, existing.id));
-      else await tx.insert(eventAttendees).values({ eventId: e.id, userId: pay.userId, status: "going", decidedAt: now });
-    }
+    if (!refund) await markGoing(tx, e.id, pay.userId, now);
     // After the transaction commits: tell them, and seat them in the event chat.
     setTimeout(async () => {
       notify(pay.userId, "events", refund
-        ? { type: "event_ticket", title: `Your ticket for "${e.title}" is being refunded`, body: `${refund} The full ${ticketPrice(pay.amount)} comes back to you.`, url: `/events/${e.id}`, tag: `ticket-${pay.id}` }
+        ? { type: "event_ticket", title: `Your ticket for "${e.title}" is being refunded`, body: `${refund} The full ${ticketPrice(pay.amount)} comes back to you, or take it now as Destira credit.`, url: `/events/${e.id}`, tag: `ticket-${pay.id}` }
         : { type: "event_ticket", title: `You have a ticket for "${e.title}"`, body: "Your seat is saved. See you there.", url: `/events/${e.id}`, tag: `ticket-${pay.id}` },
       ).catch(() => {});
-      if (!refund && e.chatGroupId != null) {
-        try {
-          if (!(await storage.getGroupMember(e.chatGroupId, pay.userId))) {
-            const p = await storage.getProfile(pay.userId);
-            await storage.joinGroup(e.chatGroupId, pay.userId, p?.groupNickname || p?.displayName || "Guest");
-          }
-        } catch {}
-      }
+      if (!refund) await seatInChat(e, pay.userId);
     }, 0);
   },
   async returnTo(eventId) {
@@ -129,11 +150,30 @@ export async function sweepEventTickets(eventId?: number): Promise<number> {
     .where(and(eq(eventTickets.status, "paid"), ne(events.status, "published"), eventId != null ? eq(eventTickets.eventId, eventId) : sql`true`));
   for (const { t, title } of rows) {
     const reason = "The event was called off.";
-    const [moved] = await db.update(eventTickets).set({ status: "refund_due", refundReason: reason })
+    const now = new Date();
+    if (t.paymentId == null) {
+      // Paid with credit: it goes straight back as credit, nothing to send.
+      const back = await db.transaction(async (tx) => {
+        await lockCredit(tx, t.userId);
+        const [moved] = await tx.update(eventTickets)
+          .set({ status: "refunded", refundReason: reason, refundDueAt: now, refundedAt: now, refundedBy: "system", refundNote: CREDIT_REFUND_NOTE })
+          .where(and(eq(eventTickets.id, t.id), eq(eventTickets.status, "paid"))).returning({ id: eventTickets.id });
+        if (!moved) return false;
+        await addCredit(tx, { userId: t.userId, cents: t.amountCents, reason: "ticket_refund", refType: "event_ticket", refId: t.id });
+        return true;
+      });
+      if (back) notify(t.userId, "events", {
+        type: "event_ticket", title: `"${title}" was called off`, body: `Your ${ticketPrice(t.amountCents)} is back as Destira credit, ready for your next ticket.`, url: `/events/${t.eventId}`, tag: ticketTag(t),
+      }).catch(() => {});
+      continue;
+    }
+    const [moved] = await db.update(eventTickets).set({ status: "refund_due", refundReason: reason, refundDueAt: now })
       .where(and(eq(eventTickets.id, t.id), eq(eventTickets.status, "paid"))).returning({ id: eventTickets.id });
     if (!moved) continue;
     notify(t.userId, "events", {
-      type: "event_ticket", title: `"${title}" was called off`, body: `Your ${ticketPrice(t.amountCents)} ticket is being refunded in full.`, url: `/events/${t.eventId}`, tag: `ticket-${t.paymentId}`,
+      type: "event_ticket", title: `"${title}" was called off`,
+      body: `Your ${ticketPrice(t.amountCents)} comes back to you in full within ${REFUND_PROMISE_HOURS} hours. Or take it now as Destira credit.`,
+      url: `/events/${t.eventId}`, tag: ticketTag(t),
     }).catch(() => {});
   }
   return rows.length;
@@ -163,7 +203,106 @@ export async function hostTicketSummary(e: Event): Promise<HostTicketSummary> {
   };
 }
 
+export class TicketCreditError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+
+/** The buyer's latest ticket for this event (any state), with their credit. */
+export async function myTicket(eventId: number, userId: string): Promise<MyTicket | null> {
+  const [t] = await db.select().from(eventTickets)
+    .where(and(eq(eventTickets.eventId, eventId), eq(eventTickets.userId, userId)))
+    .orderBy(desc(eventTickets.createdAt), desc(eventTickets.id)).limit(1);
+  if (!t) return null;
+  const creditCents = await creditBalance(db, userId);
+  return {
+    status: t.status as MyTicket["status"],
+    amountCents: t.amountCents,
+    paidWithCredit: t.paymentId == null,
+    refundReason: t.refundReason,
+    refundDueBy: t.status === "refund_due" ? refundDueBy(t.refundDueAt ?? t.createdAt).toISOString() : null,
+    refundedAt: t.refundedAt?.toISOString() ?? null,
+    refundedAsCredit: t.status === "refunded" && t.refundNote === CREDIT_REFUND_NOTE,
+    creditCents,
+  };
+}
+
+/** Take a refund that's due as Destira credit, now. Returns the new balance. */
+export async function takeRefundAsCredit(eventId: number, userId: string): Promise<number> {
+  return db.transaction(async (tx) => {
+    await lockCredit(tx, userId);
+    const [t] = await tx.update(eventTickets)
+      .set({ status: "refunded", refundedAt: new Date(), refundedBy: userId, refundNote: CREDIT_REFUND_NOTE })
+      .where(and(eq(eventTickets.eventId, eventId), eq(eventTickets.userId, userId), eq(eventTickets.status, "refund_due")))
+      .returning();
+    if (!t) throw new TicketCreditError(409, "There's no refund waiting on this ticket.");
+    await addCredit(tx, { userId, cents: t.amountCents, reason: "ticket_refund", refType: "event_ticket", refId: t.id });
+    return creditBalance(tx, userId);
+  });
+}
+
+/** Buy a ticket with Destira credit. The same checks as paying with EcoCash. */
+export async function buyTicketWithCredit(eventId: number, userId: string): Promise<void> {
+  const [seen] = await db.select().from(events).where(eq(events.id, eventId));
+  if (!seen || seen.costModel !== "ticket") throw new TicketCreditError(404, "Not found");
+  const { assertCanSeeEvent } = await import("./events");
+  try { await assertCanSeeEvent(seen, userId); } catch { throw new TicketCreditError(404, "Not found"); }
+  if (seen.hostUserId === userId) throw new TicketCreditError(409, "It's your event.");
+  const e = await db.transaction(async (tx) => {
+    const [e] = await tx.select().from(events).where(eq(events.id, eventId)).for("update");
+    if (!e || !onSale(e)) throw new TicketCreditError(409, "Tickets for this event aren't on sale.");
+    if (await heldTicket(tx, e.id, userId)) throw new TicketCreditError(409, "You have a ticket already.");
+    const no = await seatProblem(tx, e, userId);
+    if (no) throw new TicketCreditError(409, no);
+    await lockCredit(tx, userId);
+    const cents = e.ticketCents!;
+    if ((await creditBalance(tx, userId)) < cents) throw new TicketCreditError(402, "Your credit doesn't cover this ticket.");
+    const now = new Date();
+    const [t] = await tx.insert(eventTickets).values({
+      eventId: e.id, userId, paymentId: null, amountCents: cents, feeCents: ticketFeeCents(cents), status: "paid", createdAt: now,
+    }).returning({ id: eventTickets.id });
+    await addCredit(tx, { userId, cents: -cents, reason: "ticket", refType: "event_ticket", refId: t.id });
+    await markGoing(tx, e.id, userId, now);
+    return e;
+  });
+  notify(userId, "events", {
+    type: "event_ticket", title: `You have a ticket for "${e.title}"`, body: "Paid with your Destira credit. Your seat is saved.", url: `/events/${e.id}`, tag: `ticket-credit-${e.id}`,
+  }).catch(() => {});
+  await seatInChat(e, userId);
+}
+
 export function registerEventTicketRoutes(app: Express, getUserId: (req: Request) => string | null) {
+  ensureCreditSchema().catch((e) => console.error("[credits] schema check failed:", e));
+
+  const fail = (res: any, err: unknown, what: string) => {
+    if (err instanceof TicketCreditError) return res.status(err.status).json({ message: err.message });
+    console.error(`[tickets] ${what} failed:`, err);
+    res.status(500).json({ message: "Something went wrong. Try again." });
+  };
+
+  app.get("/api/me/credit", async (req, res) => {
+    const userId = getUserId(req);
+    if (!userId) return res.sendStatus(401);
+    try { res.json({ cents: await creditBalance(db, userId) }); } catch (err) { fail(res, err, "credit"); }
+  });
+
+  app.get("/api/events/:id/my-ticket", async (req, res) => {
+    const userId = getUserId(req);
+    if (!userId) return res.sendStatus(401);
+    try { res.json(await myTicket(Number(req.params.id), userId)); } catch (err) { fail(res, err, "my ticket"); }
+  });
+
+  app.post("/api/events/:id/my-ticket/credit", async (req, res) => {
+    const userId = getUserId(req);
+    if (!userId) return res.sendStatus(401);
+    try { res.json({ creditCents: await takeRefundAsCredit(Number(req.params.id), userId) }); } catch (err) { fail(res, err, "refund to credit"); }
+  });
+
+  app.post("/api/events/:id/tickets/credit", async (req, res) => {
+    const userId = getUserId(req);
+    if (!userId) return res.sendStatus(401);
+    try { await buyTicketWithCredit(Number(req.params.id), userId); res.json({ ok: true }); } catch (err) { fail(res, err, "credit ticket"); }
+  });
+
   app.get("/api/events/:id/tickets", async (req, res) => {
     const userId = getUserId(req);
     if (!userId) return res.sendStatus(401);
