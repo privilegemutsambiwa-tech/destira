@@ -1875,6 +1875,42 @@ export const eventTickets = pgTable(
 );
 export type EventTicket = typeof eventTickets.$inferSelect;
 
+// The night keeps going (server/event-live.ts, shared/event-live.ts).
+// Host updates to the people going, a photo roll from guests, and follows.
+export const eventUpdates = pgTable(
+  "event_updates",
+  {
+    id: serial("id").primaryKey(),
+    eventId: integer("event_id").notNull().references(() => events.id),
+    authorId: varchar("author_id").notNull().references(() => users.id),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("event_updates_event_idx").on(t.eventId)],
+);
+export const eventRollPhotos = pgTable(
+  "event_roll_photos",
+  {
+    id: serial("id").primaryKey(),
+    eventId: integer("event_id").notNull().references(() => events.id),
+    userId: varchar("user_id").notNull().references(() => users.id),
+    url: text("url").notNull(),
+    width: integer("width"),
+    height: integer("height"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("event_roll_photos_event_idx").on(t.eventId)],
+);
+export const hostFollows = pgTable(
+  "host_follows",
+  {
+    followerId: varchar("follower_id").notNull().references(() => users.id),
+    hostId: varchar("host_id").notNull().references(() => users.id),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.followerId, t.hostId] }), index("host_follows_host_idx").on(t.hostId)],
+);
+
 // Show-up deposits (server/event-deposits.ts). One row per deposit paid,
 // through Paynow or with Destira credit (payment_id null).
 // held -> returned (credit: they came, gave up the seat in time, never got a

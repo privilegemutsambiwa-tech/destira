@@ -25,6 +25,7 @@ import { heldTicket, sweepEventTickets } from "./event-tickets";
 import { heldDeposit, settleOnCancel, sweepDeposits } from "./event-deposits";
 import { TICKET_HOST_NEEDS_VERIFIED, normalizePayoutNumber } from "@shared/event-tickets";
 import { DEPOSIT_HOST_NEEDS_VERIFIED, depositPrice } from "@shared/event-deposits";
+import { firstPickUntil } from "@shared/event-live";
 import { MAX_COHOSTS, canSeeEvent, isCoHost, joinRefusal, pickHostEdit, runsEvent, JOIN_REFUSAL_COPY, type JoinRefusal } from "@shared/event-access";
 
 export class EventNotFoundError extends Error {
@@ -45,6 +46,12 @@ export class HostRateLimitError extends Error {
 /** Selling tickets needs a verified host (shared/event-tickets.ts). */
 export class TicketHostNotVerifiedError extends Error {
   constructor(deposit = false) { super(deposit ? DEPOSIT_HOST_NEEDS_VERIFIED : TICKET_HOST_NEEDS_VERIFIED); }
+}
+/** First pick (shared/event-live.ts): Ember and Crown have the seats for a while. */
+export class FirstPickError extends Error {
+  constructor(public until: Date) {
+    super(`Ember and Crown members have first pick. Seats open to everyone ${until.toLocaleString("en-GB", { timeZone: "Africa/Harare", weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false })}.`);
+  }
 }
 /** A show-up deposit comes before the seat (shared/event-deposits.ts). */
 export class DepositRequiredError extends Error {
@@ -896,6 +903,8 @@ export async function attendEvent(
   userId: string,
 ): Promise<{ status: AttendeeStatus; waitlistPosition?: number }> {
   const crown = await isCrown(userId);
+  // Read before the transaction (it reads with db, not the tx).
+  const firstPick = crown || (await getEffectiveTier(userId)) === "ember";
   const result = await db.transaction(async (tx) => {
     const [event] = await tx.select().from(events).where(eq(events.id, eventId)).for("update");
     if (!event) throw new EventNotFoundError();
@@ -925,6 +934,10 @@ export async function attendEvent(
     }
     if (event.depositCents != null && event.costModel !== "ticket" && !runsEvent(event, userId) && !(await heldDeposit(tx, eventId, userId))) {
       throw new DepositRequiredError(event.depositCents);
+    }
+    const pickUntil = firstPickUntil(event);
+    if (pickUntil && Date.now() < pickUntil.getTime() && !runsEvent(event, userId) && !firstPick) {
+      throw new FirstPickError(pickUntil);
     }
 
     let requesterGender: string | null | undefined;

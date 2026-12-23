@@ -3,6 +3,7 @@ import { useReducedMotion, motion } from "framer-motion";
 import type { EventItem } from "@/hooks/use-events";
 import { joinRefusal } from "@shared/event-access";
 import { depositLine } from "@shared/event-deposits";
+import { firstPickUntil } from "@shared/event-live";
 import { VfAvatar } from "@/components/ui-vf";
 import { eventImage } from "@/lib/event-image";
 
@@ -110,7 +111,14 @@ export function eventResonanceSignal(event: EventItem): { text: string; color: "
   if (resonance.notableAttendees.length > 0) {
     return { text: `${resonance.notableAttendees[0].name.split(" ")[0]} is going`, color: "mint" };
   }
-  if (event.emberFirstPick) return { text: "Ember members get first pick", color: "gold" };
+  if (event.emberFirstPick) {
+    // Enforced on the server for FIRST_PICK_HOURS after the event goes up.
+    const until = firstPickUntil(event);
+    if (until && until.getTime() > Date.now()) {
+      const at = until.toLocaleString("en-GB", { timeZone: "Africa/Harare", weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false });
+      return { text: `Ember and Crown first pick · open to all ${at}`, color: "gold" };
+    }
+  }
   // A brand-new event with nobody going yet used to show no signal line at
   // all here, which read as "nothing happening" right when a host most needs
   // the first RSVP. An inviting line costs nothing and disappears the moment

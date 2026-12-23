@@ -20,6 +20,7 @@ import { EventSkeleton } from "@/components/ui-vf/skeletons";
 import { toLocalInput, formatFullDate, formatTime, SEAT_MODEL_COPY, genderLabel, genderPolicyLabel } from "@/components/event-detail/event-detail-utils";
 import { OfficialLeadPanel, HostTicketsCard } from "@/components/event-detail/host-panels";
 import { TicketMoney } from "@/components/event-detail/ticket-money";
+import { EventLiveBoard, FollowHostButton } from "@/components/event-detail/event-live";
 import { DepositMoney, HostDepositsLine } from "@/components/event-detail/deposit-money";
 import { depositLine } from "@shared/event-deposits";
 import { EventReportDialog, useEventSharing } from "@/components/event-detail/event-sharing";
@@ -258,6 +259,8 @@ export default function EventDetail({ params }: { params: { id: string } }) {
             </dl>
             <EventGallery event={event} isHost={isHost} />
             <EventHostCard eventId={event.id} />
+            {user && <FollowHostButton eventId={event.id} hostUserId={event.hostUserId} isHost={isHost} />}
+            {user && <EventLiveBoard eventId={event.id} />}
 
             {(event.myStatus === "going" || (resources && resources.length > 0)) && (
               <div>

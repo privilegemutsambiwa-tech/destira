@@ -18,6 +18,7 @@ import * as emailTemplates from "../email/templates";
 import { REPORT_CATEGORIES } from "@shared/admin";
 import { reports as reportsTable } from "@shared/schema";
 import { upload, uploadVideo, getUserId } from "./shared";
+import { notifyFollowers } from "../event-live";
 
 export function registerEventsRoutes(app: Express) {
   eventsService.ensureEventColumns().catch((e) => console.error("[events] column check failed:", e));
@@ -194,6 +195,8 @@ export function registerEventsRoutes(app: Express) {
         void twinEventAlerts
           .runTwinEventAlerts(event.id)
           .catch((err) => console.error("twin event alerts failed:", err));
+        // People who follow this host hear first (server/event-live.ts).
+        void notifyFollowers(event).catch((err) => console.error("follower alerts failed:", err));
       }
       res.status(201).json(event);
     } catch (e) {
@@ -218,6 +221,8 @@ export function registerEventsRoutes(app: Express) {
         void twinEventAlerts
           .runTwinEventAlerts(event.id)
           .catch((err) => console.error("twin event alerts failed:", err));
+        // People who follow this host hear first (server/event-live.ts).
+        void notifyFollowers(event).catch((err) => console.error("follower alerts failed:", err));
       }
       res.json(event);
     } catch (e) {
@@ -323,6 +328,7 @@ export function registerEventsRoutes(app: Express) {
       if (e instanceof eventsService.GenderPolicyError) return res.status(403).json({ message: e.message });
       if (e instanceof eventsService.TicketRequiredError) return res.status(402).json({ code: "ticket_required", message: e.message });
       if (e instanceof eventsService.DepositRequiredError) return res.status(402).json({ code: "deposit_required", message: e.message });
+      if (e instanceof eventsService.FirstPickError) return res.status(403).json({ code: "first_pick", message: e.message, until: e.until.toISOString() });
       if (e instanceof eventsService.EventClosedError) return res.status(409).json({ code: e.reason, message: e.message });
       console.error("Attend event error:", e);
       res.status(500).json({ message: "Failed to join event" });
