@@ -1627,6 +1627,8 @@ export const events = pgTable("events", {
   // Paid tickets (shared/event-tickets.ts): the price, the host's wallet for
   // the payout (host and console only), and the payout once it's sent.
   ticketCents: integer("ticket_cents"),
+  // Show-up deposit on a non-ticket event (shared/event-deposits.ts), in cents.
+  depositCents: integer("deposit_cents"),
   payoutNumber: text("payout_number"),
   hostPaidOutAt: timestamp("host_paid_out_at"),
   hostPaidOutBy: varchar("host_paid_out_by"),
@@ -1869,6 +1871,32 @@ export const eventTickets = pgTable(
 );
 export type EventTicket = typeof eventTickets.$inferSelect;
 
+// Show-up deposits (server/event-deposits.ts). One row per deposit paid,
+// through Paynow or with Destira credit (payment_id null).
+// held -> returned (credit: they came, gave up the seat in time, never got a
+// seat, or the event was off) | kept (a no-show: it goes to the host)
+// returned -> refund_due -> refunded when they ask for it on EcoCash instead.
+export const eventDeposits = pgTable(
+  "event_deposits",
+  {
+    id: serial("id").primaryKey(),
+    eventId: integer("event_id").notNull().references(() => events.id),
+    userId: varchar("user_id").notNull().references(() => users.id),
+    paymentId: integer("payment_id").unique(),
+    amountCents: integer("amount_cents").notNull(),
+    status: text("status").notNull(),
+    reason: text("reason"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    settledAt: timestamp("settled_at"),
+    refundDueAt: timestamp("refund_due_at"),
+    refundedAt: timestamp("refunded_at"),
+    refundedBy: varchar("refunded_by"),
+    refundNote: text("refund_note"),
+  },
+  (t) => [index("event_deposits_event_idx").on(t.eventId, t.status), index("event_deposits_user_idx").on(t.userId)],
+);
+export type EventDeposit = typeof eventDeposits.$inferSelect;
+
 // Destira credit (server/member-credits.ts): a ledger, never a balance column.
 // + a ticket refund taken as credit; - a ticket paid with it.
 export const memberCredits = pgTable(
@@ -2058,6 +2086,8 @@ export const hostEventSchema = z
     contactWhatsapp: z.string().trim().max(40).optional().or(z.literal("")),
     // Paid tickets: the price in cents and the EcoCash number to pay the host.
     ticketCents: z.coerce.number().int().nullable().optional(),
+    // Show-up deposit (non-ticket events): one of DEPOSIT_CHOICES_CENTS.
+    depositCents: z.coerce.number().int().nullable().optional(),
     payoutNumber: z.string().trim().max(20).optional().or(z.literal("")),
     genderPolicy: eventGenderPolicyEnum.default("mixed"),
     menSlots: z.coerce.number().int().min(1).max(500).nullable().optional(),
@@ -2094,6 +2124,18 @@ export const hostEventSchema = z
   .refine((d) => d.costModel !== "ticket" || d.seatModel !== "curated", {
     message: "Ticketed events can't be request-only: a paid ticket is a seat",
     path: ["seatModel"],
+  })
+  .refine((d) => d.depositCents == null || (d.costModel !== "ticket" && [100, 200, 500].includes(d.depositCents)), {
+    message: "A show-up deposit is $1, $2 or $5, on an event without tickets",
+    path: ["depositCents"],
+  })
+  .refine((d) => d.depositCents == null || d.seatModel !== "curated", {
+    message: "Request-only events can't take a deposit",
+    path: ["seatModel"],
+  })
+  .refine((d) => d.depositCents == null || /^(?:\+?263|0)?7\d{8}$/.test((d.payoutNumber || "").replace(/[\s-]/g, "")), {
+    message: "Add the EcoCash number we send kept deposits to (07XX XXX XXX)",
+    path: ["payoutNumber"],
   });
 
 // POST /api/events/:id/cancel — a reason attendees will see.

@@ -58,6 +58,8 @@ export interface EventItem {
   contributionAmount?: number | null;
   /** Paid tickets (shared/event-tickets.ts): the price, and the host's payout wallet (host only). */
   ticketCents?: number | null;
+  /** Show-up deposit (shared/event-deposits.ts), in cents. */
+  depositCents?: number | null;
   payoutNumber?: string | null;
   contributionNote?: string | null;
   contributionCurrency?: string;
@@ -211,6 +213,7 @@ export interface HostEventInput {
   contributionAmount?: number | null;
   contributionNote?: string;
   ticketCents?: number | null;
+  depositCents?: number | null;
   payoutNumber?: string;
   contactPhone?: string;
   contactWhatsapp?: string;

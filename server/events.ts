@@ -22,7 +22,9 @@ import { isCrown } from "./crown";
 import { getEffectiveTier } from "./gate";
 import { LIMITS } from "@shared/entitlements";
 import { heldTicket, sweepEventTickets } from "./event-tickets";
+import { heldDeposit, settleOnCancel, sweepDeposits } from "./event-deposits";
 import { TICKET_HOST_NEEDS_VERIFIED, normalizePayoutNumber } from "@shared/event-tickets";
+import { DEPOSIT_HOST_NEEDS_VERIFIED, depositPrice } from "@shared/event-deposits";
 import { canSeeEvent, joinRefusal, pickHostEdit, JOIN_REFUSAL_COPY, type JoinRefusal } from "@shared/event-access";
 
 export class EventNotFoundError extends Error {
@@ -42,7 +44,11 @@ export class HostRateLimitError extends Error {
 }
 /** Selling tickets needs a verified host (shared/event-tickets.ts). */
 export class TicketHostNotVerifiedError extends Error {
-  constructor() { super(TICKET_HOST_NEEDS_VERIFIED); }
+  constructor(deposit = false) { super(deposit ? DEPOSIT_HOST_NEEDS_VERIFIED : TICKET_HOST_NEEDS_VERIFIED); }
+}
+/** A show-up deposit comes before the seat (shared/event-deposits.ts). */
+export class DepositRequiredError extends Error {
+  constructor(cents: number) { super(`This event asks for a ${depositPrice(cents)} show-up deposit to hold your seat.`); }
 }
 export class ModeratorOnlyError extends Error {
   constructor() { super("Only a moderator can review events"); }
@@ -479,9 +485,10 @@ export async function createHostedEvent(hostUserId: string, data: HostEventInput
   const limit = await hostWeeklyLimit(hostUserId);
   if (limit != null && liveOrPending.length >= limit) throw new HostRateLimitError(limit);
 
-  if (data.costModel === "ticket") {
+  const takesDeposit = data.costModel !== "ticket" && data.depositCents != null;
+  if (data.costModel === "ticket" || takesDeposit) {
     const [p] = await db.select({ v: profiles.isVerified }).from(profiles).where(eq(profiles.userId, hostUserId));
-    if (!p?.v) throw new TicketHostNotVerifiedError();
+    if (!p?.v) throw new TicketHostNotVerifiedError(takesDeposit);
   }
 
   // v3: resolve place, compute the tier (never trust the client), and pull
@@ -545,7 +552,8 @@ export async function createHostedEvent(hostUserId: string, data: HostEventInput
       contributionCurrency: "USD",
       contributionNote: data.contributionNote || null,
       ticketCents: data.costModel === "ticket" ? data.ticketCents ?? null : null,
-      payoutNumber: data.costModel === "ticket" ? normalizePayoutNumber(data.payoutNumber) : null,
+      depositCents: takesDeposit ? data.depositCents! : null,
+      payoutNumber: data.costModel === "ticket" || takesDeposit ? normalizePayoutNumber(data.payoutNumber) : null,
       contactPhone: data.contactPhone || null,
       contactWhatsapp: data.contactWhatsapp || null,
       genderPolicy: data.genderPolicy,
@@ -728,6 +736,8 @@ async function cancelEventInternal(eventId: number, reason: string): Promise<Eve
     .returning();
   // Paid tickets come back in full (server/event-tickets.ts).
   sweepEventTickets(eventId).catch((e) => console.error("[tickets] refund on cancel failed:", e));
+  // Show-up deposits come back as credit (server/event-deposits.ts).
+  sweepDeposits(eventId).catch((e) => console.error("[deposits] return on cancel failed:", e));
 
   const affected = await db
     .select({ userId: eventAttendees.userId })
@@ -908,6 +918,9 @@ export async function attendEvent(
     if (event.costModel === "ticket" && event.hostUserId !== userId && !(await heldTicket(tx, eventId, userId))) {
       throw new TicketRequiredError();
     }
+    if (event.depositCents != null && event.costModel !== "ticket" && event.hostUserId !== userId && !(await heldDeposit(tx, eventId, userId))) {
+      throw new DepositRequiredError(event.depositCents);
+    }
 
     let requesterGender: string | null | undefined;
     if (event.genderPolicy !== "mixed") {
@@ -987,22 +1000,26 @@ export async function cancelEventAttendance(
   eventId: number,
   userId: string,
 ): Promise<{ status: AttendeeStatus; promotedUserId?: string }> {
-  const freed = await db.transaction(async (tx) => {
+  const out = await db.transaction(async (tx) => {
     const [event] = await tx.select().from(events).where(eq(events.id, eventId)).for("update");
     if (!event) throw new EventNotFoundError();
 
     const [existing] = await tx.select().from(eventAttendees).where(
       and(eq(eventAttendees.eventId, eventId), eq(eventAttendees.userId, userId))
     );
-    if (!existing || existing.status === "cancelled" || existing.status === "declined") return false;
+    if (!existing || existing.status === "cancelled" || existing.status === "declined") return null;
 
     const wasGoing = existing.status === "going";
     await tx.update(eventAttendees)
       .set({ status: "cancelled", decidedAt: new Date() })
       .where(eq(eventAttendees.id, existing.id));
-    return wasGoing && event.seatModel === "capped";
+    return { event, wasGoing, freed: wasGoing && event.seatModel === "capped" };
   });
-  if (!freed) return { status: "cancelled" };
+  // A show-up deposit: back if it's in time, the host's if it's late.
+  if (out?.event.depositCents != null) {
+    await settleOnCancel(out.event, userId, out.wasGoing).catch((e) => console.error("[deposits] settle on cancel failed:", e));
+  }
+  if (!out?.freed) return { status: "cancelled" };
   // The freed seat goes to the waitlist, who hear about it and join the chat.
   const promoted = await promoteFromWaitlist(eventId).catch(() => [] as string[]);
   return { status: "cancelled", promotedUserId: promoted[0] };

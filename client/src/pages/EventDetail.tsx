@@ -20,6 +20,8 @@ import { EventSkeleton } from "@/components/ui-vf/skeletons";
 import { toLocalInput, formatFullDate, formatTime, SEAT_MODEL_COPY, genderLabel, genderPolicyLabel } from "@/components/event-detail/event-detail-utils";
 import { OfficialLeadPanel, HostTicketsCard } from "@/components/event-detail/host-panels";
 import { TicketMoney } from "@/components/event-detail/ticket-money";
+import { DepositMoney, HostDepositsLine } from "@/components/event-detail/deposit-money";
+import { depositLine } from "@shared/event-deposits";
 import { EventReportDialog, useEventSharing } from "@/components/event-detail/event-sharing";
 import { EventGallery, ContactHost, SeatRequestsPanel } from "@/components/event-detail/event-media";
 import { joinRefusal } from "@shared/event-access";
@@ -53,6 +55,8 @@ export default function EventDetail({ params }: { params: { id: string } }) {
   // Paid tickets (shared/event-tickets.ts): buy one, then the seat is yours.
   const [buyingTicket, setBuyingTicket] = useState(false);
   const [ticketBusy, setTicketBusy] = useState(false);
+  // Show-up deposits (shared/event-deposits.ts): paid before the seat.
+  const [payingDeposit, setPayingDeposit] = useState(false);
   const { data: myProfile } = useProfile();
   const autoRsvpTried = useRef(false);
   const { shareEvent, makeStatusCard, makingCard, dialogs: sharingDialogs } = useEventSharing(event, user?.id);
@@ -67,6 +71,7 @@ export default function EventDetail({ params }: { params: { id: string } }) {
     if (active || joinRefusal(event) || event.hostUserId === user.id) return;
     // A ticketed event: go straight to paying, the seat follows.
     if (event.costModel === "ticket" && event.ticketCents != null) return setBuyingTicket(true);
+    if (event.depositCents != null) return setPayingDeposit(true);
     attend.mutate(
       { eventId: event.id, seatModel: event.seatModel },
       { onSuccess: (r) => { setSeatJustSaved(true); toast({ title: r.status === "going" ? "Your seat is saved" : r.status === "waitlisted" ? "You're on the waitlist" : "Request sent to the host" }); } },
@@ -112,10 +117,15 @@ export default function EventDetail({ params }: { params: { id: string } }) {
     setTicketBusy(true);
     try {
       const res = await fetch(`/api/events/${event.id}/attend`, { method: "POST", credentials: "include" });
-      if (res.status === 402) return setBuyingTicket(true);
       const body = await res.json().catch(() => ({}));
+      if (res.status === 402) return body?.code === "deposit_required" ? setPayingDeposit(true) : setBuyingTicket(true);
       if (!res.ok) return toast({ title: body?.message || "Couldn't save your seat", variant: "destructive" });
       refreshEvent();
+      queryClient.invalidateQueries({ queryKey: ["/api/events", event.id, "my-deposit"] });
+      if (event.depositCents != null && event.costModel !== "ticket") {
+        setSeatJustSaved(body.status === "going");
+        return toast({ title: body.status === "going" ? "Your seat is saved" : "You're on the waitlist", description: "Your deposit comes back when you're checked in." });
+      }
       toast({ title: body.status === "going" ? "Your seat is back" : "You're on the waitlist", description: "You already have a ticket." });
     } finally {
       setTicketBusy(false);
@@ -346,6 +356,11 @@ export default function EventDetail({ params }: { params: { id: string } }) {
               {event.costModel === "free_hosted" && (
                 <div className="mt-2 text-[12px] text-vf-faint">The host is covering it.</div>
               )}
+              {event.depositCents != null && event.costModel !== "ticket" && (
+                <div className="mt-2 font-mono text-[10px] uppercase tracking-[0.12em] text-vf-faint leading-[1.5]" data-testid="event-deposit-line">
+                  {depositLine(event.depositCents)} · give up your seat 6+ hours before and it comes back too
+                </div>
+              )}
               {event.costModel === "ticket" && event.ticketCents != null && (
                 <div className="mt-2 font-mono text-[10px] uppercase tracking-[0.12em] text-vf-faint leading-[1.5]" data-testid="event-ticket-line">
                   Ticket · {ticketPrice(event.ticketCents)} · paid through Destira · your seat once it's paid · full refund within 48 hours if the event is called off
@@ -389,7 +404,27 @@ export default function EventDetail({ params }: { params: { id: string } }) {
             {!isHost && event.costModel === "ticket" && user && (
               <TicketMoney event={event} onSeated={() => { refreshEvent(); setSeatJustSaved(true); }} />
             )}
+            {!isHost && event.depositCents != null && event.costModel !== "ticket" && user && (
+              <DepositMoney event={event} onPaid={() => void takeTicketSeat()} />
+            )}
+            {event.depositCents != null && event.costModel !== "ticket" && (
+              <PurchaseSheet
+                open={payingDeposit}
+                onOpenChange={setPayingDeposit}
+                kind="event_deposit"
+                refId={event.id}
+                title="Show-up deposit"
+                label={event.title}
+                cents={event.depositCents}
+                note="It comes back as Destira credit when you're checked in at the door. If you don't come, it goes to the host."
+                onPaid={() => {
+                  setPayingDeposit(false);
+                  void takeTicketSeat();
+                }}
+              />
+            )}
             {isHost && event.costModel === "ticket" && <HostTicketsCard eventId={event.id} />}
+            {isHost && event.depositCents != null && event.costModel !== "ticket" && <HostDepositsLine eventId={event.id} />}
             {event.costModel === "ticket" && event.ticketCents != null && (
               <PurchaseSheet
                 open={buyingTicket}

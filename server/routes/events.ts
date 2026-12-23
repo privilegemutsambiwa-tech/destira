@@ -321,6 +321,7 @@ export function registerEventsRoutes(app: Express) {
       if (e instanceof eventsService.EventNotFoundError) return res.status(404).json({ message: e.message });
       if (e instanceof eventsService.GenderPolicyError) return res.status(403).json({ message: e.message });
       if (e instanceof eventsService.TicketRequiredError) return res.status(402).json({ code: "ticket_required", message: e.message });
+      if (e instanceof eventsService.DepositRequiredError) return res.status(402).json({ code: "deposit_required", message: e.message });
       if (e instanceof eventsService.EventClosedError) return res.status(409).json({ code: e.reason, message: e.message });
       console.error("Attend event error:", e);
       res.status(500).json({ message: "Failed to join event" });

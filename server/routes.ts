@@ -24,6 +24,7 @@ import { registerPurchaseRoutes } from "./purchases";
 import { registerDateVoucherRoutes, startDateVoucherSweep } from "./date-vouchers";
 import { registerSinglePurchases } from "./single-purchases";
 import { registerEventTicketRoutes, startEventTicketSweep } from "./event-tickets";
+import { registerEventDepositRoutes, startDepositSweep } from "./event-deposits";
 import { registerTwinCoachRoutes } from "./twin-coach";
 import { registerDiscoverPerkRoutes } from "./discover-perks";
 import { startMatchStatsSweep } from "./matching";
@@ -112,6 +113,7 @@ export async function registerRoutes(
   registerSinglePurchases();
   // Paid event tickets (Part G4).
   registerEventTicketRoutes(app, getUserId);
+  registerEventDepositRoutes(app, getUserId);
   // The dating coach in Twin chat (Twin Part F2).
   registerTwinCoachRoutes(app, getUserId, (id) => checkAIRateLimit(id));
   // Rewind, super like and boost (server/discover-perks.ts).
@@ -154,6 +156,7 @@ export async function registerRoutes(
   startGameNightSweep();
   startDateVoucherSweep();
   startEventTicketSweep();
+  startDepositSweep();
   registerRoomVoiceRoutes(app, getUserId);
   // Events in person: door check-in by QR, then "Who did you click with?" (Part J).
   registerEventDoorRoutes(app, getUserId);

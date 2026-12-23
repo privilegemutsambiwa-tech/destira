@@ -18,6 +18,7 @@ import {
 import { HostVideoRecorder, type RecordedVideo } from "@/components/host-video-recorder";
 import { PhotoSourceSheet } from "@/components/photo-source-sheet";
 import { EVENT_KINDS, EVENT_VIBES, EVENT_PLACE_TYPES, EVENT_ACCESS_NEEDS } from "@shared/event-taxonomy";
+import { DEPOSIT_CHOICES_CENTS, DEPOSIT_HOST_NEEDS_VERIFIED, depositPrice } from "@shared/event-deposits";
 import { HOST_PAYOUT_DAYS, TICKET_FEE_PERCENT, TICKET_HOST_NEEDS_VERIFIED, hostShareCents, normalizePayoutNumber, ticketPrice } from "@shared/event-tickets";
 
 const KNOWN_SUBURBS = [
@@ -51,6 +52,8 @@ type Draft = {
   contributionAmount: string;
   contributionNote: string;
   ticketPrice: string;
+  /** Show-up deposit in cents (not with tickets), or null for none. */
+  depositCents: number | null;
   payoutNumber: string;
   contactPhone: string;
   contactWhatsapp: string;
@@ -68,7 +71,7 @@ const EMPTY: Draft = {
   visibility: "public", groupId: null,
   seatModel: "open", seatCount: "",
   genderPolicy: "mixed", menSlots: "", womenSlots: "",
-  costModel: "free_hosted", contributionAmount: "", contributionNote: "", ticketPrice: "", payoutNumber: "",
+  costModel: "free_hosted", contributionAmount: "", contributionNote: "", ticketPrice: "", depositCents: null, payoutNumber: "",
   contactPhone: "", contactWhatsapp: "",
   vibes: [], isSober: false, accessibility: [],
   photos: [], video: null,
@@ -201,6 +204,10 @@ export default function HostEvent() {
         if (!normalizePayoutNumber(d.payoutNumber)) return "Add the EcoCash number we pay you on (07XX XXX XXX).";
         if (d.seatModel === "curated") return "A ticketed event can't be request-only: pick open or a set number of seats.";
       }
+      if (d.costModel !== "ticket" && d.depositCents != null) {
+        if (!normalizePayoutNumber(d.payoutNumber)) return "Add the EcoCash number we send kept deposits to (07XX XXX XXX).";
+        if (d.seatModel === "curated") return "A request-only event can't take a deposit: pick open or a set number of seats.";
+      }
       return null;
     }
     return null;
@@ -248,7 +255,8 @@ export default function HostEvent() {
       contributionAmount: d.costModel === "contribute" ? Number(d.contributionAmount) : null,
       contributionNote: d.contributionNote.trim() || undefined,
       ticketCents: d.costModel === "ticket" ? Math.round(Number(d.ticketPrice) * 100) : null,
-      payoutNumber: d.costModel === "ticket" ? d.payoutNumber.trim() : undefined,
+      depositCents: d.costModel !== "ticket" ? d.depositCents ?? null : null,
+      payoutNumber: d.costModel === "ticket" || (d.depositCents ?? null) != null ? d.payoutNumber.trim() : undefined,
       contactPhone: d.contactPhone.trim() || undefined,
       contactWhatsapp: d.contactWhatsapp.trim() || undefined,
     };
@@ -632,6 +640,36 @@ export default function HostEvent() {
                     People pay Destira through EcoCash, OneMoney, InnBucks or card, and their seat is saved once it's paid.
                     {Number(d.ticketPrice) > 0 ? ` From each ${ticketPrice(Math.round(Number(d.ticketPrice) * 100))} ticket you get ${ticketPrice(hostShareCents(Math.round(Number(d.ticketPrice) * 100)))};` : " You get each ticket's price"} Destira keeps {TICKET_FEE_PERCENT}%. We send it to your EcoCash within {HOST_PAYOUT_DAYS} days after the event. If you call it off, everyone gets a full refund.
                   </p>
+                </div>
+              )}
+              {d.costModel !== "ticket" && (
+                <div className="mt-4 flex flex-col gap-2" data-testid="deposit-fields">
+                  <GroupLabel>Show-up deposit</GroupLabel>
+                  <p className="text-[12.5px] text-vf-faint leading-[1.5]">
+                    Free events lose about a third of the people who say yes. A small deposit holds each seat: it comes back as Destira credit when you check them in at the door, and if they don't come, it's yours.
+                  </p>
+                  <div className="flex gap-2 flex-wrap">
+                    {([null, ...DEPOSIT_CHOICES_CENTS] as (number | null)[]).map((c) => {
+                      const locked = c != null && !profile?.isVerified;
+                      const on = (d.depositCents ?? null) === c;
+                      return (
+                        <button
+                          key={String(c)}
+                          type="button"
+                          disabled={locked}
+                          onClick={() => set({ depositCents: c })}
+                          className={`rounded-full border px-3.5 h-9 text-[13px] transition-colors disabled:opacity-50 ${on ? "border-vf-mint/50 bg-vf-mint/10 text-vf-text" : "border-vf-line text-vf-muted hover:text-vf-text"}`}
+                          data-testid={`deposit-${c ?? "none"}`}
+                        >
+                          {c == null ? "No deposit" : depositPrice(c)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {!profile?.isVerified && <p className="text-[12px] text-vf-faint leading-[1.5]">{DEPOSIT_HOST_NEEDS_VERIFIED}</p>}
+                  {(d.depositCents ?? null) != null && (
+                    <input className={inputCls} inputMode="tel" value={d.payoutNumber} onChange={(e) => set({ payoutNumber: e.target.value })} placeholder="Your EcoCash number, for no-shows' deposits" data-testid="input-deposit-payout" />
+                  )}
                 </div>
               )}
               {(d.costModel === "pay_own_way") && (
