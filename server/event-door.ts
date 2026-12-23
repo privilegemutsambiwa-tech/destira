@@ -13,6 +13,7 @@ import QRCode from "qrcode";
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { db } from "./db";
 import { returnOnCheckIn } from "./event-deposits";
+import { runsEvent } from "@shared/event-access";
 import { blockedUsers, eventAttendees, eventClicks, events, matches, profiles, type Event } from "@shared/schema";
 import { ageFromDob } from "@shared/essentials";
 import { wantsFriends, wantsLove } from "@shared/friends";
@@ -105,7 +106,7 @@ export async function doorList(e: Event, now = new Date()): Promise<DoorList> {
 /** Who runs the door: the host, and at official events (hosted by the Destira
  *  system account) the member leading it. */
 export function runsDoor(e: Event, userId: string): boolean {
-  return e.hostUserId === userId || (!!e.leadUserId && e.leadUserId === userId);
+  return runsEvent(e, userId) || (!!e.leadUserId && e.leadUserId === userId);
 }
 
 export async function checkIn(e: Event, hostId: string, body: { a?: unknown; t?: unknown; code?: unknown }, now = new Date()): Promise<CheckInResult | Fail> {

@@ -1658,6 +1658,10 @@ export const events = pgTable("events", {
   // that must be reached by the 48h mark or the event is called off.
   isOfficial: boolean("is_official").notNull().default(false),
   leadUserId: varchar("lead_user_id").references(() => users.id),
+  // Co-hosts (shared/event-access.ts): up to MAX_COHOSTS people the host
+  // picked from those going. They edit, run the door and decide requests;
+  // the money, the address and calling it off stay the host's.
+  coHostIds: jsonb("co_host_ids").$type<string[]>().notNull().default([]),
   sponsorName: text("sponsor_name"),
   sponsorLogoUrl: text("sponsor_logo_url"),
   minGoing: integer("min_going"),

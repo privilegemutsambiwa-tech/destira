@@ -20,6 +20,7 @@ import { reports as reportsTable } from "@shared/schema";
 import { upload, uploadVideo, getUserId } from "./shared";
 
 export function registerEventsRoutes(app: Express) {
+  eventsService.ensureEventColumns().catch((e) => console.error("[events] column check failed:", e));
   // ---- Events ----
   app.get("/api/events", async (req, res) => {
     const userId = getUserId(req);
@@ -410,6 +411,26 @@ export function registerEventsRoutes(app: Express) {
       res.status(500).json({ message: "Failed to save" });
     }
   });
+
+  // Co-hosts: the host adds someone going, or takes them off; a co-host can step down.
+  const coHostRoute = (fn: (eventId: number, actor: string, target: string) => Promise<string[]>) => async (req: any, res: any) => {
+    const userId = getUserId(req);
+    if (!userId) return res.sendStatus(401);
+    const eventId = parseInt(req.params.id, 10);
+    const target = String(req.params.userId ?? req.body?.userId ?? "");
+    if (Number.isNaN(eventId) || !target) return res.status(400).json({ message: "Say who" });
+    try {
+      res.json({ coHostIds: await fn(eventId, userId, target) });
+    } catch (e) {
+      if (e instanceof eventsService.EventNotFoundError) return res.status(404).json({ message: e.message });
+      if (e instanceof eventsService.NotEventHostError) return res.status(403).json({ message: e.message });
+      if (e instanceof eventsService.EventEditError) return res.status(409).json({ message: e.message });
+      console.error("Co-host error:", e);
+      res.status(500).json({ message: "Failed to save" });
+    }
+  };
+  app.post("/api/events/:id/cohosts", coHostRoute(eventsService.addCoHost));
+  app.delete("/api/events/:id/cohosts/:userId", coHostRoute(eventsService.removeCoHost));
 
   // Suburb typeahead + reverse lookup for the signup essentials "area" screen.
   app.get("/api/geo/suburbs", async (req, res) => {

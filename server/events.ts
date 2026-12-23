@@ -15,7 +15,7 @@ import {
   type HostEventInput, type EventLocationTier, type Place, type EventPhoto, type EventResourcePledge,
 } from "@shared/schema";
 import { users } from "@shared/models/auth";
-import { eq, and, ne, or, ilike, inArray, asc, desc, gte, lte, count, isNull } from "drizzle-orm";
+import { eq, and, ne, or, ilike, inArray, asc, desc, gte, lte, count, isNull, sql } from "drizzle-orm";
 import { storage } from "./storage";
 import { notifyLikersGoing } from "./reminders";
 import { isCrown } from "./crown";
@@ -25,7 +25,7 @@ import { heldTicket, sweepEventTickets } from "./event-tickets";
 import { heldDeposit, settleOnCancel, sweepDeposits } from "./event-deposits";
 import { TICKET_HOST_NEEDS_VERIFIED, normalizePayoutNumber } from "@shared/event-tickets";
 import { DEPOSIT_HOST_NEEDS_VERIFIED, depositPrice } from "@shared/event-deposits";
-import { canSeeEvent, joinRefusal, pickHostEdit, JOIN_REFUSAL_COPY, type JoinRefusal } from "@shared/event-access";
+import { MAX_COHOSTS, canSeeEvent, isCoHost, joinRefusal, pickHostEdit, runsEvent, JOIN_REFUSAL_COPY, type JoinRefusal } from "@shared/event-access";
 
 export class EventNotFoundError extends Error {
   constructor() { super("Event not found"); }
@@ -448,13 +448,16 @@ export async function getEventDetail(eventId: number, viewerId: string) {
   const resonance = blocks.get(eventId) || { goingCount: 0, highReadCount: 0, notableAttendees: [], inCommon: { count: 0, interests: [] } };
   const myStatus = (myRow?.status as AttendeeStatus | undefined) ?? null;
   const photos = await listEventPhotos(eventId);
-  const leadNames = await leadNamesFor([event.leadUserId]);
+  const coHostIds = event.coHostIds ?? [];
+  const leadNames = await leadNamesFor([event.leadUserId, ...coHostIds]);
   return {
     ...serializeEvent(event, { isHost: event.hostUserId === viewerId, myStatus, goingCount: resonance.goingCount }),
     resonance,
     myStatus,
     leadName: event.leadUserId ? leadNames.get(event.leadUserId) ?? null : null,
     iAmLead: event.leadUserId === viewerId,
+    coHosts: coHostIds.map((id) => ({ userId: id, name: leadNames.get(id) ?? "A member" })),
+    iAmCoHost: isCoHost(event, viewerId),
     twinFlagged: !!flagRow,
     photos,
   };
@@ -571,7 +574,7 @@ export async function createHostedEvent(hostUserId: string, data: HostEventInput
 export async function updateEvent(eventId: number, hostUserId: string, data: Record<string, unknown>): Promise<Event> {
   const [event] = await db.select().from(events).where(eq(events.id, eventId));
   if (!event) throw new EventNotFoundError();
-  if (event.hostUserId !== hostUserId) throw new NotEventHostError();
+  if (!runsEvent(event, hostUserId)) throw new NotEventHostError();
   if (event.status === "cancelled") throw new EventEditError("This event was called off, so it can't be changed.");
   const patch = pickHostEdit(data) as Partial<Pick<Event, "title" | "description" | "startsAt" | "endsAt" | "seatCount">>;
 
@@ -687,7 +690,9 @@ export async function promoteFromWaitlist(eventId: number): Promise<string[]> {
 
 /** Curated events: the host's list of people asking for a seat, oldest first. */
 export async function listSeatRequests(eventId: number, hostUserId: string) {
-  const e = await requireHost(eventId, hostUserId);
+  const [e] = await db.select().from(events).where(eq(events.id, eventId));
+  if (!e) throw new EventNotFoundError();
+  if (!runsEvent(e, hostUserId)) throw new NotEventHostError();
   const rows = await db.select({
     userId: eventAttendees.userId, createdAt: eventAttendees.createdAt,
     displayName: profiles.displayName, coverPhotoUrl: profiles.coverPhotoUrl, gender: profiles.gender,
@@ -706,7 +711,7 @@ export async function decideSeatRequest(
   const status = await db.transaction(async (tx) => {
     const [e] = await tx.select().from(events).where(eq(events.id, eventId)).for("update");
     if (!e) throw new EventNotFoundError();
-    if (e.hostUserId !== hostUserId) throw new NotEventHostError();
+    if (!runsEvent(e, hostUserId)) throw new NotEventHostError();
     const [row] = await tx.select().from(eventAttendees)
       .where(and(eq(eventAttendees.eventId, eventId), eq(eventAttendees.userId, userId)));
     if (!row || row.status !== "requested") throw new EventEditError("That request isn't waiting any more.");
@@ -915,10 +920,10 @@ export async function attendEvent(
 
     // A ticketed event's seat comes with a paid ticket; a ticket holder who
     // gave up their seat can take one back while there's room.
-    if (event.costModel === "ticket" && event.hostUserId !== userId && !(await heldTicket(tx, eventId, userId))) {
+    if (event.costModel === "ticket" && !runsEvent(event, userId) && !(await heldTicket(tx, eventId, userId))) {
       throw new TicketRequiredError();
     }
-    if (event.depositCents != null && event.costModel !== "ticket" && event.hostUserId !== userId && !(await heldDeposit(tx, eventId, userId))) {
+    if (event.depositCents != null && event.costModel !== "ticket" && !runsEvent(event, userId) && !(await heldDeposit(tx, eventId, userId))) {
       throw new DepositRequiredError(event.depositCents);
     }
 
@@ -1015,6 +1020,8 @@ export async function cancelEventAttendance(
       .where(eq(eventAttendees.id, existing.id));
     return { event, wasGoing, freed: wasGoing && event.seatModel === "capped" };
   });
+  // Someone who's not coming can't co-host.
+  if (out && isCoHost(out.event, userId)) await removeCoHost(eventId, userId, userId).catch(() => {});
   // A show-up deposit: back if it's in time, the host's if it's late.
   if (out?.event.depositCents != null) {
     await settleOnCancel(out.event, userId, out.wasGoing).catch((e) => console.error("[deposits] settle on cancel failed:", e));
@@ -1027,7 +1034,7 @@ export async function cancelEventAttendance(
 
 export async function getEventAttendeesList(eventId: number, requesterId: string) {
   const event = await getVisibleEvent(eventId, requesterId);
-  const isHost = event.hostUserId === requesterId;
+  const isHost = runsEvent(event, requesterId);
 
   const rows = await db.select({
     userId: eventAttendees.userId,
@@ -1085,6 +1092,51 @@ export async function listEventPhotos(eventId: number): Promise<EventPhoto[]> {
     .from(eventPhotos)
     .where(eq(eventPhotos.eventId, eventId))
     .orderBy(asc(eventPhotos.sortOrder), asc(eventPhotos.id));
+}
+
+/** Production columns added after launch (deploys don't run drizzle push). */
+export async function ensureEventColumns(): Promise<void> {
+  await db.execute(sql`ALTER TABLE events ADD COLUMN IF NOT EXISTS co_host_ids jsonb NOT NULL DEFAULT '[]'::jsonb`);
+}
+
+/**
+ * The host makes someone going a co-host (at most MAX_COHOSTS). They can
+ * then edit the event, run the door and decide seat requests.
+ */
+export async function addCoHost(eventId: number, hostUserId: string, userId: string): Promise<string[]> {
+  const ids = await db.transaction(async (tx) => {
+    const [e] = await tx.select().from(events).where(eq(events.id, eventId)).for("update");
+    if (!e) throw new EventNotFoundError();
+    if (e.hostUserId !== hostUserId) throw new NotEventHostError();
+    if (e.status === "cancelled") throw new EventEditError("This event was called off.");
+    if (userId === hostUserId) throw new EventEditError("You're the host already.");
+    const now = e.coHostIds ?? [];
+    if (now.includes(userId)) return null;
+    if (now.length >= MAX_COHOSTS) throw new EventEditError(`An event can have ${MAX_COHOSTS} co-hosts.`);
+    const [att] = await tx.select({ status: eventAttendees.status }).from(eventAttendees)
+      .where(and(eq(eventAttendees.eventId, eventId), eq(eventAttendees.userId, userId)));
+    if (att?.status !== "going") throw new EventEditError("Pick someone who's going.");
+    const next = [...now, userId];
+    await tx.update(events).set({ coHostIds: next }).where(eq(events.id, eventId));
+    return { next, title: e.title };
+  });
+  if (!ids) return (await db.select({ c: events.coHostIds }).from(events).where(eq(events.id, eventId)))[0]?.c ?? [];
+  const { notify } = await import("./push");
+  notify(userId, "events", {
+    type: "event_cohost", title: `You're co-hosting "${ids.title}"`,
+    body: "You can edit the event, check people in at the door and answer seat requests.", url: `/events/${eventId}`, tag: `cohost-${eventId}`,
+  }).catch(() => {});
+  return ids.next;
+}
+
+/** The host takes a co-host off, or a co-host steps down. */
+export async function removeCoHost(eventId: number, actorId: string, userId: string): Promise<string[]> {
+  const [e] = await db.select().from(events).where(eq(events.id, eventId));
+  if (!e) throw new EventNotFoundError();
+  if (e.hostUserId !== actorId && actorId !== userId) throw new NotEventHostError();
+  const next = (e.coHostIds ?? []).filter((id) => id !== userId);
+  await db.update(events).set({ coHostIds: next }).where(eq(events.id, eventId));
+  return next;
 }
 
 async function requireHost(eventId: number, hostUserId: string): Promise<Event> {

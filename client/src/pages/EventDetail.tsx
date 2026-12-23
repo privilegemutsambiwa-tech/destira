@@ -23,7 +23,7 @@ import { TicketMoney } from "@/components/event-detail/ticket-money";
 import { DepositMoney, HostDepositsLine } from "@/components/event-detail/deposit-money";
 import { depositLine } from "@shared/event-deposits";
 import { EventReportDialog, useEventSharing } from "@/components/event-detail/event-sharing";
-import { EventGallery, ContactHost, SeatRequestsPanel } from "@/components/event-detail/event-media";
+import { EventGallery, ContactHost, SeatRequestsPanel, CoHostsPanel } from "@/components/event-detail/event-media";
 import { joinRefusal } from "@shared/event-access";
 import { eventImage, eventImageSrcSet } from "@/lib/event-image";
 
@@ -102,6 +102,8 @@ export default function EventDetail({ params }: { params: { id: string } }) {
   }
 
   const isHost = event.hostUserId === user?.id;
+  // Co-hosts edit, run the door and answer requests; the money and calling it off stay the host's.
+  const canRun = isHost || !!event.iAmCoHost;
   const groupName = event.groupId ? (groups || []).find((g: any) => g.id === event.groupId)?.name : undefined;
   const signal = eventResonanceSignal(event);
   const state = eventActionState(event, isHost);
@@ -373,6 +375,11 @@ export default function EventDetail({ params }: { params: { id: string } }) {
                 Your twin flagged this
               </div>
             )}
+            {(event.coHosts?.length ?? 0) > 0 && (
+              <div className="text-[12.5px] text-vf-muted" data-testid="event-cohosts">
+                Co-hosted with {event.coHosts!.map((c) => c.name).join(", ").replace(/, ([^,]*)$/, " and $1")}
+              </div>
+            )}
             {signal && (
               <div className={`font-mono text-[11.5px] ${signal.color === "mint" ? "text-vf-mint" : "text-vf-gold"}`}>
                 {signal.text}
@@ -382,7 +389,7 @@ export default function EventDetail({ params }: { params: { id: string } }) {
             {event.isOfficial && event.status === "published" && (
               <OfficialLeadPanel event={event} />
             )}
-            {event.iAmLead && !isHost && event.status === "published" && <HostDoorLink eventId={event.id} />}
+            {event.iAmLead && !canRun && event.status === "published" && <HostDoorLink eventId={event.id} />}
 
             {state.kind !== "manage" && (
               <button
@@ -492,9 +499,16 @@ export default function EventDetail({ params }: { params: { id: string } }) {
                 )}
               </div>
             )}
-            {isHost && event.status !== "cancelled" && (
+            {canRun && event.status !== "cancelled" && (
               <div className="border-t border-vf-line pt-4 flex flex-col gap-3">
-                <div className="font-mono uppercase tracking-[0.16em] text-[10.5px] text-vf-faint">You're hosting</div>
+                <div className="font-mono uppercase tracking-[0.16em] text-[10.5px] text-vf-faint">{isHost ? "You're hosting" : "You're co-hosting"}</div>
+                {isHost && (
+                  <CoHostsPanel
+                    eventId={event.id}
+                    coHosts={event.coHosts ?? []}
+                    going={(attendees ?? []).filter((a) => a.status === "going" && a.userId !== user?.id)}
+                  />
+                )}
                 {event.status === "published" && <HostDoorLink eventId={event.id} />}
                 {event.seatModel === "curated" && event.status === "published" && <SeatRequestsPanel eventId={event.id} />}
 
@@ -516,13 +530,13 @@ export default function EventDetail({ params }: { params: { id: string } }) {
                       >
                         <Pencil className="w-3.5 h-3.5" /> Edit
                       </button>
-                      <button
+                      {isHost && <button
                         onClick={() => setCancelOpen(true)}
                         className="flex-1 h-9 rounded-full border border-vf-line text-vf-faint hover:text-vf-text hover:border-vf-text/25 text-[13px] transition-colors"
                         data-testid="button-open-cancel-event"
                       >
                         Call it off
-                      </button>
+                      </button>}
                     </div>
                     <button
                       disabled={ensureChat.isPending}

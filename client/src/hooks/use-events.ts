@@ -73,6 +73,10 @@ export interface EventItem {
   leadUserId?: string | null;
   leadName?: string | null;
   iAmLead?: boolean;
+  /** Co-hosts (shared/event-access.ts), on the event page. */
+  coHosts?: { userId: string; name: string }[];
+  coHostIds?: string[];
+  iAmCoHost?: boolean;
   sponsorName?: string | null;
   sponsorLogoUrl?: string | null;
   minGoing?: number | null;
