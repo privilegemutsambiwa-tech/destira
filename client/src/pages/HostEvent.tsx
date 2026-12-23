@@ -646,7 +646,7 @@ export default function HostEvent() {
                 <div className="mt-4 flex flex-col gap-2" data-testid="deposit-fields">
                   <GroupLabel>Show-up deposit</GroupLabel>
                   <p className="text-[12.5px] text-vf-faint leading-[1.5]">
-                    Free events lose about a third of the people who say yes. A small deposit holds each seat: it comes back as Destira credit when you check them in at the door, and if they don't come, it's yours.
+                    Free events lose about a third of the people who say yes. A small deposit holds each seat: it comes back as Destira credit when you check them in at the door, and if they don't come, it's yours, less Destira's 10%.
                   </p>
                   <div className="flex gap-2 flex-wrap">
                     {([null, ...DEPOSIT_CHOICES_CENTS] as (number | null)[]).map((c) => {

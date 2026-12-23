@@ -5,8 +5,9 @@
 //   - it comes back as Destira credit when they're checked in at the door,
 //     when they give up the seat at least DEPOSIT_FREE_CANCEL_HOURS before,
 //     when they never got a seat (waitlist), or when the event is off;
-//   - a no-show's deposit goes to the host, paid out with their other money
-//     within HOST_PAYOUT_DAYS of the event (shared/event-tickets.ts).
+//   - a no-show's deposit goes to the host, less Destira's 10% (as on
+//     tickets), paid out with their other money within HOST_PAYOUT_DAYS of
+//     the event (shared/event-tickets.ts).
 // If the host checked nobody in, nobody is counted as a no-show.
 // Credit can be sent to EcoCash instead on request.
 // server/event-deposits.ts takes and settles them.
@@ -42,4 +43,6 @@ export interface HostDepositSummary {
   returned: number;
   kept: number;
   keptCents: number;
+  /** What the host gets of it, after Destira's 10%. */
+  hostCents: number;
 }

@@ -17,7 +17,7 @@ import { eventAttendees, eventDeposits, events, type Event, type EventDeposit } 
 import {
   DEPOSIT_FREE_CANCEL_HOURS, PURCHASE_KIND_DEPOSIT, depositPrice, type HostDepositSummary, type MyDeposit,
 } from "@shared/event-deposits";
-import { refundDueBy } from "@shared/event-tickets";
+import { refundDueBy, ticketFeeCents } from "@shared/event-tickets";
 import { DOOR_CLOSES_AFTER_MS, eventEnd } from "@shared/event-door";
 import { addCredit, creditBalance, lockCredit } from "./member-credits";
 import { registerPurchaseKind } from "./purchase-kinds";
@@ -260,9 +260,11 @@ export async function hostDepositSummary(e: Event): Promise<HostDepositSummary |
   const rows = await db.select().from(eventDeposits).where(eq(eventDeposits.eventId, e.id));
   const by = (s: string[]) => rows.filter((r) => s.includes(r.status));
   const kept = by(["kept"]);
+  const keptCents = kept.reduce((s, d) => s + d.amountCents, 0);
   return {
     depositCents: e.depositCents!, held: by(["held"]).length, returned: by(["returned", "refund_due", "refunded"]).length,
-    kept: kept.length, keptCents: kept.reduce((s, d) => s + d.amountCents, 0),
+    kept: kept.length, keptCents,
+    hostCents: keptCents - ticketFeeCents(keptCents),
   };
 }
 

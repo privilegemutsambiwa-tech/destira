@@ -3,13 +3,13 @@
 //   POST /api/admin/tickets/:id/refunded            { note } after sending a buyer's money back by hand
 //   POST /api/admin/tickets/deposits/:id/refunded   { note } after sending a show-up deposit to EcoCash by hand
 //   POST /api/admin/tickets/events/:id/paid-out     { note } after sending the host their share (ticket total less 10%,
-//                                                   plus no-shows' deposits in full, shared/event-deposits.ts)
+//                                                   plus no-shows' deposits less 10%, shared/event-deposits.ts)
 import type { Express } from "express";
 import { and, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import { db } from "../db";
 import { eventDeposits, eventTickets, events, payments, profiles } from "@shared/schema";
 import { depositSettleAt, keptDepositCents } from "../event-deposits";
-import { HOST_PAYOUT_DAYS, eventEndsAt, refundDueBy, ticketPrice } from "@shared/event-tickets";
+import { HOST_PAYOUT_DAYS, eventEndsAt, refundDueBy, ticketFeeCents, ticketPrice } from "@shared/event-tickets";
 import { adminRoute } from "./auth";
 import { auditAdmin } from "./audit";
 import { notify } from "../push";
@@ -40,8 +40,10 @@ async function unpaidEvents() {
     const gross = mine.reduce((s, t) => s + t.amountCents, 0);
     const fee = mine.reduce((s, t) => s + t.feeCents, 0);
     const keptCents = kept.get(e.id) ?? 0;
+    // Destira keeps its 10% of no-shows' deposits too (owner, 23 Dec 2026).
+    const keptFee = ticketFeeCents(keptCents);
     const endsAt = e.depositCents != null ? depositSettleAt(e) : eventEndsAt(e.startsAt, e.endsAt);
-    return { e, sold: mine.length, gross, fee, keptCents, host: gross - fee + keptCents, endsAt, dueBy: new Date(endsAt.getTime() + HOST_PAYOUT_DAYS * 864e5) };
+    return { e, sold: mine.length, gross, fee, keptCents, keptFee, host: gross - fee + keptCents - keptFee, endsAt, dueBy: new Date(endsAt.getTime() + HOST_PAYOUT_DAYS * 864e5) };
   }).filter((x) => x.sold > 0 || x.keptCents > 0);
 }
 
@@ -93,7 +95,7 @@ export function registerAdminEventTicketRoutes(app: Express) {
         }),
         payouts: unpaid.filter((x) => x.endsAt.getTime() < now).sort((a, b) => a.dueBy.getTime() - b.dueBy.getTime()).map((x) => ({
           eventId: x.e.id, title: x.e.title, hostName: nm.get(x.e.hostUserId) ?? "No name", payoutNumber: x.e.payoutNumber,
-          sold: x.sold, grossCents: x.gross, feeCents: x.fee, keptCents: x.keptCents, hostCents: x.host, endedAt: x.endsAt.toISOString(), dueBy: x.dueBy.toISOString(), overdue: x.dueBy.getTime() < now,
+          sold: x.sold, grossCents: x.gross, feeCents: x.fee, keptCents: x.keptCents, keptFeeCents: x.keptFee, hostCents: x.host, endedAt: x.endsAt.toISOString(), dueBy: x.dueBy.toISOString(), overdue: x.dueBy.getTime() < now,
         })),
         upcoming: unpaid.filter((x) => x.endsAt.getTime() >= now).sort((a, b) => a.e.startsAt.getTime() - b.e.startsAt.getTime()).map((x) => ({
           eventId: x.e.id, title: x.e.title, hostName: nm.get(x.e.hostUserId) ?? "No name", startsAt: x.e.startsAt.toISOString(),
@@ -159,7 +161,7 @@ export function registerAdminEventTicketRoutes(app: Express) {
       await auditAdmin(req, adminId(req), "tickets.host_paid", { targetType: "event", targetId: e.id, details: { note, cents: x.host, gross: x.gross, fee: x.fee, sold: x.sold, keptDeposits: x.keptCents } });
       const parts = [
         x.sold ? `${x.sold} ticket${x.sold === 1 ? "" : "s"}, less Destira's 10%` : null,
-        x.keptCents ? `${ticketPrice(x.keptCents)} in no-show deposits` : null,
+        x.keptCents ? `${ticketPrice(x.keptCents)} in no-show deposits, less Destira's 10%` : null,
       ].filter(Boolean).join(", plus ");
       notify(e.hostUserId, "account", {
         type: "event_ticket", title: `Your event money for "${e.title}" was sent`,

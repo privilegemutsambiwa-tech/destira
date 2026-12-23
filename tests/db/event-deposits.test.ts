@@ -99,7 +99,7 @@ describe("after the event", () => {
     expect((await depositOf(e.id, "ds-noshow")).status).toBe("kept");
     expect((await depositOf(e.id, "ds-wait")).status).toBe("returned");
     expect((await dep.keptDepositCents([e.id])).get(e.id)).toBe(200);
-    expect(await dep.hostDepositSummary(e)).toMatchObject({ held: 0, returned: 2, kept: 1, keptCents: 200 });
+    expect(await dep.hostDepositSummary(e)).toMatchObject({ held: 0, returned: 2, kept: 1, keptCents: 200, hostCents: 180 });
   });
 
   it("counts nobody as a no-show when the host checked nobody in", async () => {

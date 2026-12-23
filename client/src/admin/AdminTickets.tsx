@@ -11,7 +11,7 @@ type Refund = Data["refundsDue"][number];
 type Data = {
   depositRefundsDue: Data["refundsDue"];
   refundsDue: { id: number; buyerName: string; eventId: number; eventTitle: string; startsAt: string; amountCents: number; reason: string | null; paidAt: string; paidWith: string | null; paymentRef: string | null; dueBy: string; overdue: boolean }[];
-  payouts: { eventId: number; title: string; hostName: string; payoutNumber: string | null; sold: number; grossCents: number; feeCents: number; keptCents: number; hostCents: number; endedAt: string; dueBy: string; overdue: boolean }[];
+  payouts: { eventId: number; title: string; hostName: string; payoutNumber: string | null; sold: number; grossCents: number; feeCents: number; keptCents: number; keptFeeCents: number; hostCents: number; endedAt: string; dueBy: string; overdue: boolean }[];
   upcoming: { eventId: number; title: string; hostName: string; startsAt: string; priceCents: number; sold: number; grossCents: number; hostCents: number }[];
   paidOut: { eventId: number; title: string; hostName: string; cents: number; paidOutAt: string; note: string | null }[];
 };
@@ -39,7 +39,7 @@ export default function AdminTickets() {
 
   return (
     <div style={{ maxWidth: 1000 }}>
-      <PageHeader title="Tickets" sub="Members pay Destira for tickets through Paynow and get their seat once it's paid. Destira keeps 10%; send each host the rest, plus any no-shows' deposits, within 3 days after their event, then record it here. If an event is called off, every ticket is refunded in full: send it back by hand and record it." />
+      <PageHeader title="Tickets" sub="Members pay Destira for tickets through Paynow and get their seat once it's paid. Destira keeps 10%; send each host the rest, plus no-shows' deposits less 10%, within 3 days after their event, then record it here. If an event is called off, every ticket is refunded in full: send it back by hand and record it." />
       {error && <div role="alert" style={{ border: `1px solid ${ALERT}66`, background: `${ALERT}14`, color: TEXT, padding: "10px 12px", borderRadius: 8, marginBottom: 14, fontSize: 13 }}>{error}</div>}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(170px, 1fr))", gap: 10 }}>
         <StatTile label="Refunds to send" value={data.refundsDue.length + data.depositRefundsDue.length} trend={money(refundCents)} testId="tickets-refunds" />
@@ -106,7 +106,7 @@ function PayoutRow({ p, busy, onPay }: { p: Data["payouts"][number]; busy: boole
         {money(p.hostCents)} to {p.hostName}{p.payoutNumber ? <span style={{ ...MONO, fontWeight: 400 }}> · EcoCash {p.payoutNumber}</span> : null}
         <span style={{ ...LABEL, color: p.overdue ? ALERT : GOLD, marginLeft: 8 }}>{p.overdue ? "overdue" : `due by ${day(p.dueBy)}`}</span>
       </div>
-      <div style={{ ...MONO, fontSize: 11.5, color: FAINT, marginTop: 2 }}>{p.title} · ended {day(p.endedAt)}{p.sold ? ` · ${p.sold} ticket${p.sold === 1 ? "" : "s"} = ${money(p.grossCents)}, less 10% (${money(p.feeCents)})` : ""}{p.keptCents ? ` · plus ${money(p.keptCents)} no-show deposits` : ""}</div>
+      <div style={{ ...MONO, fontSize: 11.5, color: FAINT, marginTop: 2 }}>{p.title} · ended {day(p.endedAt)}{p.sold ? ` · ${p.sold} ticket${p.sold === 1 ? "" : "s"} = ${money(p.grossCents)}, less 10% (${money(p.feeCents)})` : ""}{p.keptCents ? ` · plus ${money(p.keptCents)} no-show deposits, less 10% (${money(p.keptFeeCents)})` : ""}</div>
       <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
         <input style={{ ...input, flex: "1 1 240px" }} placeholder="EcoCash reference" value={note} onChange={(e) => setNote(e.target.value)} data-testid={`tickets-payout-note-${p.eventId}`} />
         <button style={btn(GOLD)} disabled={busy || note.trim().length < 3} onClick={() => onPay(note.trim())} data-testid={`tickets-paid-${p.eventId}`}>Mark paid</button>

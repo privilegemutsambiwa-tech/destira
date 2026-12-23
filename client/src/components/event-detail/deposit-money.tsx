@@ -108,7 +108,7 @@ export function HostDepositsLine({ eventId }: { eventId: number }) {
   return (
     <p className="text-[12px] text-vf-faint leading-[1.5]" data-testid="host-deposits">
       {depositPrice(data.depositCents)} show-up deposit · {data.held} in · {data.returned} back
-      {data.kept > 0 ? ` · ${data.kept} no-show${data.kept === 1 ? "" : "s"}: ${depositPrice(data.keptCents)} comes to you within 3 days of the event` : ""}.
+      {data.kept > 0 ? ` · ${data.kept} no-show${data.kept === 1 ? "" : "s"}: ${depositPrice(data.hostCents)} comes to you within 3 days of the event (after Destira's 10%)` : ""}.
       {" "}Check people in at the door so the right deposits come back.
     </p>
   );
