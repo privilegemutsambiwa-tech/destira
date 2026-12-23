@@ -34,7 +34,7 @@ import { CommandPalette } from "@/components/command-palette";
 import { IncomingCallWatcher } from "@/components/incoming-call";
 import { firstSessionNext } from "@/lib/first-session";
 import { syncLanguage } from "@/lib/i18n";
-import { needsAgeGate } from "@shared/signup-test";
+import { mayOpenBeforeEssentials, needsAgeGate } from "@shared/signup-test";
 // lazy(), plus a way to fetch the screen's code ahead of time. Once fetched,
 // the screen renders straight away instead of flashing the full-page loading
 // logo while its code arrives (seconds on a slow connection, the first time
@@ -158,15 +158,19 @@ function ProtectedRoute({ component: Component, ...rest }: any) {
   // And a name and an 18+ date of birth (Part H3: the short sign-up asks
   // them in Essentials, and Google sign-ups never gave them before).
   const essentialsDone = !!profile?.gender && !!profile?.seekingGenders?.length && !needsAgeGate(profile);
-  const onEssentials = location === "/essentials";
+  // A quick seat from a shared event link: name, 18+ and gender are enough to
+  // open that event (and any other event page); everything else waits for
+  // the rest of Essentials.
+  const eventReady = mayOpenBeforeEssentials(profile, location);
+  const mayStay = location === "/essentials" || eventReady;
 
   useEffect(() => {
     if (!isLoading && !user) {
       setLocation("/");
-    } else if (user && !profileLoading && !essentialsDone && !onEssentials) {
+    } else if (user && !profileLoading && !essentialsDone && !mayStay) {
       setLocation("/essentials");
     }
-  }, [user, isLoading, profileLoading, essentialsDone, onEssentials, setLocation]);
+  }, [user, isLoading, profileLoading, essentialsDone, mayStay, setLocation]);
 
   if (isLoading || (user && profileLoading)) {
     return <DestiraLoadingScreen />;
@@ -175,7 +179,7 @@ function ProtectedRoute({ component: Component, ...rest }: any) {
   if (!user) return null;
   // Render nothing while the redirect above is in flight, rather than a
   // frame of the real page underneath — same reasoning as the !user case.
-  if (!essentialsDone && !onEssentials) return null;
+  if (!essentialsDone && !mayStay) return null;
 
   // Per-screen, not just app-wide: a crash in one screen's render must not
   // blank every screen reachable from it. Keyed on the route so navigating

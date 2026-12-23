@@ -375,6 +375,16 @@ export default function EventDetail({ params }: { params: { id: string } }) {
                 Your twin flagged this
               </div>
             )}
+            {myProfile && !myProfile.seekingGenders?.length && (
+              <div className="rounded-[14px] border border-vf-mint/30 bg-vf-mint/5 p-3.5 flex flex-col gap-2" data-testid="finish-profile">
+                <p className="text-[13.5px] text-vf-text leading-[1.5]">
+                  {event.myStatus === "going" ? "Your seat is saved." : "You're nearly in."} Finish your profile so the people there know who you are, and to use the rest of Destira.
+                </p>
+                <button onClick={() => setLocation("/essentials")} className="self-start h-9 px-4 rounded-full border border-vf-mint/40 text-vf-mint text-[13px]" data-testid="button-finish-profile">
+                  Finish my profile
+                </button>
+              </div>
+            )}
             {(event.coHosts?.length ?? 0) > 0 && (
               <div className="text-[12.5px] text-vf-muted" data-testid="event-cohosts">
                 Co-hosted with {event.coHosts!.map((c) => c.name).join(", ").replace(/, ([^,]*)$/, " and $1")}

@@ -42,3 +42,15 @@ export function needsAgeGate(p: { displayName?: string | null; dateOfBirth?: str
   if (!p) return true;
   return !p.displayName?.trim() || (!p.dateOfBirth && !p.age);
 }
+
+/**
+ * A quick seat from a shared event link (Events, Dec 2026): a name, an 18+
+ * date of birth and gender open event pages before the rest of Essentials.
+ * Everything else in the app still waits for it.
+ */
+export function mayOpenBeforeEssentials(
+  p: { gender?: string | null } & Parameters<typeof needsAgeGate>[0] | null | undefined,
+  path: string,
+): boolean {
+  return !!p?.gender && !needsAgeGate(p) && /^\/events\/\d+$/.test(path);
+}
