@@ -178,14 +178,15 @@ export function GameBubble({ messageId, groupId }: { messageId: number; groupId:
 
   if (isLoading) return <div className="w-[240px] h-[116px]" aria-hidden="true" />;
   if (!card) return null;
-  const Icon = card.kind ? GAME_ICONS[card.kind] : Dices;
+  // A table moves between games, so a closed one isn't named after its last.
+  const Icon = card.open && card.kind ? GAME_ICONS[card.kind] : Dices;
   const line = !card.open
-    ? card.last ?? "This game has finished."
+    ? card.last ?? "Start another from Games."
     : card.playing > 0 ? `${card.status} · ${card.playing} playing` : `${card.startedByName ?? "Someone"} opened a table`;
 
   return (
     <RichCard testId={`game-bubble-${messageId}`}>
-      <CardHeader icon={<Icon className="w-4 h-4" style={{ color: EMBER }} />} title={gameName(card.kind)} />
+      <CardHeader icon={<Icon className="w-4 h-4" style={{ color: EMBER }} />} title={card.open ? gameName(card.kind) : "Games are over"} />
       <p className="text-[13px] leading-[18px]" style={{ color: MUTED }} data-testid="game-bubble-line">{line}</p>
       {card.open && (
         <Button

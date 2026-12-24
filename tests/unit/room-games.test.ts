@@ -136,6 +136,10 @@ describe("the table", () => {
     expect(back.phase).toBe("ask");
     answer(back, "b", back.round, 0, later + 1_000);
     expect(tick(back, later + 1_000)).toBe("moved");
+    // Left for good, then found hours later: nobody sits through the rest.
+    const old: Table = JSON.parse(JSON.stringify(g.t));
+    revive(old, g.now + 3_600_000);
+    expect(old).toMatchObject({ phase: "lobby", endsAt: null, rounds: [] });
   });
 });
 

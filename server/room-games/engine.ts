@@ -73,6 +73,8 @@ export const GRACE_MS = 700;
 const LAG_MS = 400;
 export const IDLE_CLOSE_MS = 10 * 60_000;
 const REACTION_MS = 4_000;
+/** A game left this long ago isn't picked up again after a restart. */
+const STALE_MS = 3 * 60_000;
 
 type Rng = () => number;
 const int = (n: number, rng: Rng) => Math.floor(rng() * n);
@@ -448,6 +450,12 @@ export function tick(t: Table, now: number, rng: Rng = Math.random): "moved" | "
 
 /** Loaded from the database after a restart: an open question gets its time back. */
 export function revive(t: Table, now: number) {
+  // Everyone had gone long before: a fresh start, not the rest of an old game.
+  if (playing(t) && now - t.activeAt > STALE_MS) {
+    Object.assign(t, { rounds: [], answers: {}, result: null });
+    setPhase(t, "lobby", now, null);
+    return;
+  }
   if (t.endsAt == null || t.endsAt > now + 2_000) return;
   const info = ROOM_GAMES[t.kind];
   const full = t.phase === "ask" ? info.askMs : t.phase === "show" ? info.showMs : t.phase === "write" ? WRITE_MS : COUNT_MS;
