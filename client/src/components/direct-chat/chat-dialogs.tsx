@@ -56,11 +56,13 @@ export function ReportDialog({
 export function ConfirmChatAction({
   confirm,
   otherFirst,
+  isFriends,
   pending,
   onConfirm,
   onClose,
 }: {
   confirm: "block" | "unmatch" | null;
+  isFriends: boolean;
   otherFirst: string;
   pending: boolean;
   onConfirm: () => void;
@@ -70,16 +72,16 @@ export function ConfirmChatAction({
     <VfSheet
       open={!!confirm}
       onOpenChange={(o) => !o && onClose()}
-      title={confirm === "block" ? `Block ${otherFirst}?` : `Unmatch with ${otherFirst}?`}
+      title={confirm === "block" ? `Block ${otherFirst}?` : isFriends ? `Remove ${otherFirst} as a friend?` : `Unmatch with ${otherFirst}?`}
       description={
         confirm === "block"
           ? "They won't be able to message you or see you on Destira."
-          : "This chat closes and they leave your matches."
+          : isFriends ? "This chat closes and they leave your friends." : "This chat closes and they leave your matches."
       }
       footer={
         <div className="flex flex-col gap-2">
           <VfButton variant="destructive" fullWidth loading={pending} onClick={onConfirm} data-testid="button-confirm-chat-action">
-            {confirm === "block" ? "Block" : "Unmatch"}
+            {confirm === "block" ? "Block" : isFriends ? "Remove" : "Unmatch"}
           </VfButton>
           <VfButton variant="quiet" size="sm" fullWidth onClick={onClose}>Cancel</VfButton>
         </div>

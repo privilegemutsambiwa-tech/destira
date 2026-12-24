@@ -1,7 +1,7 @@
 // People: one person at a time, wave or not now. Two waves make friends.
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
-import { HeartHandshake, MapPin, Quote } from "lucide-react";
+import { MapPin, Quote } from "lucide-react";
 import { EmptyState, VfAvatar, VfButton } from "@/components/ui-vf";
 import { CardsSkeleton } from "@/components/ui-vf/skeletons";
 import { useToast } from "@/hooks/use-toast";
@@ -92,14 +92,13 @@ export function PeopleTab() {
         <div data-testid="friends-empty">
           <EmptyState
             title="That's everyone for now"
-            body="New people join often. Your friends are in Chats, under Friends."
-            action={<VfButton variant="secondary" onClick={() => go("/chats?filter=friends")} data-testid="button-open-friend-chats">Open Friends chats</VfButton>}
+            body="New people join often. Your friends are in Chats."
+            action={<VfButton variant="secondary" onClick={() => go("/friends/chats")} data-testid="button-open-friend-chats">Open chats</VfButton>}
           />
         </div>
       )}
       <div className="mt-8 border-t border-vf-line divide-y divide-vf-line">
         <GoRow href="/vouches" icon={Quote} title="Vouches" note="Vouch for people you've met, and see who vouched for you" testId="link-vouches" />
-        <GoRow href="/wingman" icon={HeartHandshake} title="Wingman" note="People your circle friends think you'd like" testId="link-wingman" />
       </div>
     </div>
   );

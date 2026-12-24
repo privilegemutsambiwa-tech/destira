@@ -5,6 +5,7 @@ import { PeopleWhoFit } from "@/components/suggestions";
 import {
   BadgeCheck, Bell, CalendarDays, Crown, Heart, MessageCircle, Settings as SettingsIcon, Shield, Sparkles, Gift,
 } from "lucide-react";
+import { useSide } from "@/lib/side";
 import { LayoutShell } from "@/components/layout-shell";
 import { useActivity, useOpenActivityItem, useReadAllActivity, type ActivityItem } from "@/hooks/use-activity";
 import { ListSkeleton } from "@/components/ui-vf/skeletons";
@@ -51,6 +52,7 @@ export function groupByDay(items: ActivityItem[]): { label: string; items: Activ
 
 export default function NotificationsPage() {
   const [, setLocation] = useLocation();
+  const side = useSide();
   const { data: items, isLoading } = useActivity();
   const open = useOpenActivityItem();
   const readAll = useReadAllActivity();
@@ -87,7 +89,7 @@ export default function NotificationsPage() {
             <Bell className="w-8 h-8 text-vf-faint mx-auto" />
             <p className="text-[15px] text-vf-text mt-3">Nothing yet</p>
             <p className="text-[13px] text-vf-faint mt-1">Matches, event reminders and news about your account will show up here.</p>
-            <PeopleWhoFit from="/notifications" title="Start something: three people who fit" className="mt-8" />
+            {side === "love" && <PeopleWhoFit from="/notifications" title="Start something: three people who fit" className="mt-8" />}
           </div>
         ) : (
           groupByDay(items).map((g) => (

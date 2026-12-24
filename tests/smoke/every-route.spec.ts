@@ -120,7 +120,7 @@ const SIGNED_IN = [
   "/lounge", "/lounge/group/:group", "/lounge/group/:group/info", "/lounge/group/:group/games", "/lounge/group/:group/games/daily",
   "/events", "/events/:event", "/events/host", "/hosts/:host", "/settings/events", "/settings/filters",
   "/wingman", "/introductions", "/vouches", "/plans-board", "/circles", "/tables",
-  "/friends", "/friends?tab=people", "/friends?tab=plans", "/friends/u/me", "/friends/u/:them", "/friends/post/:post",
+  "/friends", "/friends/people", "/friends/plans", "/friends/chats", "/friends/u/me", "/friends/u/:them", "/friends/post/:post",
   "/notifications", "/twin-chat", "/twin-disclosure",
   "/plans", "/crown", "/billing", "/upgrade", "/settings",
 ];

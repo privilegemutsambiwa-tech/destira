@@ -6,7 +6,6 @@ import { TonightSeatStrip } from "@/components/seat-ticket";
 import { useMySeats } from "@/hooks/use-events";
 import { TwinOrbButton } from "@/components/twin-orb";
 import { MapPin, ChevronLeft } from "lucide-react";
-import { SideSwitch } from "@/components/friends/bits";
 import { greetingFor } from "./card-gallery";
 import { StoriesCarousel } from "./stories-carousel";
 import { useT } from "@/lib/i18n";
@@ -52,7 +51,6 @@ export function DiscoverTopBar({ filter, onScope, name }: { filter: FilterChip; 
   const { data: seats } = useMySeats();
   return (
     <header className="mb-5 flex flex-col gap-3" data-testid="discover-top-bar">
-      <div className="mb-2"><SideSwitch side="love" /></div>
       <div className="flex items-start gap-3">
         <div className="flex-1 min-w-0">
           <div className="vf-label text-vf-faint" data-testid="text-discover-date">{date}</div>

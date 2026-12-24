@@ -145,7 +145,7 @@ export async function wave(fromId: string, toId: string): Promise<WaveOutcome | 
     sendCategorizedPush(toId, "matches", {
       title: `${firstName(me.name)} waved at you`,
       body: "On Friends. Wave back and you can chat.",
-      url: "/friends",
+      url: "/friends/people",
       tag: "friend-waves",
     }).catch(() => {});
     return { status: "waved" };

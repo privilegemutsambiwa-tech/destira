@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { rememberSide } from "@/lib/side";
 import { useDirectMessages, useSendDirectMessage, useMatches, useMarkThreadRead, useUnmatch } from "@/hooks/use-interactions";
 import { Video, ArrowUp } from "lucide-react";
 import { useLocation } from "wouter";
@@ -117,11 +118,18 @@ export default function DirectChat({ params }: { params: { matchId: string } }) 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [matchId]);
 
+  const match = matches?.find((m: any) => m.id === matchId);
+  const isFriends = match?.kind === "friends";
+
   // Each linker passes its own route as ?from so back returns there.
   const backRoute = useMemo(() => {
     const from = new URLSearchParams(window.location.search).get("from");
-    return from && from.startsWith("/") ? from : "/chats";
-  }, []);
+    return from && from.startsWith("/") ? from : null;
+  }, []) ?? (isFriends ? "/friends/chats" : "/chats");
+  // A chat belongs to the side it was made on, wherever it's opened from.
+  useEffect(() => {
+    if (match) rememberSide(isFriends ? "friends" : "love");
+  }, [!!match, isFriends]);
 
   // The chat list's preview is a separate query: refresh it on the way out.
   useEffect(() => {
@@ -130,12 +138,12 @@ export default function DirectChat({ params }: { params: { matchId: string } }) 
     };
   }, [queryClient]);
 
-  const match = matches?.find((m: any) => m.id === matchId);
   const other = match?.otherProfile;
   const otherName: string = other?.displayName || "Match";
   const otherFirst = otherName.trim().split(/\s+/)[0] || otherName;
   const otherPhoto: string | null = other?.coverPhotoUrl || null;
   const otherMeta = [other?.age ? String(other.age) : null, other?.locationName || other?.location || null].filter(Boolean).join(" · ");
+  const friendMeta: string | null = other?.locationName || other?.location || null;
   // When the other person last opened this thread: drives "Seen".
   const otherLastReadAt: Date | null = match
     ? (() => {
@@ -232,12 +240,13 @@ export default function DirectChat({ params }: { params: { matchId: string } }) 
   }, [list, user?.id, matchId]);
 
   // An empty chat: three openers from their profile, without asking.
+  // Your twin helps with dating, so it stays out of friends' chats.
   const askedOpeners = useRef(false);
   useEffect(() => {
-    if (isLoading || !match || list.length > 0 || askedOpeners.current || suggestions.options || suggestions.loading) return;
+    if (isLoading || !match || isFriends || list.length > 0 || askedOpeners.current || suggestions.options || suggestions.loading) return;
     askedOpeners.current = true;
     void suggestions.ask();
-  }, [isLoading, match, list.length, suggestions]);
+  }, [isLoading, match, isFriends, list.length, suggestions]);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -320,7 +329,7 @@ export default function DirectChat({ params }: { params: { matchId: string } }) 
       await apiRequest("POST", `/api/users/block/${other.userId}`, {});
       toast({ title: `${otherFirst} blocked` });
       queryClient.invalidateQueries({ queryKey: ["/api/matches"] });
-      setLocation("/chats");
+      setLocation(isFriends ? "/friends/chats" : "/chats");
     } catch {
       toast({ title: "Couldn't block", variant: "destructive" });
     }
@@ -328,7 +337,7 @@ export default function DirectChat({ params }: { params: { matchId: string } }) 
   const doUnmatch = () => {
     setConfirm(null);
     unmatch.mutate(matchId, {
-      onSuccess: () => { toast({ title: `Unmatched with ${otherFirst}` }); setLocation("/chats"); },
+      onSuccess: () => { toast({ title: isFriends ? `${otherFirst} is no longer a friend` : `Unmatched with ${otherFirst}` }); setLocation(isFriends ? "/friends/chats" : "/chats"); },
       onError: () => toast({ title: "Couldn't unmatch", variant: "destructive" }),
     });
   };
@@ -340,11 +349,12 @@ export default function DirectChat({ params }: { params: { matchId: string } }) 
       <ChatHeader
         matchId={matchId}
         backRoute={backRoute}
+        isFriends={isFriends}
         otherUserId={other?.userId}
         otherName={otherName}
         otherFirst={otherFirst}
         otherPhoto={otherPhoto}
-        subtitle={typing.theyType ? "typing…" : firstReply ? `${otherFirst} replied` : match?.kind === "friends" ? ["Friends", otherMeta].filter(Boolean).join(" · ") : otherMeta || "Matched"}
+        subtitle={typing.theyType ? "typing…" : firstReply ? `${otherFirst} replied` : isFriends ? ["Friends", friendMeta].filter(Boolean).join(" · ") : otherMeta || "Matched"}
         firstReply={firstReply}
         hasMatch={!!match}
         calling={calling}
@@ -395,9 +405,9 @@ export default function DirectChat({ params }: { params: { matchId: string } }) 
               </div>
               <p className="vf-h2 text-vf-text">Say hello to {otherFirst}.</p>
               <p className="vf-small text-vf-muted mt-1.5 max-w-[34ch] mx-auto">
-                {(match as any)?.originNote ? `${(match as any).originNote}. ` : "You both said yes. "}Keep the first message short and about them.
+                {(match as any)?.originNote ? `${(match as any).originNote}. ` : isFriends ? "You both waved. " : "You both said yes. "}{isFriends ? "Start with what you have in common." : "Keep the first message short and about them."}
               </p>
-              {!suggestions.options && (
+              {!isFriends && !suggestions.options && (
                 <VfButton
                   variant="twin"
                   size="sm"
@@ -477,7 +487,7 @@ export default function DirectChat({ params }: { params: { matchId: string } }) 
             onSubmit={(e) => { e.preventDefault(); handleSend(); }}
           >
             {!editing && <PhotoButton matchId={matchId} otherFirst={otherFirst} disabled={!match} />}
-            {list.length > 0 && !editing && (
+            {list.length > 0 && !editing && !isFriends && (
               <IconButton
                 label="Help me reply"
                 variant="twin"
@@ -538,6 +548,7 @@ export default function DirectChat({ params }: { params: { matchId: string } }) 
       <ConfirmChatAction
         confirm={confirm}
         otherFirst={otherFirst}
+        isFriends={isFriends}
         pending={unmatch.isPending}
         onConfirm={confirm === "block" ? doBlock : doUnmatch}
         onClose={() => setConfirm(null)}

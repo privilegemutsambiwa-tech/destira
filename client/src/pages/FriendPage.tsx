@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "wouter";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { MoreHorizontal } from "lucide-react";
+import { MoreHorizontal, Settings } from "lucide-react";
 import { BackButton } from "@/components/back-button";
 import { LayoutShell } from "@/components/layout-shell";
 import { PersonName, WaveButton } from "@/components/friends/bits";
@@ -77,6 +77,7 @@ export default function FriendPageScreen() {
       <div className="max-w-[560px] mx-auto pb-6" data-testid="page-friend">
         <div className="flex items-center justify-between">
           <BackButton fallback="/friends" />
+          {mine && <IconButton label="Settings" onClick={() => go("/settings")} data-testid="button-friends-settings"><Settings className="w-5 h-5" /></IconButton>}
           {page && !mine && <IconButton label={`More about ${p!.name}`} onClick={() => setMore(true)} data-testid="button-page-more"><MoreHorizontal className="w-5 h-5" /></IconButton>}
         </div>
         {isError ? (
@@ -96,7 +97,12 @@ export default function FriendPageScreen() {
             </header>
             {page.line ? <p className="vf-body text-vf-text mt-4">{page.line}</p> : mine && <p className="vf-body text-vf-faint mt-4">Add a line, so people know who they're waving at.</p>}
             <div className="mt-5">
-              {mine ? <VfButton variant="secondary" onClick={() => setEditing(true)} data-testid="button-edit-friend-page">Edit page</VfButton>
+              {mine ? (
+                <div className="flex gap-2">
+                  <VfButton variant="secondary" onClick={() => setEditing(true)} data-testid="button-edit-friend-page">Edit page</VfButton>
+                  <VfButton variant="secondary" onClick={() => go("/photos")} data-testid="button-edit-photos">Photos</VfButton>
+                </div>
+              )
                 : page.relation === "friends" && page.matchId ? <VfButton onClick={() => go(`/chat/${page.matchId}`)} data-testid="button-friend-chat">Chat</VfButton>
                 : <WaveButton person={p} relation={page.relation} size="md" primary />}
             </div>

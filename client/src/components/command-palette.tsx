@@ -19,6 +19,7 @@ const G_KEYS: Record<string, string> = {
   e: "/events",
   p: "/profile",
   t: "/twin-chat",
+  f: "/friends",
   s: "/settings",
 };
 
