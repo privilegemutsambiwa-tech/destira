@@ -19,17 +19,16 @@
     <script>
       (function () {
         var THEME_COLOR = { dark: "#0C0910", light: "#FBF8F5" };
-        // Friends has its own colours (shared/sides.ts, client/src/lib/side.ts).
+        // Friends sets its headlines in sans (shared/sides.ts, client/src/lib/side.ts).
         // Only a first guess for the first frame; the app settles it.
         try {
           var path = location.pathname;
           if (/^\/(friends|circles|tables|plans-board|vouches)(\/|$)/.test(path) ||
               (localStorage.getItem("destira-side") === "friends" && /^\/(lounge|events|chat|settings|notifications)(\/|$)/.test(path))) {
             document.documentElement.setAttribute("data-side", "friends");
-            THEME_COLOR = { dark: "#0B0E15", light: "#F6F7FA" };
           }
         } catch (e) {
-          /* storage unavailable: Love's colours until the app loads */
+          /* storage unavailable: serif until the app loads */
         }
         // localStorage can throw (private mode / disabled) — read defensively
         // so a failure here still lands on the light default below, not on

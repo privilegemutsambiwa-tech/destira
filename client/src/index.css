@@ -270,51 +270,9 @@
 :root { --vf-headline: "Instrument Serif", "Instrument Serif Fallback", serif; --vf-headline-weight: 400; }
 
 /* ---- The Friends side (shared/sides.ts) ----
-   Same system, another place: a cool ground and cobalt where Love is warm
-   and ember, and headlines in plain sans where Love sets them in serif.
-   Set as data-side on <html>, so sheets, toasts and shared screens (rooms,
-   events, chats) all follow. Keep the grounds in step with GROUND in
-   hooks/use-theme.ts and the boot script in index.html. */
-:root[data-side="friends"],
-:root[data-side="friends"][data-theme="dark"] {
-  --vf-ink: 222 31% 6%;            /* #0B0E15 */
-  --vf-surface: #141822;
-  --vf-surface2: #171B27;
-  --vf-text: 220 30% 95%;
-  --vf-muted: #A0A8BA;
-  --vf-faint: #808A9F;
-  --vf-ember: 218 100% 74%;        /* the action colour: cobalt here, #7AABFF */
-  --vf-ember-soft: #93BAFF;
-  --vf-soft: #C6CDDB;
-}
-:root[data-side="friends"][data-theme="light"] {
-  --vf-ink: 225 29% 97%;           /* #F6F7FA */
-  --vf-surface: #FFFFFF;
-  --vf-surface2: #EFF1F6;
-  --vf-line: rgba(18, 26, 48, 0.13);
-  --vf-text: 222 30% 11%;
-  --vf-muted: #59627A;
-  --vf-faint: #5E677D;
-  --vf-ember: 220 72% 45%;         /* #2059C5 */
-  --vf-ember-soft: #3269D4;
-  --vf-soft: #3C455A;
-  --vf-elevated: rgba(18, 26, 48, 0.045);
-}
-@media (prefers-color-scheme: light) {
-  :root[data-side="friends"]:not([data-theme]) {
-    --vf-ink: 225 29% 97%;
-    --vf-surface: #FFFFFF;
-    --vf-surface2: #EFF1F6;
-    --vf-line: rgba(18, 26, 48, 0.13);
-    --vf-text: 222 30% 11%;
-    --vf-muted: #59627A;
-    --vf-faint: #5E677D;
-    --vf-ember: 220 72% 45%;
-    --vf-ember-soft: #3269D4;
-    --vf-soft: #3C455A;
-    --vf-elevated: rgba(18, 26, 48, 0.045);
-  }
-}
+   Destira's own colours on both sides (owner's call). What sets Friends apart
+   is its tabs, its layout and plain sans headlines where Love uses serif.
+   Set as data-side on <html>, so sheets and shared screens follow. */
 :root[data-side="friends"] :is(.font-serif, .font-display, .vf-display, .vf-h1, .vf-h2) {
   font-family: var(--font-sans);
   font-weight: 600;
