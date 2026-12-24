@@ -9,6 +9,7 @@ import { IconButton, TwinGlyph, VfAvatar, VfButton } from "@/components/ui-vf";
 import { recordPass } from "@/lib/discover-decisions";
 import { haptic } from "@/lib/haptics";
 import { useLocation } from "wouter";
+import { backTo } from "@/lib/back";
 import { useToast } from "@/hooks/use-toast";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -357,7 +358,7 @@ export default function InterviewChat({ params }: { params: { id: string } }) {
         className="border-b border-vf-mint/[0.18] px-2 py-2 flex items-center gap-1 sticky top-0 z-50"
         style={{ background: "linear-gradient(180deg, hsl(var(--vf-mint) / 0.08), var(--vf-ink) 140%)" }}
       >
-        <IconButton label="Back" onClick={() => setLocation(backRoute)} data-testid="button-back">
+        <IconButton label="Back" onClick={() => backTo(backRoute)} data-testid="button-back">
           <ArrowLeft className="w-5 h-5" />
         </IconButton>
         <button
@@ -503,7 +504,7 @@ export default function InterviewChat({ params }: { params: { id: string } }) {
                         haptic.pass();
                         setDecided("passed");
                         toast({ title: "Not for you", description: `${first} won't come up in Discover again.` });
-                        setLocation(backRoute);
+                        backTo(backRoute);
                       }}
                       data-testid="button-not-for-me"
                     >

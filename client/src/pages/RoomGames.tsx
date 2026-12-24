@@ -2,6 +2,7 @@
 // question for the chat, the week's board and what's planned.
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
+import { backTo } from "@/lib/back";
 import { CalendarCheck2, ChevronRight, MessageCircleQuestion } from "lucide-react";
 import { AskRoomSheet } from "@/components/games/ask-room-sheet";
 import { Board, GameFrame, GameList } from "@/components/games/parts";
@@ -61,7 +62,7 @@ export default function RoomGames({ params }: { params?: { groupId?: string } })
 
   return (
     <GameFrame
-      back={() => setLocation(room)}
+      back={() => backTo(room)}
       backLabel="Back to the chat"
       eyebrow={group?.name || "Room"}
       title="Games"
@@ -128,7 +129,7 @@ export default function RoomGames({ params }: { params?: { groupId?: string } })
           <GameNightsSection groupId={groupId} />
         </div>
       )}
-      <AskRoomSheet groupId={groupId} open={asking} onOpenChange={setAsking} onAsked={() => setLocation(room)} />
+      <AskRoomSheet groupId={groupId} open={asking} onOpenChange={setAsking} onAsked={() => backTo(room)} />
     </GameFrame>
   );
 }

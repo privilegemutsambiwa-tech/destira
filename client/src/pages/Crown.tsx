@@ -2,6 +2,7 @@
 // own way in: verify -> apply -> approved by the team -> pay (PlansPay).
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
+import { backTo } from "@/lib/back";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Crown as CrownIcon, Loader2, ShieldCheck } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
@@ -54,7 +55,7 @@ export default function CrownPage() {
 
   return (
     <Shell>
-      <button onClick={() => setLocation("/plans")} className="text-[13px] text-vf-muted hover:text-vf-text transition-colors">
+      <button onClick={() => backTo("/plans")} className="text-[13px] text-vf-muted hover:text-vf-text transition-colors">
         ← Plans
       </button>
 

@@ -1,3 +1,4 @@
+import { goBack } from "@/lib/back";
 // A host's page (docs/destira-3-upgrade-prompt.md Part J): events hosted,
 // stars from the people who went (once there are a few), what's coming up.
 import { Link } from "wouter";
@@ -16,7 +17,7 @@ export default function HostProfile({ params }: { params: { userId: string } }) 
   return (
     <LayoutShell>
       <div className="max-w-[520px] mx-auto pb-10 flex flex-col gap-6" data-testid="page-host">
-        <button onClick={() => history.back()} className="self-start inline-flex items-center gap-1.5 text-[13px] text-vf-muted"><ArrowLeft className="w-4 h-4" /> Back</button>
+        <button onClick={() => goBack("/events")} className="self-start inline-flex items-center gap-1.5 text-[13px] text-vf-muted"><ArrowLeft className="w-4 h-4" /> Back</button>
         {isLoading || !data ? (
           <CardsSkeleton media="none" />
         ) : (

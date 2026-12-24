@@ -191,10 +191,12 @@ app.use((req, res, next) => {
   await registerRoutes(httpServer, app);
 
   app.use((err: any, _req: Request, res: Response, next: NextFunction) => {
-    const status = err.status || err.statusCode || 500;
-    const message = err.message || "Internal Server Error";
+    // An upload past its size limit is the member's to fix, not a crash.
+    const tooBig = err.code === "LIMIT_FILE_SIZE";
+    const status = tooBig ? 413 : err.status || err.statusCode || 500;
+    const message = tooBig ? "That file is too big. Try a smaller one." : err.message || "Internal Server Error";
 
-    console.error("Internal Server Error:", err);
+    if (status >= 500) console.error("Internal Server Error:", err);
 
     if (res.headersSent) {
       return next(err);

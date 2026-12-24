@@ -3,6 +3,7 @@ import { lookingForOf } from "@shared/friends";
 import { PUSH_CATEGORIES, PUSH_CATEGORY_INFO, PUSH_DAILY_BUDGET, QUIET_END_HOUR, QUIET_START_HOUR, type NotificationCategory } from "@shared/notify";
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
+import { goBack } from "@/lib/back";
 import {
   ArrowLeft, User, Brain, Shield, Bell, Wrench, Crown, AlertTriangle, LogOut, Trash2, PauseCircle, Eye, EyeOff,
   Volume2, MapPin, MessageSquare, Zap, Check, Lock, Mail, Sliders, FileText, Heart, X, CreditCard, BookOpen, Phone, CalendarDays, Users, Megaphone, SlidersHorizontal, Sparkles, BadgeCheck, Clock, Utensils, CircleDot, ClipboardList, Quote, HeartHandshake, AtSign
@@ -415,7 +416,7 @@ export default function Settings() {
     <div className="min-h-dvh" style={{ background: BG, color: TEXT }} data-testid="page-settings">
       <div className="sticky top-0 z-10 flex items-center gap-3 px-4"
         style={{ height: "56px", background: BG, borderBottom: `1px solid ${BORDER}` }}>
-        <button aria-label="Back" onClick={() => setLocation(side === "friends" ? "/friends/u/me" : "/profile")} className="w-8 h-8 flex items-center justify-center" data-testid="button-settings-back">
+        <button aria-label="Back" onClick={() => goBack(side === "friends" ? "/friends/u/me" : "/profile")} className="w-8 h-8 flex items-center justify-center" data-testid="button-settings-back">
           <ArrowLeft className="w-5 h-5" style={{ color: EMBER }} />
         </button>
         <h1 style={{ ...SERIF, color: TEXT, fontSize: "20px" }}>Settings</h1>

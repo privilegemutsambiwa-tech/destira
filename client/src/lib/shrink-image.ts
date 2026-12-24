@@ -4,10 +4,15 @@
 // Re-encoding through a canvas also drops EXIF (including GPS), which is a
 // privacy plus. Falls back to the original file on any failure — a larger
 // file that the server may reject beats losing the photo silently.
+//
+// Phones also save photos in formats the server doesn't take (HEIC, AVIF), or
+// hand them over with no type at all. Those are re-encoded whatever their size.
+const SERVER_TAKES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 const SKIP_BELOW_BYTES = 1.5 * 1024 * 1024;
 
 export async function shrinkImage(file: File, maxDim = 2048, quality = 0.85): Promise<File> {
-  if (!file.type.startsWith("image/") || file.type === "image/gif" || file.size < SKIP_BELOW_BYTES) return file;
+  const accepted = SERVER_TAKES.includes(file.type);
+  if (file.type === "image/gif" || (accepted && file.size < SKIP_BELOW_BYTES)) return file;
   try {
     const bitmap = await createImageBitmap(file);
     const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
@@ -21,7 +26,7 @@ export async function shrinkImage(file: File, maxDim = 2048, quality = 0.85): Pr
     ctx.drawImage(bitmap, 0, 0, w, h);
     bitmap.close?.();
     const blob: Blob | null = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
-    if (!blob || blob.size >= file.size) return file;
+    if (!blob || (accepted && blob.size >= file.size)) return file;
     const name = file.name.replace(/\.[^.]+$/, "") + ".jpg";
     return new File([blob], name, { type: "image/jpeg", lastModified: Date.now() });
   } catch {

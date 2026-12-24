@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useLocation } from "wouter";
+import { backTo } from "@/lib/back";
 import { Smartphone, Monitor } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -74,7 +75,7 @@ export default function ProfilePreview() {
             </div>
           )}
           <button
-            onClick={() => setLocation("/profile")}
+            onClick={() => backTo("/profile")}
             className="inline-flex items-center rounded-full bg-vf-ember text-vf-ink font-bold px-4 h-9 text-[13px] btn-press hover:bg-[var(--vf-ember-soft)] transition-colors"
             data-testid="button-preview-done"
           >

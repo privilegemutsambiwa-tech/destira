@@ -78,7 +78,7 @@ export default function JoinGroup({ params }: { params?: { token?: string } }) {
   }, [authLoading, user, preview?.valid, rawParam]);
 
   const goToGroup = () => {
-    if (preview?.groupId) setLocation(`/lounge/group/${preview.groupId}`);
+    if (preview?.groupId) setLocation(`/lounge/group/${preview.groupId}`, { replace: true });
     else setLocation("/lounge");
   };
 

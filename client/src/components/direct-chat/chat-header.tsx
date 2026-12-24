@@ -1,4 +1,5 @@
 import { useLocation } from "wouter";
+import { goBack } from "@/lib/back";
 import { motion, useReducedMotion } from "framer-motion";
 import { ArrowLeft, Ban, CalendarHeart, Flag, HeartOff, Loader2, MoreHorizontal, UserMinus, UserRound, Video } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -46,7 +47,7 @@ export function ChatHeader({
   const openProfile = () => otherUserId && setLocation(isFriends ? `/friends/u/${otherUserId}` : `/u/${otherUserId}?from=/chat/${matchId}`);
   return (
     <header className="border-b border-vf-line px-2 py-2 flex items-center gap-1 sticky top-0 z-10 bg-vf-ink/95 backdrop-blur-md">
-      <IconButton label="Back" onClick={() => setLocation(backRoute)} data-testid="button-back">
+      <IconButton label="Back" onClick={() => goBack(backRoute)} data-testid="button-back">
         <ArrowLeft className="w-5 h-5" />
       </IconButton>
       <button

@@ -27,7 +27,7 @@ export default function Login() {
 
   const goHome = () => {
     const pendingInvite = consumePendingInvite();
-    setLocation(pendingInvite ? resolvePendingInviteRoute(pendingInvite) : "/");
+    setLocation(pendingInvite ? resolvePendingInviteRoute(pendingInvite) : "/", { replace: true });
   };
 
   useEffect(() => {
@@ -85,7 +85,7 @@ export default function Login() {
       const user = await startGoogleSignIn();
       if (user) {
         const pendingInvite = consumePendingInvite();
-        setLocation(pendingInvite ? resolvePendingInviteRoute(pendingInvite) : "/");
+        setLocation(pendingInvite ? resolvePendingInviteRoute(pendingInvite) : "/", { replace: true });
       }
     } catch (e) {
       if (!(e instanceof GoogleSignInCancelled)) setError(googleSignInProblem(e));

@@ -4,6 +4,7 @@ import { rememberSide } from "@/lib/side";
 import { useDirectMessages, useSendDirectMessage, useMatches, useMarkThreadRead, useUnmatch } from "@/hooks/use-interactions";
 import { Video, ArrowUp } from "lucide-react";
 import { useLocation } from "wouter";
+import { backTo } from "@/lib/back";
 import { useAuth } from "@/hooks/use-auth";
 import { useKeyboardScroll } from "@/hooks/use-keyboard-scroll";
 import { useReducedMotion } from "framer-motion";
@@ -329,7 +330,7 @@ export default function DirectChat({ params }: { params: { matchId: string } }) 
       await apiRequest("POST", `/api/users/block/${other.userId}`, {});
       toast({ title: `${otherFirst} blocked` });
       queryClient.invalidateQueries({ queryKey: ["/api/matches"] });
-      setLocation(isFriends ? "/friends/chats" : "/chats");
+      backTo(isFriends ? "/friends/chats" : "/chats");
     } catch {
       toast({ title: "Couldn't block", variant: "destructive" });
     }
@@ -337,7 +338,7 @@ export default function DirectChat({ params }: { params: { matchId: string } }) 
   const doUnmatch = () => {
     setConfirm(null);
     unmatch.mutate(matchId, {
-      onSuccess: () => { toast({ title: isFriends ? `${otherFirst} is no longer a friend` : `Unmatched with ${otherFirst}` }); setLocation(isFriends ? "/friends/chats" : "/chats"); },
+      onSuccess: () => { toast({ title: isFriends ? `${otherFirst} is no longer a friend` : `Unmatched with ${otherFirst}` }); backTo(isFriends ? "/friends/chats" : "/chats"); },
       onError: () => toast({ title: "Couldn't unmatch", variant: "destructive" }),
     });
   };

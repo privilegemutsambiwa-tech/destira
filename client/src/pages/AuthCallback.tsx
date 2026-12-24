@@ -23,7 +23,7 @@ export default function AuthCallback() {
         await finishGoogleSignIn(accessToken);
 
         const pendingInvite = consumePendingInvite();
-        setLocation(pendingInvite ? resolvePendingInviteRoute(pendingInvite) : "/discover");
+        setLocation(pendingInvite ? resolvePendingInviteRoute(pendingInvite) : "/discover", { replace: true });
       } catch {
         finishing.current = false;
         setError("Couldn't complete Google sign-in. Please try again.");

@@ -1,5 +1,6 @@
 ﻿import { useState } from "react";
 import { useLocation } from "wouter";
+import { backTo } from "@/lib/back";
 import {
   ArrowLeft, Crown, Shield, Loader2, Users, UserPlus, Trash2, Pencil, Image as ImageIcon, Star,
   Search, BellOff, Bell, ChevronRight, Share2, Camera, MoreHorizontal
@@ -137,7 +138,7 @@ export default function GroupInfoPage({ params }: { params?: { groupId?: string 
     try {
       await leaveGroup.mutateAsync(groupId);
       toast({ title: "Left group" });
-      setLocation("/lounge");
+      backTo("/lounge");
     } catch {
       toast({ title: "Error", description: "Failed to leave group.", variant: "destructive" });
     }
@@ -147,7 +148,7 @@ export default function GroupInfoPage({ params }: { params?: { groupId?: string 
     try {
       await deleteGroup.mutateAsync(groupId);
       toast({ title: "Group deleted" });
-      setLocation("/lounge");
+      backTo("/lounge");
     } catch {
       toast({ title: "Error", description: "Failed to delete group.", variant: "destructive" });
     }
@@ -290,7 +291,7 @@ export default function GroupInfoPage({ params }: { params?: { groupId?: string 
   };
 
   if (!groupId || isNaN(groupId)) {
-    setLocation("/lounge");
+    backTo("/lounge");
     return null;
   }
 
@@ -318,7 +319,7 @@ export default function GroupInfoPage({ params }: { params?: { groupId?: string 
         style={{ background: SURFACE2, borderBottom: `1px solid ${LINE}` }}
       >
         <button aria-label="Back"
-          onClick={() => setLocation(`/lounge/group/${groupId}`)}
+          onClick={() => backTo(`/lounge/group/${groupId}`)}
           className="w-9 h-9 flex items-center justify-center btn-press rounded-full"
           style={{ color: TEXT, background: "transparent" }}
           data-testid="button-back-chat"

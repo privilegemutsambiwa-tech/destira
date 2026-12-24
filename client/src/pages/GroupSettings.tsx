@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
+import { backTo } from "@/lib/back";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -49,14 +50,14 @@ export default function GroupSettings({ params }: { params?: { groupId?: string 
   }, [group?.id]);
 
   if (!groupId || isNaN(groupId)) {
-    setLocation("/lounge");
+    backTo("/lounge");
     return null;
   }
 
   const isAdmin = group?.myRole === "owner" || group?.myRole === "admin";
 
   if (!isLoading && !isAdmin) {
-    setLocation(`/lounge/group/${groupId}`);
+    backTo(`/lounge/group/${groupId}`);
     return null;
   }
 
@@ -86,7 +87,7 @@ export default function GroupSettings({ params }: { params?: { groupId?: string 
         maxMembers: maxMembers === "" ? 500 : Number(maxMembers),
       });
       toast({ title: "Settings saved" });
-      setLocation(`/lounge/group/${groupId}/info`);
+      backTo(`/lounge/group/${groupId}/info`);
     } catch {
       toast({ title: "Error", description: "Failed to save settings.", variant: "destructive" });
     }
@@ -101,7 +102,7 @@ export default function GroupSettings({ params }: { params?: { groupId?: string 
         style={{ background: "var(--vf-surface2)", borderBottom: "1px solid var(--vf-line)" }}
       >
         <button aria-label="Back"
-          onClick={() => setLocation(`/lounge/group/${groupId}/info`)}
+          onClick={() => backTo(`/lounge/group/${groupId}/info`)}
           className="w-9 h-9 flex items-center justify-center btn-press rounded-full"
           style={{ color: "hsl(var(--vf-text))", background: "transparent" }}
           data-testid="button-back-settings"

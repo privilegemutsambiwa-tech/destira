@@ -31,7 +31,7 @@ export default function AuthEmailLink() {
         const user = await res.json();
         queryClient.setQueryData(["/api/auth/user"], user);
         const pendingInvite = consumePendingInvite();
-        setLocation(pendingInvite ? resolvePendingInviteRoute(pendingInvite) : "/");
+        setLocation(pendingInvite ? resolvePendingInviteRoute(pendingInvite) : "/", { replace: true });
       } catch {
         setFailed(true);
       }

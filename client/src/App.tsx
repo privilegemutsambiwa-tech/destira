@@ -174,9 +174,9 @@ function ProtectedRoute({ component: Component, ...rest }: any) {
 
   useEffect(() => {
     if (!isLoading && !user) {
-      setLocation("/");
+      setLocation("/", { replace: true });
     } else if (user && !profileLoading && !essentialsDone && !mayStay) {
-      setLocation("/essentials");
+      setLocation("/essentials", { replace: true });
     }
   }, [user, isLoading, profileLoading, essentialsDone, mayStay, setLocation]);
 
@@ -251,17 +251,17 @@ function AuthenticatedHome() {
       // from a WhatsApp forward to actually join.
       const pendingInvite = consumePendingInvite();
       if (pendingInvite) {
-        setLocation(resolvePendingInviteRoute(pendingInvite));
+        setLocation(resolvePendingInviteRoute(pendingInvite), { replace: true });
       } else if (!profile || !profile.gender || !profile.seekingGenders?.length || needsAgeGate(profile)) {
         // Matching essentials come first — before the soul-mapping questions.
-        setLocation("/essentials");
+        setLocation("/essentials", { replace: true });
       } else if (!profile.onboardingCompleted) {
         // The twin questions, or for the first session test's "people
         // first" arm, 3 people before them (server/first-session.ts).
-        firstSessionNext().then(setLocation);
+        firstSessionNext().then((next) => setLocation(next, { replace: true }));
       } else {
         // Back to the side they were last on.
-        setLocation(SIDE_HOME[side]);
+        setLocation(SIDE_HOME[side], { replace: true });
       }
     }
   }, [profile, isLoading, side, setLocation]);
@@ -360,7 +360,7 @@ function Router() {
           back routes still land there, so keep them working (with their
           ?filter=). /interviews/:id/chat below is unchanged. */}
       <Route path="/interviews">
-        {() => <Redirect to={`/chats${window.location.search}`} />}
+        {() => <Redirect to={`/chats${window.location.search}`} replace />}
       </Route>
       <Route path="/interviews/:id/chat">
         {(params) => <ProtectedRoute component={InterviewChat} params={params} />}
@@ -478,8 +478,8 @@ function Router() {
       <Route path="/crown">
         <ProtectedRoute component={Crown} />
       </Route>
-      <Route path="/billing"><Redirect to="/plans" /></Route>
-      <Route path="/upgrade"><Redirect to="/plans" /></Route>
+      <Route path="/billing"><Redirect to="/plans" replace /></Route>
+      <Route path="/upgrade"><Redirect to="/plans" replace /></Route>
       <Route path="/settings">
         <ProtectedRoute component={Settings} />
       </Route>

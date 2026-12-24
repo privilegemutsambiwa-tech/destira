@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useLocation, useSearch } from "wouter";
+import { backTo } from "@/lib/back";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronDown, Crown, X } from "lucide-react";
 import { CROWN_GRADIENT } from "@/components/crown-badge";
@@ -121,7 +122,7 @@ export default function Plans() {
     refreshPlanQueries(qc);
     const pendingInvite = consumePendingInvite();
     if (pendingInvite) return setLocation(resolvePendingInviteRoute(pendingInvite));
-    setLocation(intro ? "/discover" : from);
+    backTo(intro ? "/discover" : from);
   };
 
   const choose = (card: PlanCard) => {

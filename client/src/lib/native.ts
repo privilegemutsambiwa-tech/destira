@@ -8,6 +8,7 @@
 //  - Google sign-in runs in a system browser tab, which Google requires
 //  - Status cards go out through the phone's native share sheet
 //  - push notifications through Firebase, when the build includes it
+import { goBack } from "./back";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { PushNotifications } from "@capacitor/push-notifications";
 import { App } from "@capacitor/app";
@@ -108,7 +109,7 @@ export function initNative() {
 
   App.addListener("backButton", ({ canGoBack }) => {
     if (closeTopOverlay()) return;
-    if (canGoBack && !HOME_PATHS.has(window.location.pathname)) window.history.back();
+    if (canGoBack && !HOME_PATHS.has(window.location.pathname)) goBack("/");
     else App.minimizeApp();
   });
   App.addListener("appUrlOpen", ({ url }) => openInApp(url));

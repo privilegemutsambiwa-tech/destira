@@ -116,7 +116,7 @@ export default function Onboarding() {
         isPublic,
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       });
-      setLocation("/meet-your-twin");
+      setLocation("/meet-your-twin", { replace: true });
     } catch (e: any) {
       toast({ title: e?.message || tr("onb.couldntFinish"), variant: "destructive" });
     }

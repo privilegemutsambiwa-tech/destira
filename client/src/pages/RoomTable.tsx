@@ -2,6 +2,7 @@
 // it is (shared/room-games.ts TablePhase); this shows it.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
+import { backTo } from "@/lib/back";
 import { Pause, WifiOff } from "lucide-react";
 import { useEndGame } from "@/components/games/end-game";
 import { Board, GameFrame, GameList, Players } from "@/components/games/parts";
@@ -23,7 +24,7 @@ export default function RoomTable({ params }: { params?: { groupId?: string; gam
   const [choosing, setChoosing] = useState(false);
   const [busy, setBusy] = useState<"start" | "pause" | RoomGameKind | null>(null);
   const room = `/lounge/group/${groupId}`;
-  const ending = useEndGame(groupId, () => setLocation(room, { replace: true }));
+  const ending = useEndGame(groupId, () => backTo(room));
 
   useEffect(() => {
     if (gone === "notMember") setLocation(room, { replace: true });
@@ -54,7 +55,7 @@ export default function RoomTable({ params }: { params?: { groupId?: string; gam
   };
 
   const spoken = useMemo(() => (t ? speak(t) : ""), [t]);
-  const back = () => setLocation(room);
+  const back = () => backTo(room);
 
   if (gone === "closed") {
     return (

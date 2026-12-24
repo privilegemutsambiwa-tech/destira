@@ -219,7 +219,7 @@ export default function Essentials() {
     // the rest of this comes back before they use anything else.
     const rsvpFirst = peekPendingRsvp();
     if (rsvpFirst && STEPS[idx] === "gender") {
-      setLocation(`/events/${rsvpFirst}`);
+      setLocation(`/events/${rsvpFirst}`, { replace: true });
       return;
     }
     let to = idx + 1;
@@ -228,9 +228,9 @@ export default function Essentials() {
       // Came in through "Save my seat" on a shared event: land them on that
       // event (where the seat gets saved) before the questions, not after.
       const rsvpEventId = peekPendingRsvp();
-      if (rsvpEventId) setLocation(`/events/${rsvpEventId}`);
+      if (rsvpEventId) setLocation(`/events/${rsvpEventId}`, { replace: true });
       // The twin questions, or 3 people first (Part H4, server/first-session.ts).
-      else firstSessionNext().then(setLocation);
+      else firstSessionNext().then((to) => setLocation(to, { replace: true }));
     } else {
       setIdx(to);
     }
@@ -263,7 +263,7 @@ export default function Essentials() {
         setAgeMaxText(String(d.max));
       }
       // Someone already set up who only lacked this: on with their day.
-      if (profile?.gender && profile?.seekingGenders?.length) setLocation("/");
+      if (profile?.gender && profile?.seekingGenders?.length) setLocation("/", { replace: true });
       else next();
     } catch (err) {
       const msg = err instanceof Error ? err.message : "";
