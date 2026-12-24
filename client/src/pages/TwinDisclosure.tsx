@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
+import { goBack } from "@/lib/back";
 import { ArrowLeft, Loader2, Lock, Check } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -124,7 +125,7 @@ export default function TwinDisclosure() {
   return (
     <div className="min-h-dvh bg-vf-ink text-vf-text">
       <div className="sticky top-0 z-10 bg-vf-ink border-b border-vf-line flex items-center gap-2 px-2 min-h-14 py-2">
-        <button onClick={() => setLocation("/settings")} className="w-10 h-10 flex items-center justify-center shrink-0" aria-label="Back" data-testid="button-disclosure-back">
+        <button onClick={() => goBack("/settings")} className="w-10 h-10 flex items-center justify-center shrink-0" aria-label="Back" data-testid="button-disclosure-back">
           <ArrowLeft className="w-5 h-5 text-vf-ember" />
         </button>
         <h1 className="font-serif text-[19px] leading-tight text-vf-text min-w-0">What your twin may discuss</h1>

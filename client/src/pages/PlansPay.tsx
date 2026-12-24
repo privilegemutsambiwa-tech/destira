@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useSearch } from "wouter";
+import { backTo as goBackTo } from "@/lib/back";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { PLAN_CARDS, BILLING_PERIODS, PERIOD_LABEL, priceLabel, periodPriceCents, type BillingPeriod } from "@shared/entitlements";
@@ -144,7 +145,7 @@ export default function PlansPay() {
   // A one-off purchase (a Date on me voucher, a boost) paid on a hosted card
   // page comes back here too: send the member back to where they bought it.
   useEffect(() => {
-    if (status?.returnTo && status.status !== "pending") setLocation(status.returnTo);
+    if (status?.returnTo && status.status !== "pending") goBackTo(status.returnTo);
   }, [status?.returnTo, status?.status]);
 
   if (!card || !tier) {
@@ -163,7 +164,7 @@ export default function PlansPay() {
     return (
       <Shell>
         <p className="text-vf-muted text-[14px]">That plan isn't here.</p>
-        <button onClick={() => setLocation(withFrom("/plans", from))} className="mt-3 text-[13px] text-vf-ember">Back to plans</button>
+        <button onClick={() => goBackTo(withFrom("/plans", from))} className="mt-3 text-[13px] text-vf-ember">Back to plans</button>
       </Shell>
     );
   }
@@ -226,7 +227,7 @@ export default function PlansPay() {
           ))}
         </div>
         <button
-          onClick={() => setLocation(from)}
+          onClick={() => goBackTo(from)}
           className="mt-6 h-11 px-6 rounded-full bg-vf-ember text-vf-ink font-semibold text-[14px] btn-press hover:bg-[var(--vf-ember-soft)] transition-colors"
           data-testid="button-into-app"
         >
@@ -255,7 +256,7 @@ export default function PlansPay() {
           >
             Try again
           </button>
-          <button onClick={() => setLocation(backTo)} className="h-11 px-4 text-[13px] text-vf-muted hover:text-vf-text">
+          <button onClick={() => goBackTo(backTo)} className="h-11 px-4 text-[13px] text-vf-muted hover:text-vf-text">
             {tier === "crown" ? "Back to Crown" : "Back to plans"}
           </button>
         </div>
@@ -334,7 +335,7 @@ export default function PlansPay() {
           >
             {canResend ? "Send the prompt again" : `Resend in ${Math.ceil((RESEND_AFTER_MS - waited) / 1000)}s`}
           </button>
-          <button onClick={() => setLocation(backTo)} className="h-10 px-3 text-[13px] text-vf-muted hover:text-vf-text">
+          <button onClick={() => goBackTo(backTo)} className="h-10 px-3 text-[13px] text-vf-muted hover:text-vf-text">
             Cancel
           </button>
         </div>
@@ -345,7 +346,7 @@ export default function PlansPay() {
   // ── choose method ──
   return (
     <Shell>
-      <button onClick={() => setLocation(backTo)} className="text-[13px] text-vf-muted hover:text-vf-text transition-colors">
+      <button onClick={() => goBackTo(backTo)} className="text-[13px] text-vf-muted hover:text-vf-text transition-colors">
         ← {tier === "crown" ? "Crown" : "Plans"}
       </button>
       <div className={`${EYEBROW} mt-6`}>

@@ -142,12 +142,12 @@ export default function Discover() {
     (!ownProfile || !ownProfile.gender || !Array.isArray(ownProfile.seekingGenders) || ownProfile.seekingGenders.length === 0);
 
   useEffect(() => {
-    if (needsEssentials) setLocation("/essentials");
+    if (needsEssentials) setLocation("/essentials", { replace: true });
   }, [needsEssentials, setLocation]);
   // Here for friends only: their deck is Friends (Part O).
   const friendsOnly = !isOwnProfileLoading && lookingForOf((ownProfile as any)?.lookingFor) === "friends";
   useEffect(() => {
-    if (friendsOnly) setLocation("/friends");
+    if (friendsOnly) setLocation("/friends", { replace: true });
   }, [friendsOnly, setLocation]);
 
   useEffect(() => {

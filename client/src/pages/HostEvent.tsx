@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
+import { backTo } from "@/lib/back";
 import { ArrowLeft, Loader2, Check, X } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useProfile } from "@/hooks/use-profiles";
@@ -218,7 +219,7 @@ export default function HostEvent() {
     if (err) return toast({ title: err, variant: "destructive" });
     setStep((s) => Math.min(s + 1, STEPS.length - 1));
   };
-  const back = () => (step === 0 ? setLocation("/events") : setStep((s) => s - 1));
+  const back = () => (step === 0 ? backTo("/events") : setStep((s) => s - 1));
 
   const submit = async () => {
     for (let s = 0; s <= 3; s++) {
@@ -296,7 +297,7 @@ export default function HostEvent() {
             ? "Private homes get a quick once-over — verifying your video and ID — before the address goes public."
             : undefined,
       });
-      setLocation(`/events/${ev.id}`);
+      setLocation(`/events/${ev.id}`, { replace: true });
     } catch (e: any) {
       toast({ title: "Couldn't create it", description: e.message, variant: "destructive" });
     } finally {

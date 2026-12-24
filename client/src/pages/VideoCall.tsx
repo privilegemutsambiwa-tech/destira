@@ -6,6 +6,7 @@
 // see roughly how much the call has used.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
+import { backTo } from "@/lib/back";
 import { Room, RoomEvent, Track, type RemoteTrack, type LocalVideoTrack } from "livekit-client";
 import { Mic, MicOff, Video, VideoOff, PhoneOff, Phone, RefreshCw, Flag, Loader2, Download, Headphones } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
@@ -66,7 +67,7 @@ export default function VideoCallPage({ params }: { params: { id: string } }) {
   qualityRef.current = camOn ? quality : "audio";
 
   const backToChat = useCallback(() => {
-    setLocation(call?.matchId ? `/chat/${call.matchId}` : "/matches");
+    backTo(call?.matchId ? `/chat/${call.matchId}` : "/matches");
   }, [call?.matchId, setLocation]);
 
   const leaveRoom = useCallback(() => {

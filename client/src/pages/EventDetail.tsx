@@ -4,6 +4,7 @@ import { useMySeats, useEvent, useEventAttendees, useAttendEvent, useCancelAtten
 import { useGroups } from "@/hooks/use-interactions";
 import { useAuth } from "@/hooks/use-auth";
 import { useLocation } from "wouter";
+import { backTo } from "@/lib/back";
 import { useEffect, useRef, useState } from "react";
 import { peekPendingRsvp, clearPendingRsvp } from "@/lib/pending-rsvp";
 import { useProfile } from "@/hooks/use-profiles";
@@ -94,7 +95,7 @@ export default function EventDetail({ params }: { params: { id: string } }) {
       <LayoutShell>
         <div className="py-16 text-center">
           <p className="font-serif text-xl text-vf-text mb-3">That event isn't here.</p>
-          <button onClick={() => setLocation("/events")} className="text-sm text-vf-mint underline">
+          <button onClick={() => backTo("/events")} className="text-sm text-vf-mint underline">
             Back to events
           </button>
         </div>
@@ -152,7 +153,7 @@ export default function EventDetail({ params }: { params: { id: string } }) {
     <LayoutShell>
       <div className="max-w-4xl mx-auto motion-safe:animate-[vf-rise_0.4s_ease_both]">
         <button
-          onClick={() => setLocation("/events")}
+          onClick={() => backTo("/events")}
           className="flex items-center gap-1.5 text-[13px] text-vf-faint hover:text-vf-text transition-colors mb-4"
           data-testid="button-back-events"
         >

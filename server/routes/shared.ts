@@ -40,7 +40,7 @@ export const upload = multer({
     if (allowed.includes(file.mimetype)) {
       cb(null, true);
     } else {
-      cb(new Error("Only JPEG, PNG, WebP, and GIF images are allowed"));
+      cb(Object.assign(new Error("That photo's format doesn't work here. Try a JPEG or PNG, or a screenshot of it."), { status: 415 }));
     }
   },
 });

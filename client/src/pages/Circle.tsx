@@ -2,6 +2,7 @@
 // from its chat, inviting more people you've met, and leaving.
 import { useState } from "react";
 import { useLocation, useParams } from "wouter";
+import { backTo } from "@/lib/back";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, CalendarPlus, Check, Images, LogOut, MapPin, MessageCircle, UserPlus, X } from "lucide-react";
 import { LayoutShell } from "@/components/layout-shell";
@@ -65,7 +66,7 @@ export default function CirclePage() {
   return (
     <LayoutShell>
       <div className="max-w-[460px] mx-auto pb-10" data-testid="page-circle">
-        <button onClick={() => setLocation("/circles")} className="inline-flex items-center gap-1.5 text-[13px] text-vf-muted hover:text-vf-text" data-testid="link-back-circles">
+        <button onClick={() => backTo("/circles")} className="inline-flex items-center gap-1.5 text-[13px] text-vf-muted hover:text-vf-text" data-testid="link-back-circles">
           <ArrowLeft className="w-4 h-4" /> Circles
         </button>
         {isLoading ? (
@@ -206,7 +207,7 @@ export default function CirclePage() {
             </section>
 
             <button
-              onClick={() => act(async () => { await circleSend("POST", `/api/circles/${data.id}/leave`); qc.invalidateQueries({ queryKey: ["/api/circles"] }); setLocation("/circles"); })}
+              onClick={() => act(async () => { await circleSend("POST", `/api/circles/${data.id}/leave`); qc.invalidateQueries({ queryKey: ["/api/circles"] }); backTo("/circles"); })}
               className="mt-8 text-[13px] text-vf-muted inline-flex items-center gap-1.5"
               data-testid="button-leave-circle"
             >

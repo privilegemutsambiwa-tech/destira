@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useLocation } from "wouter";
+import { backTo } from "@/lib/back";
 import { useQueryClient } from "@tanstack/react-query";
 import { Flag, Heart, Loader2 } from "lucide-react";
 import { CrownBadge, CrownPlaque, useIsCrown } from "@/components/crown-badge";
@@ -196,7 +197,7 @@ export default function ProfileView({ params, userId: userIdProp, preview = fals
   const withdraw = () => {
     if (!match) return;
     unmatch.mutate(match.matchId, {
-      onSuccess: () => { toast({ title: "Like taken back" }); setLocation("/matches"); },
+      onSuccess: () => { toast({ title: "Like taken back" }); backTo("/matches"); },
       onError: () => toast({ title: "Couldn't withdraw", variant: "destructive" }),
     });
   };
@@ -207,7 +208,7 @@ export default function ProfileView({ params, userId: userIdProp, preview = fals
       noteBadMoment();
       await fetch(`/api/users/block/${userId}`, { method: "POST", credentials: "include" });
       toast({ title: `${name} blocked` });
-      setLocation("/matches");
+      backTo("/matches");
     } catch {
       toast({ title: "Couldn't block", variant: "destructive" });
     }
@@ -224,7 +225,7 @@ export default function ProfileView({ params, userId: userIdProp, preview = fals
         body: JSON.stringify({ reason, evidence }),
       });
       toast({ title: "Report sent", description: "Our team will review it. They're now blocked too." });
-      setLocation("/matches");
+      backTo("/matches");
     } catch {
       toast({ title: "Could not send report", variant: "destructive" });
     }

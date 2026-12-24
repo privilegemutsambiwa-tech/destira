@@ -1,6 +1,6 @@
 // Someone's profile: the page shell, back bar and small helpers (split out of pages/ProfileView.tsx).
 import type React from "react";
-import { useLocation } from "wouter";
+import { backTo, goBack } from "@/lib/back";
 import { ChevronLeft, Pencil } from "lucide-react";
 import { LayoutShell } from "@/components/layout-shell";
 import { getFromRoute } from "@/lib/from-route";
@@ -38,16 +38,14 @@ export function ViewShell({ preview, children }: { preview: boolean; children: R
  *  explicit ?from= wins; otherwise step back through history, and only fall
  *  back to Discover when there's nothing to go back to (a shared link). */
 export function BackBar() {
-  const [, setLocation] = useLocation();
-  const goBack = () => {
+  const leave = () => {
     const from = getFromRoute(window.location.search, "");
-    if (from) setLocation(from);
-    else if (window.history.length > 1) window.history.back();
-    else setLocation("/discover");
+    if (from) backTo(from);
+    else goBack("/discover");
   };
   return (
     <button
-      onClick={goBack}
+      onClick={leave}
       className="inline-flex items-center gap-1 -ml-1 mb-4 text-[13px] text-vf-muted hover:text-vf-text transition-colors"
       data-testid="button-profile-back"
     >

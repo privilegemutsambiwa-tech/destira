@@ -107,7 +107,7 @@ export default function Signup() {
       /* noop */
     }
     const pendingInvite = consumePendingInvite();
-    setLocation(pendingInvite ? resolvePendingInviteRoute(pendingInvite) : "/");
+    setLocation(pendingInvite ? resolvePendingInviteRoute(pendingInvite) : "/", { replace: true });
   };
 
   const handleGoogleSignup = async () => {
@@ -119,7 +119,7 @@ export default function Signup() {
       const user = await startGoogleSignIn();
       if (user) {
         const pendingInvite = consumePendingInvite();
-        setLocation(pendingInvite ? resolvePendingInviteRoute(pendingInvite) : "/");
+        setLocation(pendingInvite ? resolvePendingInviteRoute(pendingInvite) : "/", { replace: true });
       }
     } catch (e) {
       if (!(e instanceof GoogleSignInCancelled)) setError(googleSignInProblem(e));

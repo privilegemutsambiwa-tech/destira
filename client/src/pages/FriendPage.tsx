@@ -51,7 +51,7 @@ function Cover({ page, editing }: { page: FriendPageView; editing: boolean }) {
         : person.photoUrl && <img src={person.photoUrl} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover scale-125 blur-2xl opacity-60" />}
       {editing && (
         <button type="button" disabled={save.isPending} onClick={() => (cover ? setMenu(true) : setPicking(true))} data-testid="button-edit-cover"
-          className="absolute right-3 bottom-3 h-11 px-4 rounded-full bg-black/60 text-white text-[14px] font-medium inline-flex items-center gap-2 disabled:opacity-70">
+          className="absolute z-10 right-3 bottom-3 h-11 px-4 rounded-full bg-black/60 text-white text-[14px] font-medium inline-flex items-center gap-2 disabled:opacity-70">
           <Camera className="w-4 h-4" aria-hidden="true" />{save.isPending ? "Saving" : cover ? "Change cover" : "Add a cover"}
         </button>
       )}

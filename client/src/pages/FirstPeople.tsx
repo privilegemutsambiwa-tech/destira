@@ -52,9 +52,9 @@ export default function FirstPeople() {
     try {
       const res = await apiRequest("POST", "/api/first-session/done");
       const body = await res.json().catch(() => null);
-      setLocation(body?.next ?? "/onboarding");
+      setLocation(body?.next ?? "/onboarding", { replace: true });
     } catch {
-      setLocation("/onboarding");
+      setLocation("/onboarding", { replace: true });
     }
   };
 

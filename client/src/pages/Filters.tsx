@@ -4,6 +4,7 @@
 // dealbreaker hides everyone else, including people who haven't said.
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
+import { backTo } from "@/lib/back";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
@@ -121,7 +122,7 @@ export default function FiltersPage() {
   return (
     <LayoutShell>
       <div className="max-w-[640px]">
-        <button onClick={() => setLocation("/settings")} className="inline-flex items-center gap-1.5 text-[13px] text-vf-muted hover:text-vf-text" data-testid="button-filters-back">
+        <button onClick={() => backTo("/settings")} className="inline-flex items-center gap-1.5 text-[13px] text-vf-muted hover:text-vf-text" data-testid="button-filters-back">
           <ArrowLeft className="w-4 h-4" /> Settings
         </button>
         <div className={`${EYEBROW} mt-6`}>Filters</div>

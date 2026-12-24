@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useLayoutEffect, useMemo } from "react";
 import { useLocation } from "wouter";
+import { backTo } from "@/lib/back";
 import { Button } from "@/components/ui/button";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription
@@ -476,7 +477,7 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
   };
 
   if (!groupId || isNaN(groupId)) {
-    setLocation("/lounge");
+    backTo("/lounge");
     return null;
   }
 
@@ -489,7 +490,7 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
           borderBottom: `1px solid ${LINE}`,
         }}
       >
-        <IconButton label="Back to the Lounge" onClick={() => setLocation("/lounge")} className="-ml-2" data-testid="button-back-lounge">
+        <IconButton label="Back to the Lounge" onClick={() => backTo("/lounge")} className="-ml-2" data-testid="button-back-lounge">
           <ArrowLeft className="w-5 h-5" />
         </IconButton>
         <button

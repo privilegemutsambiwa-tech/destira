@@ -4,6 +4,7 @@
 // own phone. Nothing here is ever shown to the other person.
 import { useState } from "react";
 import { useLocation } from "wouter";
+import { backTo } from "@/lib/back";
 import { useQueryClient } from "@tanstack/react-query";
 import { MessageCircle, Phone, ShieldCheck } from "lucide-react";
 import { LayoutShell } from "@/components/layout-shell";
@@ -90,7 +91,7 @@ export default function DateSafetyCheck({ params }: { params: { id: string } }) 
         ) : data.answer === "fine" ? (
           <section data-testid="safety-fine">
             <PageHeader eyebrow="Check-in" title="Glad you're good" subtitle={`Enjoy the rest of your date with ${otherFirst}.`} />
-            <VfButton variant="secondary" onClick={() => setLocation(`/chat/${data.plan.matchId}`)}>Back to the chat</VfButton>
+            <VfButton variant="secondary" onClick={() => backTo(`/chat/${data.plan.matchId}`)}>Back to the chat</VfButton>
             <button type="button" onClick={() => setHelping(true)} className="block mt-6 vf-small text-vf-faint hover:text-vf-text" data-testid="button-need-help-later">
               Actually, I need help
             </button>

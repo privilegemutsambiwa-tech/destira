@@ -1,6 +1,7 @@
 import { useSide } from "@/lib/side";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "wouter";
+import { goBack } from "@/lib/back";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Loader2, Trash2, Upload } from "lucide-react";
 import { PhotoSourceSheet } from "@/components/photo-source-sheet";
@@ -231,7 +232,7 @@ export default function PhotoManager() {
         }}
       >
         <div className="flex items-center gap-3">
-          <button aria-label="Back" onClick={() => setLocation(side === "friends" ? "/friends/u/me" : "/profile")} className="w-9 h-9 flex items-center justify-center -ml-1" data-testid="button-back">
+          <button aria-label="Back" onClick={() => goBack(side === "friends" ? "/friends/u/me" : "/profile")} className="w-9 h-9 flex items-center justify-center -ml-1" data-testid="button-back">
             <ArrowLeft className="w-5 h-5 text-vf-ember" />
           </button>
           <h1 className="font-serif font-normal text-2xl text-vf-text">Photos</h1>

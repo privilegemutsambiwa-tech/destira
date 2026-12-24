@@ -2,7 +2,7 @@
 // attendee's pass with any camera app; it opens here and checks them in,
 // once. The host can also type a pass code or tick people off by hand.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "wouter";
+import { backTo } from "@/lib/back";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Check, CloudOff, Loader2, ScanLine, X } from "lucide-react";
 import { LayoutShell } from "@/components/layout-shell";
@@ -146,9 +146,7 @@ export default function EventDoor({ params }: { params: { id: string } }) {
   return (
     <LayoutShell>
       <div className="max-w-[520px] mx-auto pb-10 flex flex-col gap-5" data-testid="page-event-door">
-        <Link href={`/events/${eventId}`}>
-          <span className="inline-flex items-center gap-1.5 text-[13px] text-vf-muted cursor-pointer"><ArrowLeft className="w-4 h-4" /> Event</span>
-        </Link>
+        <button type="button" onClick={() => backTo(`/events/${eventId}`)} className="self-start inline-flex items-center gap-1.5 min-h-[44px] text-[13px] text-vf-muted"><ArrowLeft className="w-4 h-4" /> Event</button>
         <div>
           <div className={EYEBROW}>The door</div>
           <h1 className="font-serif font-normal text-[30px] leading-[1.1] text-vf-text mt-2">{data?.title ?? "Check-in"}</h1>

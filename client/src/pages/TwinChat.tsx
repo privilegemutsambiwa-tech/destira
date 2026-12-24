@@ -7,6 +7,7 @@ import { useKeyboardScroll } from "@/hooks/use-keyboard-scroll";
 import { useAuth } from "@/hooks/use-auth";
 import { useProfile, usePhotos } from "@/hooks/use-profiles";
 import { useLocation } from "wouter";
+import { backTo } from "@/lib/back";
 import { motion, AnimatePresence } from "framer-motion";
 import { useToast } from "@/hooks/use-toast";
 import { LiveRegion } from "@/lib/a11y";
@@ -349,7 +350,7 @@ export default function TwinChat() {
         <Button
           variant="ghost"
           size="icon"
-          onClick={() => setLocation(backRoute)}
+          onClick={() => backTo(backRoute)}
           aria-label="Back"
           data-testid="button-back-twin"
         >

@@ -23,6 +23,7 @@ import "./index.css";
 // Side effect: catches beforeinstallprompt, which fires once, early.
 import "./lib/engagement-prompts";
 import { captureAttribution } from "./lib/attribution";
+import { initBack } from "./lib/back";
 import { initNative, isNativeApp } from "./lib/native";
 import { installAppApi } from "./lib/app-api";
 import { initAppUpdates } from "./lib/app-update";
@@ -43,6 +44,7 @@ installAppApi();
 // Before the router can rewrite the URL: ?ref= and where this visit came from.
 // The console (/console) is staff-only, so it's never a member's first touch.
 if (!window.location.pathname.startsWith("/console")) captureAttribution();
+initBack();
 // Android/iOS app shell only: status bar, back button, deep links.
 initNative();
 initAppUpdates();

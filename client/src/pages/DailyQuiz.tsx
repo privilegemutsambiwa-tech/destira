@@ -1,6 +1,7 @@
 // Today's five: five questions, one try, at your own pace between them.
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
+import { backTo } from "@/lib/back";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, X } from "lucide-react";
 import { AnswerRow, Board, Clock, GameFrame } from "@/components/games/parts";
@@ -92,7 +93,7 @@ export default function DailyQuiz({ params }: { params?: { groupId?: string } })
       : d ? <VfButton size="lg" fullWidth loading={busy} onClick={() => void next()} data-testid="button-daily-start">{d.answered ? "Carry on" : "Start"}</VfButton> : null;
 
   return (
-    <GameFrame back={() => setLocation(games)} backLabel="Back to games" eyebrow={group?.name || "Room"} title="Today's five" footer={footer} testId="daily-quiz">
+    <GameFrame back={() => backTo(games)} backLabel="Back to games" eyebrow={group?.name || "Room"} title="Today's five" footer={footer} testId="daily-quiz">
       {playing ? (
         <div className="pt-6 pb-8">
           <p className="text-[14px] text-vf-muted mb-3" data-testid="daily-progress">Question {q.index + 1} of {q.total}</p>
