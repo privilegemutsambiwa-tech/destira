@@ -10,7 +10,7 @@ import { PersonName, WaveButton, ago } from "./bits";
 import { EditPost } from "./edit-post";
 import { MakePlan } from "./make-plan";
 import { MoreSheet } from "./more-sheet";
-import { JoinButton, planWhen } from "./plan-bits";
+import { PlanCard } from "./plan-bits";
 import { ReactorsSheet } from "./reactors-sheet";
 import { ReplyBox } from "./reply-box";
 import { VoicePlayer } from "./voice";
@@ -55,23 +55,6 @@ function Photos({ post }: { post: FriendPostView }) {
       </div>
       {open != null && <PhotoLightbox photos={ps} initialIndex={open} onClose={() => setOpen(null)} />}
     </>
-  );
-}
-
-/** The plan someone made from it. */
-function Planned({ post }: { post: FriendPostView }) {
-  const p = post.plan!;
-  return (
-    <div className="mt-3 flex items-center gap-3 rounded-[16px] border border-vf-line pl-3.5 pr-3 py-2.5" data-testid={`post-plan-${post.id}`}>
-      <Link href={`/friends/plan/${p.id}`} className="flex-1 min-w-0 flex items-center gap-3 min-h-[44px]">
-        <CalendarDays className="w-5 h-5 text-vf-muted shrink-0" aria-hidden="true" />
-        <span className="min-w-0">
-          <span className="block truncate text-[15px] font-medium text-vf-text">{p.title}</span>
-          <span className="block truncate text-[13px] text-vf-muted">{planWhen(p.startsAt)} · {p.left ? `${p.left} ${p.left === 1 ? "seat" : "seats"} left` : "Full"}</span>
-        </span>
-      </Link>
-      <JoinButton item={{ ...p, kind: "plan" }} />
-    </div>
   );
 }
 
@@ -184,7 +167,7 @@ export function PostCard({ post, open = false, onTheirPage = false, onGone }: { 
         {post.poll && <Poll post={post} />}
         {post.voice && <div className={post.body ? "mt-3" : ""}><VoicePlayer url={post.voice.url} durationMs={post.voice.durationMs} peaks={post.voice.peaks} label={`${post.author.name}'s voice post`} /></div>}
         <Photos post={post} />
-        {post.plan && <Planned post={post} />}
+        {post.plan && <PlanCard plan={post.plan} className="mt-3" testId={`post-plan-${post.id}`} />}
       </div>
 
       {reacted.length > 0 && (

@@ -233,7 +233,7 @@ export function useWave() {
       patchPosts(qc, (p) => (p.author.userId === userId ? { ...p, relation } : p));
       qc.setQueryData<FriendPageView>(["/api/friends/pages", userId], (p) => (p ? { ...p, relation, matchId: out.matchId ?? null } : p));
       qc.invalidateQueries({ queryKey: ["/api/activity/new"] });
-      if (out.status === "friends") for (const key of ["/api/chat/threads", "/api/friends/mine", "/api/friends/plans"]) qc.invalidateQueries({ queryKey: [key] });
+      if (out.status === "friends") for (const key of ["/api/chat/threads", "/api/friends/chats", "/api/friends/mine", "/api/friends/plans"]) qc.invalidateQueries({ queryKey: [key] });
     },
   });
 }

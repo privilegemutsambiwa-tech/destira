@@ -52,6 +52,22 @@ export const waveNote = (w: typeof friendWaves.$inferSelect): WaveNote => ({
   id: w.id, body: w.body, about: w.about ? ABOUT[w.about.kind as WaveKind]?.(w.about.text) ?? null : null, at: w.createdAt.toISOString(),
 });
 
+/** Who's waiting for my answer, newest first: people I could still wave back at. */
+export async function wavesWaiting(userId: string, limit = 50): Promise<string[]> {
+  const rows = await db.execute(sql`
+    SELECT w.from_id AS id FROM ${friendWaves} w JOIN ${profiles} p ON p.user_id = w.from_id
+    WHERE w.to_id = ${userId} AND w.answered_at IS NULL
+      AND p.moderation_status = 'active' AND p.is_public AND p.onboarding_completed AND p.looking_for IN ('friends', 'both')
+      AND EXISTS (SELECT 1 FROM ${profiles} me WHERE me.user_id = ${userId} AND me.looking_for IN ('friends', 'both'))
+      AND NOT EXISTS (SELECT 1 FROM ${friendPasses} x WHERE x.user_id = ${userId} AND x.target_id = w.from_id)
+      AND NOT EXISTS (SELECT 1 FROM matches m WHERE m.status = 'matched'
+        AND ((m.user1_id = ${userId} AND m.user2_id = w.from_id) OR (m.user2_id = ${userId} AND m.user1_id = w.from_id)))
+      AND NOT EXISTS (SELECT 1 FROM blocked_users k
+        WHERE (k.blocker_id = ${userId} AND k.blocked_id = w.from_id) OR (k.blocked_id = ${userId} AND k.blocker_id = w.from_id))
+    ORDER BY w.created_at DESC LIMIT ${limit}`);
+  return (rows.rows as { id: string }[]).map((r) => r.id);
+}
+
 /** A wave. If they'd already waved, it's a friendship: one chat, made once. */
 export async function wave(fromId: string, toId: string, input: WaveInput = {}): Promise<WaveOutcome> {
   if (fromId === toId) throw new FriendsError(400, "That's you.");

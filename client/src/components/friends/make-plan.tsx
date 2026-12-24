@@ -26,6 +26,8 @@ export interface PlanStart {
   invite?: Pick<FriendPerson, "userId" | "name" | "photoUrl">[];
   place?: BoardPlace;
   postId?: number;
+  /** The friend's chat it's made in: it shows there, and that's where you stay. */
+  matchId?: number;
 }
 
 const IDEAS = ["Coffee", "Braai", "Watch the match", "A walk", "Gym", "Movies", "Games night", "Try a new place", "Church", "Live music"];
@@ -118,11 +120,11 @@ export function MakePlan({ open, onOpenChange, start }: { open: boolean; onOpenC
     if (stuck) { setStep(stuck); return setError(problem[stuck]); }
     try {
       const p = await make.mutateAsync({
-        title: title.trim(), startsAt: at(day, time), seats: table, audience, who: publicOnly ? who : "anyone", invite: Array.from(picked), postId: start.postId,
+        title: title.trim(), startsAt: at(day, time), seats: table, audience, who: publicOnly ? who : "anyone", invite: Array.from(picked), postId: start.postId, matchId: start.matchId,
         ...(place?.id != null ? { placeId: place.id } : { placeText: place?.name ?? q.trim() }),
       });
       onOpenChange(false);
-      go(`/friends/plan/${p.id}`);
+      if (!start.matchId || !picked.has(start.invite?.[0]?.userId ?? "")) go(`/friends/plan/${p.id}`);
     } catch (e: any) { setError(e.message); }
   };
   const pick = (id: string) => { setError(null); setPicked((old) => { const n = new Set(old); if (!n.delete(id) && n.size < BOARD_SEATS_MAX) n.add(id); return n; }); };

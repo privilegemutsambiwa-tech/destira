@@ -15,6 +15,9 @@ import * as safety from "./safety";
 import * as push from "./push";
 import { putObject, getObjectBuffer } from "./storage/objectStorage";
 import { plansForMessages } from "./dates";
+import { plansByIds } from "./friends/board";
+import { gameViews } from "./friends/chat-game";
+import { chatMuted } from "./friends/chats";
 import { directMessages, dmReactions, type DirectMessage } from "@shared/schema";
 import {
   DM_EDIT_WINDOW_MS, DM_REACTIONS, DM_TEXT_MAX, PHOTO_MAX_BYTES, VOICE_MAX_BYTES, VOICE_MAX_MS,
@@ -54,7 +57,8 @@ export async function presentDirectMessages(rows: DirectMessage[], viewerId: str
     ? await db.select({ messageId: dmReactions.messageId, userId: dmReactions.userId, emoji: dmReactions.emoji })
         .from(dmReactions).where(inArray(dmReactions.messageId, ids))
     : [];
-  const plans = await plansForMessages(rows);
+  const refs = (key: "planId" | "gameId", type: DmContentType) => rows.flatMap((r) => (r.contentType === type && !r.unsentAt && r.mediaMeta?.[key]) || []);
+  const [plans, invites, games] = await Promise.all([plansForMessages(rows), plansByIds(refs("planId", "invite"), viewerId), gameViews(refs("gameId", "game"), viewerId)]);
   // The messages these reply to: usually in rows already, else looked up
   // (same chat only, so a quote can't reach into someone else's).
   const inRows = new Map(rows.map((r) => [r.id, r]));
@@ -98,6 +102,8 @@ export async function presentDirectMessages(rows: DirectMessage[], viewerId: str
       durationMs: typeof meta.durationMs === "number" ? meta.durationMs : null,
       reactions: unsent ? [] : byMessage.get(m.id) ?? [],
       plan: plans.get(m.id) ?? null,
+      invite: invites.get(meta.planId ?? 0) ?? null,
+      game: games.get(meta.gameId ?? 0) ?? null,
       replyTo: unsent ? null : quote(m),
     };
   });
@@ -229,6 +235,7 @@ export function registerDmExtraRoutes(app: Express, getUserId: (req: any) => str
       const recipientId = match.user1Id === userId ? match.user2Id : match.user1Id;
       typing.delete(`${matchId}:${userId}`);
       const sender = await storage.getProfile(userId);
+      if (await chatMuted(recipientId, matchId)) return;
       push.sendCategorizedPush(recipientId, "messages", {
         title: sender?.displayName || "Someone",
         body: contentType === "photo" ? "Sent you a photo" : "Sent you a voice note",

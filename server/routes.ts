@@ -43,6 +43,9 @@ import { registerCircleRoutes } from "./friends/circles";
 import { registerBoardRoutes, startPlanReminders } from "./friends/board";
 import { registerFriendFreeRoutes } from "./friends/free";
 import { registerFriendPlansRoutes } from "./friends/plans";
+import { registerFriendChatRoutes } from "./friends/chats";
+import { registerChatGameRoutes } from "./friends/chat-game";
+import { registerFriendLoungeRoutes } from "./friends/lounge";
 import { registerVouchRoutes } from "./friends/vouches";
 import { registerWingmanRoutes } from "./friends/wingman";
 import { registerLoungeDiscoveryRoutes } from "./lounge-discovery";
@@ -157,6 +160,9 @@ export async function registerRoutes(
   registerBoardRoutes(app, getUserId);
   registerFriendFreeRoutes(app, getUserId);
   registerFriendPlansRoutes(app, getUserId);
+  registerFriendChatRoutes(app, getUserId);
+  registerChatGameRoutes(app, getUserId);
+  registerFriendLoungeRoutes(app, getUserId);
   // Vouches from people you've met; you choose up to 3 for your profile (Part O5).
   registerVouchRoutes(app, getUserId);
   // Wingman: circle friends suggest someone from Discover, and say why (Part O6).

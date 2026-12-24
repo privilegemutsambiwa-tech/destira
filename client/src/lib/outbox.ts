@@ -136,7 +136,7 @@ type Outgoing = { url: string; method: string; body: BodyInit; json: boolean; re
 
 async function endpoint(item: OutboxItem): Promise<Outgoing> {
   if (item.kind === "direct") {
-    const refresh = [["/api/messages", item.targetId], ["/api/chat/threads"]];
+    const refresh = [["/api/messages", item.targetId], ["/api/chat/threads"], ["/api/friends/chats"]];
     if (item.op === "react") {
       return { url: `/api/dm/${item.messageId}/reaction`, method: "PUT", body: JSON.stringify({ emoji: item.emoji ?? null }), json: true, refresh };
     }
