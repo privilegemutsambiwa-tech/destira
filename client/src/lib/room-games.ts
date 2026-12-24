@@ -41,6 +41,20 @@ export function useOpenTable(groupId: number) {
   });
 }
 
+/** Ends a game for everyone (whoever started it, or a room admin). */
+export function useStopTable(groupId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => call(`/api/room-games/${id}/stop`, {}),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: hubKey(groupId) });
+      // The chat card, and the "live" line on the room and in the Lounge.
+      void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "/api/messages" && q.queryKey[2] === "room-game" });
+      void qc.invalidateQueries({ queryKey: ["/api/lounge/groups"] });
+    },
+  });
+}
+
 export const fetchAskIdea = (groupId: number) => call<{ a: string; b: string }>(`/api/groups/${groupId}/ask-idea`);
 
 /** The chat card. Only an open table is worth asking about again. */
@@ -86,7 +100,7 @@ export interface LiveTable {
   offline: boolean;
   /** Why there's no table any more: it closed, or this isn't their room. */
   gone: "closed" | "notMember" | null;
-  move: (path: "start" | "game" | "answer" | "write" | "react", body?: object) => Promise<TableView & { correct?: boolean | null }>;
+  move: (path: "start" | "pause" | "resume" | "game" | "answer" | "write" | "react", body?: object) => Promise<TableView & { correct?: boolean | null }>;
 }
 
 /**
@@ -112,6 +126,7 @@ export function useLiveTable(id: number): LiveTable {
     if (latest.current && !newer(v.token, latest.current.token)) return;
     latest.current = v;
     setTable(v);
+    if (v.phase === "closed") setGone("closed");
   }, []);
   const lost = useCallback((e: unknown) => {
     if (!(e instanceof GameError) || (e.status !== 410 && e.status !== 403)) return false;
