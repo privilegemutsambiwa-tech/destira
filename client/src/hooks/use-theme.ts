@@ -2,11 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 
 export type ThemePreference = "system" | "light" | "dark";
 const STORAGE_KEY = "destira-theme";
-/** The page ground (--vf-ink) of each side, for the browser and status bars. */
-export const GROUND = {
-  love: { dark: "#0C0910", light: "#FBF8F5" },
-  friends: { dark: "#0B0E15", light: "#F6F7FA" },
-} as const;
+/** The page ground (--vf-ink), for the browser and status bars. */
+const GROUND = { dark: "#0C0910", light: "#FBF8F5" } as const;
 
 // Kept in lockstep with the inline script in client/index.html — that script
 // makes the *first paint* correct (before React or this hook exist yet);
@@ -27,12 +24,10 @@ function applyTheme(pref: ThemePreference) {
   applyThemeColor();
 }
 
-/** The ground showing now: the theme, and which side of Destira this is. */
+/** The ground showing now. */
 export function groundColor(): string {
-  const root = document.documentElement;
-  const pref = root.getAttribute("data-theme");
-  const theme = pref === "light" || pref === "dark" ? pref : resolveSystemTheme();
-  return GROUND[root.getAttribute("data-side") === "friends" ? "friends" : "love"][theme];
+  const pref = document.documentElement.getAttribute("data-theme");
+  return GROUND[pref === "light" || pref === "dark" ? pref : resolveSystemTheme()];
 }
 
 export function applyThemeColor() {

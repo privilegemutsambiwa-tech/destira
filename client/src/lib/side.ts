@@ -1,11 +1,10 @@
 // Which side of Destira you're on, remembered between screens and visits
 // (rules in shared/sides.ts). <SideKeeper> in App.tsx keeps this and the
-// page's colours in step with where you are.
+// page's look in step with where you are.
 import { createElement, useLayoutEffect, useSyncExternalStore } from "react";
 import { useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
 import { useProfile } from "@/hooks/use-profiles";
-import { applyThemeColor } from "@/hooks/use-theme";
 import { wantsFriends } from "@shared/friends";
 import { isSide, sideFor, type Side } from "@shared/sides";
 
@@ -72,7 +71,6 @@ function useDress(side: Side, on = true) {
     const root = document.documentElement;
     const before = root.getAttribute("data-side");
     root.setAttribute("data-side", side);
-    applyThemeColor();
     if (!before || before === side) return;
     // Crossing over: the new side eases in, once (index.css).
     root.setAttribute("data-crossing", "");

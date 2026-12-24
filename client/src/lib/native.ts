@@ -103,7 +103,7 @@ export function initNative() {
   document.documentElement.classList.add("native-app");
 
   syncStatusBar();
-  new MutationObserver(syncStatusBar).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-side", "class"] });
+  new MutationObserver(syncStatusBar).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class"] });
   window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change", syncStatusBar);
 
   App.addListener("backButton", ({ canGoBack }) => {
