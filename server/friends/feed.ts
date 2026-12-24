@@ -438,13 +438,6 @@ const photoKeys = (photos: PostPhoto[] | null) =>
   (photos ?? []).flatMap((p) => [keyFromUploadUrl(p.url), keyFromUploadUrl(p.thumb)]).filter((k): k is string => !!k);
 export const dropPhotos = (photos: PostPhoto[] | null) => Promise.allSettled(photoKeys(photos).map((k) => deleteObject(k)));
 
-/** Every file a member has here, posts (voice too) and cover, for account deletion. */
-export async function friendPhotoKeys(userId: string): Promise<string[]> {
-  const rows = await db.select({ photos: friendPosts.photos, voice: friendPosts.voice }).from(friendPosts).where(eq(friendPosts.authorId, userId));
-  const [page] = await db.select({ cover: friendPages.cover }).from(friendPages).where(eq(friendPages.userId, userId));
-  return [...rows.flatMap((r) => [...photoKeys(r.photos), ...(r.voice ? [r.voice.key] : [])]), ...photoKeys(page?.cover ? [page.cover] : null)];
-}
-
 /** The post, its reactions, replies, votes and photos. `authorId` must be the writer. */
 export async function deletePost(postId: number, authorId: string): Promise<boolean> {
   const [p] = await db.delete(friendPosts).where(and(eq(friendPosts.id, postId), eq(friendPosts.authorId, authorId))).returning();

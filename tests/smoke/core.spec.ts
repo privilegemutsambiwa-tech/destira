@@ -2,6 +2,7 @@
 // (mock gateway), join a room, RSVP to an event. Sign-up, Essentials and the
 // message go through the screens; the rest through the app's own API calls.
 import { test, expect, request, type APIRequestContext, type BrowserContext, type Page } from "@playwright/test";
+import { agree, agreeOnScreen } from "./agree";
 
 const stamp = Date.now();
 const PASSWORD = "Smoke-test-123!";
@@ -38,6 +39,7 @@ test.beforeAll(async ({ browser, baseURL }) => {
   rudoApi = await request.newContext({ baseURL });
   const su = await rudoApi.post("/api/auth/signup", { data: { email: rudo.email, password: PASSWORD, name: rudo.name } });
   expect(su.ok(), await su.text()).toBe(true);
+  await agree(rudoApi);
   rudoId = (await su.json()).id;
   const p = await rudoApi.post("/api/profiles", {
     data: { displayName: rudo.name, dateOfBirth: "1996-04-12", onboardingCompleted: true, isPublic: true, gender: "woman", seekingGenders: ["men"], location: "Harare" },
@@ -66,6 +68,7 @@ test("sign up and Essentials", async () => {
   await page.getByTestId("button-signup-next").click();
 
   await page.waitForURL(/\/essentials/);
+  await agreeOnScreen(page);
   await page.getByTestId("essentials-gender-man").click();
   await page.getByTestId("essentials-mode-love").click();
   await page.getByTestId("essentials-seeking-women").click();

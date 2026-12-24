@@ -799,6 +799,11 @@ export default function HostEvent() {
             </button>
           )}
         </div>
+        {step === STEPS.length - 1 && (
+          <p className="mt-3 text-[12.5px] leading-[1.5] text-vf-faint" data-testid="text-host-rules">
+            By putting it up you agree to the <a href="/rules#if-you-host-an-event" target="_blank" rel="noreferrer" className="underline underline-offset-2">rules for hosts</a>, including getting any permission or licence it needs.
+          </p>
+        )}
       </div>
     </div>
   );

@@ -1,6 +1,7 @@
 // Language (Part N): a visitor picks isiNdebele on the welcome page, signs
 // up in it, goes through Essentials in it, and the account keeps it, so a
 // fresh sign-in on another device comes back in Ndebele.
+import { agree, agreeOnScreen } from "./agree";
 import { test, expect } from "@playwright/test";
 
 const PASSWORD = "Smoke-test-123!";
@@ -46,6 +47,8 @@ test("pick a language on the welcome page; it carries through sign-up and onto t
 
     // Essentials, in Ndebele, options included.
     await page.waitForURL(/\/essentials/);
+    await expect(page.getByRole("heading", { name: "Ungakaqalisi" })).toBeVisible();
+    await agreeOnScreen(page);
     await expect(page.getByRole("heading", { name: "Ubulili bakho" })).toBeVisible();
     await expect(page.getByTestId("essentials-gender-man")).toContainText("Owesilisa");
 
@@ -74,6 +77,7 @@ test("unknown languages are refused, and signed-out visitors can't save one", as
     expect((await api.put("/api/me/language", { data: { lang: "sn" } })).status()).toBe(401);
     const su = await api.post("/api/auth/signup", { data: { email: `smoke-lang-api-${Date.now()}@local.test`, password: PASSWORD } });
     expect(su.ok(), await su.text()).toBe(true);
+    await agree(api);
     expect((await (await api.get("/api/me/language")).json()).lang).toBeNull();
     expect((await api.put("/api/me/language", { data: { lang: "fr" } })).status()).toBe(400);
     expect((await api.put("/api/me/language", { data: { lang: "nd" } })).ok()).toBe(true);

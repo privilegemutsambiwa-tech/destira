@@ -6,6 +6,7 @@ import { DestiraLockup } from "@/components/brand/logo";
 import { isNativeApp } from "@/lib/native";
 import { pendingReferralCode } from "@/lib/attribution";
 import { trackCustom, trackPageView } from "@/lib/pixel";
+import { AdsChoice } from "@/components/ads-choice";
 import { recordLandingVisit } from "@/lib/attribution";
 import type { LandingEvent } from "@/components/landing/events";
 import { faqItems, FaqItem } from "@/components/landing/faq";
@@ -595,12 +596,17 @@ export default function Landing() {
             </div>
             <div className="flex flex-col gap-2.5">
               <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-vf-faint mb-1">{t("footer.legal")}</span>
+              <a href="/terms" className="text-vf-muted hover:text-vf-text">{t("footer.terms")}</a>
               <a href="/privacy" className="text-vf-muted hover:text-vf-text">{t("footer.privacy")}</a>
+              <a href="/refunds" className="text-vf-muted hover:text-vf-text">{t("footer.refunds")}</a>
+              <a href="/rules" className="text-vf-muted hover:text-vf-text">{t("footer.rules")}</a>
               <a href="/delete-account" className="text-vf-muted hover:text-vf-text">{t("footer.delete")}</a>
             </div>
           </div>
         </div>
       </footer>
+
+      <AdsChoice />
 
       {/* ============ STICKY SIGN-UP (phones) ============ */}
       <div

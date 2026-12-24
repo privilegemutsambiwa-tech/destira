@@ -1,5 +1,6 @@
 // A room's games with two phones: one opens the table, the other joins from
 // the chat, both answer, one walks away, and the screens stay readable.
+import { agree } from "./agree";
 import { test, expect, type APIRequestContext, type Browser, type Page } from "@playwright/test";
 import { lowContrast, textAt200, unnamedControls } from "./a11y-audit";
 
@@ -12,6 +13,7 @@ const phone = (browser: Browser, baseURL?: string) =>
 async function join(api: APIRequestContext, name: string) {
   const su = await api.post("/api/auth/signup", { data: { email: `smoke-rg-${name.toLowerCase()}-${stamp}@local.test`, password: PASSWORD, name } });
   expect(su.ok(), await su.text()).toBe(true);
+  await agree(api);
   const p = await api.post("/api/profiles", {
     data: { displayName: name, dateOfBirth: "1995-04-11", location: "Harare", gender: "woman", seekingGenders: ["men"], onboardingCompleted: true, isPublic: true },
   });

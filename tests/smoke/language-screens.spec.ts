@@ -1,6 +1,7 @@
 // Language, second pass (Part N): the rest of the welcome page, the twin
 // questions, Discover and Likes read in Shona or Ndebele, while what gets
 // saved stays the same English it always was.
+import { agree } from "./agree";
 import {
   test,
   expect,
@@ -43,6 +44,7 @@ async function member(
     data: { email, password: PASSWORD, name },
   });
   expect(su.ok(), await su.text()).toBe(true);
+  await agree(api);
   const p = await api.post("/api/profiles", {
     data: {
       displayName: name,

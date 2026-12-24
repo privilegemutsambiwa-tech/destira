@@ -2,7 +2,7 @@
 // Split out of server/routes.ts; registered in the same order as before.
 import type { Express } from "express";
 import { recordRoomReport } from "../room-safety";
-import { friendPhotoKeys, hideIfReported } from "../friends/feed";
+import { hideIfReported } from "../friends/feed";
 import { storage } from "../storage";
 import { authStorage, hashPassword, verifyPassword, PASSWORD_MAX } from "../replit_integrations/auth";
 import { dropResetLinks } from "../email-proof";
@@ -11,8 +11,10 @@ import { sendViaResend, resendConfigured } from "../email/resend";
 import { db } from "../db";
 import { eq, and } from "drizzle-orm";
 import { twinMemory as twinMemoryTable, twinMemoryFacts, twinMemorySummary } from "@shared/schema";
-import { deleteObject, keyFromUploadUrl } from "../storage/objectStorage";
+import { deleteObject } from "../storage/objectStorage";
 import * as gate from "../gate";
+import { deleteAccountData, exportAccountData } from "../account-data";
+import { sweepEventTickets } from "../event-tickets";
 import * as referralsService from "../referrals";
 import { recordShare } from "../growth";
 import { getEventSeats } from "../event-seats";
@@ -283,13 +285,13 @@ export function registerAccountRoutes(app: Express) {
     const userId = getUserId(req);
     if (!userId) return res.sendStatus(401);
     try {
-      const profile = await storage.getProfile(userId);
-      const matches = await storage.getMatches(userId);
-      const twinMemory = await storage.getTwinMemory(userId, 200);
+      const data = await exportAccountData(userId);
       res.setHeader("Content-Disposition", "attachment; filename=destira-data.json");
       res.setHeader("Content-Type", "application/json");
-      res.json({ profile, matches, twinMemory, exportedAt: new Date().toISOString() });
+      res.setHeader("Cache-Control", "no-store");
+      res.json({ exportedAt: new Date().toISOString(), ...data });
     } catch (err) {
+      console.error("[account] export failed:", err);
       res.status(500).json({ message: "Failed to export data" });
     }
   });
@@ -389,19 +391,15 @@ export function registerAccountRoutes(app: Express) {
     try {
       const { confirmation } = req.body;
       if (confirmation !== "DELETE") return res.status(400).json({ message: "Type DELETE to confirm" });
-      // The photo files themselves, not just their rows — read before the rows go.
-      const photoKeys = (await storage.getUserPhotos(userId))
-        .flatMap((p) => [p.photoUrl, p.variants?.w800, p.variants?.w1600])
-        .map(keyFromUploadUrl)
-        .filter((k): k is string => k !== null);
-      photoKeys.push(...await friendPhotoKeys(userId));
-      await storage.deleteAllUserData(userId);
+      const { fileKeys, cancelledEventIds } = await deleteAccountData(userId);
       req.logout?.(() => {});
       res.json({ success: true });
-      // After the response, like a single photo delete: a storage hiccup leaves
-      // an orphaned file for a sweep, never a failed account deletion.
-      await Promise.allSettled(photoKeys.map((k) => deleteObject(k)));
+      // After the response: a storage hiccup leaves an orphaned file for a
+      // sweep, never a failed account deletion.
+      for (const id of cancelledEventIds) await sweepEventTickets(id).catch((e) => console.error("[account] ticket refunds after deletion:", e));
+      await Promise.allSettled(fileKeys.map((k) => deleteObject(k)));
     } catch (err) {
+      console.error("[account] deletion failed:", err);
       res.status(500).json({ message: "Failed to delete account" });
     }
   });

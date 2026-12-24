@@ -1,4 +1,4 @@
-// Settings > Help: help, contact, feedback, terms and the privacy policy.
+// Settings > Help: help, contact and feedback.
 
 import { useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
@@ -208,61 +208,6 @@ export function FeedbackPanel({ onBack }: { onBack: () => void }) {
           }}
           testId="button-send-feedback"
         />
-      </div>
-    </Panel>
-  );
-}
-
-export function TermsPanel({ onBack }: { onBack: () => void }) {
-  return (
-    <Panel title="Terms of Service" onBack={onBack}>
-      <div
-        className="vf-card"
-        style={{ margin: "16px", borderRadius: "16px", background: CARD, border: `1px solid ${BORDER}`, padding: "20px", color: MUTED, fontSize: "13px", lineHeight: "1.8" }}
-      >
-        <p className="text-foreground font-semibold mb-2">Last updated: March 2026</p>
-        <p className="mb-4">Welcome to Destira. By using our service, you agree to these Terms of Service.</p>
-        <p className="text-foreground font-semibold mb-1">1. Eligibility</p>
-        <p className="mb-4">You must be at least 18 years old to use Destira. By registering, you confirm you meet this requirement.</p>
-        <p className="text-foreground font-semibold mb-1">2. Acceptable Use</p>
-        <p className="mb-4">You agree not to harass, impersonate, or harm other users. Automated access, scraping, or abuse of our AI features is prohibited.</p>
-        <p className="text-foreground font-semibold mb-1">3. Content</p>
-        <p className="mb-4">You retain ownership of content you post but grant Destira a license to display it within the platform.</p>
-        <p className="text-foreground font-semibold mb-1">4. Subscriptions</p>
-        <p className="mb-4">Plans do not renew on their own: you pay for each week, month or six months, and your plan simply ends if you don't pay again. Refunds are handled per our refund policy.</p>
-        <p className="text-foreground font-semibold mb-1">5. Termination</p>
-        <p className="mb-4">Destira may suspend or terminate accounts that violate these Terms, engage in fraudulent activity, or otherwise abuse the platform at our sole discretion.</p>
-        <p className="text-foreground font-semibold mb-1">6. Limitation of Liability</p>
-        <p className="mb-4">Destira is provided as-is. We are not responsible for outcomes of matches or interactions between users.</p>
-        <p className="text-foreground font-semibold mb-1">7. Contact</p>
-        <p>For questions, use the Contact Us page within the app or email support@destira.date.</p>
-      </div>
-    </Panel>
-  );
-}
-
-export function PrivacyPolicyPanel({ onBack }: { onBack: () => void }) {
-  return (
-    <Panel title="Privacy Policy" onBack={onBack}>
-      <div
-        className="vf-card"
-        style={{ margin: "16px", borderRadius: "16px", background: CARD, border: `1px solid ${BORDER}`, padding: "20px", color: MUTED, fontSize: "13px", lineHeight: "1.8" }}
-      >
-        <p className="text-foreground font-semibold mb-2">Last updated: March 2026</p>
-        <p className="mb-4">Destira is committed to protecting your privacy.</p>
-        <p className="text-foreground font-semibold mb-1">Data We Collect</p>
-        <p className="mb-4">We collect your name, email, profile data, location (if permitted), and conversation data to power AI features.</p>
-        <p className="text-foreground font-semibold mb-1">How We Use Data</p>
-        <p className="mb-4">Your data trains your personal AI Twin and improves match quality. We never sell personal data to third parties.</p>
-        <p className="text-foreground font-semibold mb-1">AI Processing</p>
-        <p className="mb-4">AI features use Hive Models, routed to DeepSeek. Data sent for AI processing is subject to Hive's data processing terms.</p>
-        <p className="mb-4">The full policy, including every company that helps us run Destira, is at destira.date/privacy.</p>
-        <p className="text-foreground font-semibold mb-1">Data Retention</p>
-        <p className="mb-4">You can delete all your data at any time via Settings → Privacy & safety → Your data → Delete all data.</p>
-        <p className="text-foreground font-semibold mb-1">Cookies</p>
-        <p className="mb-4">We use session cookies for authentication. No third-party advertising cookies are used.</p>
-        <p className="text-foreground font-semibold mb-1">Contact</p>
-        <p>Reach us via the Contact Us page for any privacy concerns.</p>
       </div>
     </Panel>
   );

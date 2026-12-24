@@ -1,12 +1,15 @@
 // Settings > Privacy: blocked members and your data.
 
 import { useState } from "react";
-import { Shield, ChevronRight, Trash2, ChevronDown, ChevronUp, Download, UserX } from "lucide-react";
+import { Shield, ChevronRight, Trash2, ChevronDown, ChevronUp, Download, UserX, Megaphone } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { pressable } from "@/lib/a11y";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
-import { CARD, ELEVATED, BORDER, MUTED, FAINT, TEXT, EMBER, MONO_EYEBROW, ROW_STYLE, Panel, GradientButton } from "./ui";
+import { CONSENT_KEY } from "@/lib/legal-consent";
+import { saveAdsAnswer } from "@/lib/ads-consent";
+import type { LegalConsentState } from "@shared/legal";
+import { CARD, ELEVATED, BORDER, MUTED, FAINT, TEXT, EMBER, MONO_EYEBROW, ROW_STYLE, Panel, GradientButton, ToggleRow } from "./ui";
 
 export function BlockListPanel({ onBack }: { onBack: () => void }) {
   const { toast } = useToast();
@@ -79,12 +82,22 @@ const COLLECTED_DATA_ITEMS = [
   "Match history and interaction data",
   "Group membership and activity",
   "Approximate location, only while the app is open and only if you turn on proximity alerts — kept as a single latest point, resolved to a named place, and erased after 30 minutes. No trail, no map, no direction.",
-  "Usage data for app improvement (no personal identifiers)",
+  "Which days you use the app, and which phones and browsers you sign in on",
   "Support ticket content",
 ];
 
 export function DataPrivacyPanel({ onBack }: { onBack: () => void }) {
   const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const { data: consent } = useQuery<LegalConsentState>({ queryKey: CONSENT_KEY });
+  const adsMutation = useMutation({
+    mutationFn: async (allowed: boolean) => (await apiRequest("POST", "/api/legal/ads", { allowed })).json(),
+    onSuccess: (state: LegalConsentState) => {
+      saveAdsAnswer(state.ads ? "yes" : "no");
+      queryClient.setQueryData(CONSENT_KEY, state);
+    },
+    onError: () => toast({ title: "Couldn't save that. Try again.", variant: "destructive" }),
+  });
   const [showCollect, setShowCollect] = useState(false);
   const [deleteStep, setDeleteStep] = useState<0 | 1 | 2>(0);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
@@ -92,7 +105,7 @@ export function DataPrivacyPanel({ onBack }: { onBack: () => void }) {
   const deleteMutation = useMutation({
     mutationFn: () => apiRequest("DELETE", "/api/account", { confirmation: "DELETE" }),
     onSuccess: () => {
-      toast({ title: "Account deleted", description: "All your data has been erased." });
+      toast({ title: "Account deleted", description: "Your profile, chats and photos are gone." });
       window.location.href = "/";
     },
     onError: () => toast({ title: "Deletion failed", variant: "destructive" }),
@@ -101,6 +114,7 @@ export function DataPrivacyPanel({ onBack }: { onBack: () => void }) {
   const handleExport = async () => {
     try {
       const response = await fetch("/api/account/export-data");
+      if (!response.ok) throw new Error(String(response.status));
       const blob = await response.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -159,7 +173,7 @@ export function DataPrivacyPanel({ onBack }: { onBack: () => void }) {
   return (
     <Panel title="Your data" onBack={onBack}>
       <p className="text-sm px-4 pt-4 pb-2" style={{ color: MUTED }}>
-        You own your data. Download or delete everything at any time.
+        You own your data. Download a copy or delete your account at any time.
       </p>
       <div className="vf-card" style={{ margin: "12px 16px", borderRadius: "16px", overflow: "hidden", background: CARD }}>
         <div
@@ -185,11 +199,19 @@ export function DataPrivacyPanel({ onBack }: { onBack: () => void }) {
             ))}
           </div>
         )}
+        <ToggleRow
+          icon={Megaphone}
+          label="Help us measure our adverts"
+          sublabel="Tells Meta when you join or pay"
+          value={consent?.ads ?? false}
+          onChange={(v: boolean) => { if (!adsMutation.isPending) adsMutation.mutate(v); }}
+          testId="toggle-ads-consent"
+        />
         <div className="vf-row" style={ROW_STYLE} {...pressable(handleExport)} data-testid="row-export-data">
           <Download className="w-5 h-5 mr-3" style={{ color: MUTED }} />
           <div className="flex-1">
             <p className="text-sm font-medium text-foreground">Export My Data</p>
-            <p className="text-xs" style={{ color: MUTED }}>Download a JSON file of your profile and data</p>
+            <p className="text-xs" style={{ color: MUTED }}>A file with what you gave us, wrote and paid</p>
           </div>
           <ChevronRight className="w-4 h-4" style={{ color: MUTED }} />
         </div>

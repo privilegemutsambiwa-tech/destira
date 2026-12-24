@@ -2,6 +2,7 @@
 // text meets AA contrast, Tab moves through the page visibly and never gets
 // stuck, and the page still works with text at 200%. Signed-out screens,
 // then the signed-in ones as a throwaway member (deleted at the end).
+import { agree } from "./agree";
 import { test, expect, request, type APIRequestContext, type BrowserContext, type Page } from "@playwright/test";
 import { focusWalk, lowContrast, textAt200, unnamedControls, type Finding } from "./a11y-audit";
 
@@ -18,6 +19,7 @@ let matchId = 0;
 async function member(api: APIRequestContext, name: string, gender: string, seeking: string) {
   const su = await api.post("/api/auth/signup", { data: { email: `a11y-${name.toLowerCase()}-${stamp}@local.test`, password: PASSWORD, name } });
   expect(su.ok(), await su.text()).toBe(true);
+  await agree(api);
   const p = await api.post("/api/profiles", {
     data: { displayName: name, dateOfBirth: "1995-03-02", onboardingCompleted: true, isPublic: true, gender, seekingGenders: [seeking], location: "Harare", datingIntent: "relationship" },
   });

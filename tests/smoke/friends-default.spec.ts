@@ -1,6 +1,7 @@
 // Friends, easy to find: new members start on Both (already picked, first in
 // the list), and members from before Friends existed are asked once on
 // Discover. Nobody is put in the Friends deck without saying yes.
+import { agree, agreeOnScreen } from "./agree";
 import { test, expect, type APIRequestContext, type Browser } from "@playwright/test";
 
 const PASSWORD = "Smoke-test-123!";
@@ -13,6 +14,7 @@ async function phone(browser: Browser, baseURL: string | undefined) {
 async function oldMember(api: APIRequestContext, name: string) {
   const su = await api.post("/api/auth/signup", { data: { email: `smoke-fd-${name.toLowerCase()}-${stamp}@local.test`, password: PASSWORD, name } });
   expect(su.ok(), await su.text()).toBe(true);
+  await agree(api);
   // Set up the way members were before Friends: no love/friends choice saved.
   const p = await api.post("/api/profiles", {
     data: { displayName: name, dateOfBirth: "1993-04-11", location: "Harare", gender: "woman", seekingGenders: ["men"], onboardingCompleted: true, isPublic: true },
@@ -44,6 +46,7 @@ test("a new member starts on Both, and can still pick Love", async ({ browser, b
       await page.getByTestId("select-signup-city").selectOption("Harare");
       await page.getByTestId("button-signup-next").click();
       await page.waitForURL(/\/essentials/);
+      await agreeOnScreen(page);
       await page.getByTestId("essentials-gender-woman").click();
 
       const rows = page.locator('[data-testid^="essentials-mode-"]');

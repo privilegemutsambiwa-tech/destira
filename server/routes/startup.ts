@@ -10,6 +10,7 @@ import { ensureVideoCallsTable, sweepVideoCalls } from "../video-calls";
 import { ensureDateSafetyTable, startSafetyCheckSweep } from "../date-safety";
 import { ensureExperimentArmsTable } from "../first-session";
 import { ensureMemberLanguageTable } from "../member-language";
+import { ensureConsentTable } from "../legal-consent";
 import * as onboarding from "../onboarding";
 import * as payments from "../payments";
 import * as proximity from "../services/twin-proximity-alerts";
@@ -159,6 +160,7 @@ export async function startBackgroundWork() {
   // Before anyone can sign in by email link: it reads this table.
   ensureEmailProofTable().catch((e) => console.error("[email-proof] couldn't create its table:", e));
   ensureMemberLanguageTable().catch((e) => console.error("[language] couldn't create member_languages:", e));
+  ensureConsentTable().catch((e) => console.error("[legal] couldn't create member_consents:", e));
   ensureSignupTestTables().catch((e) => console.error("[signup-test] couldn't create its tables:", e));
   setInterval(() => {
     sweepVideoCalls().catch((e) => console.error("[video] sweep failed:", e));

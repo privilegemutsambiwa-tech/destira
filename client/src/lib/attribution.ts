@@ -6,6 +6,7 @@
 //   vf_src  "source|detail" — where they came from (first touch only)
 //
 // Both last 30 days. Nothing here is sent anywhere until they sign up.
+import { adsAnswer } from "./ads-consent";
 
 const MAX_AGE = 60 * 60 * 24 * 30;
 const REF_RE = /^[2-9A-HJ-NP-Z]{8}$/i;
@@ -69,18 +70,23 @@ export function captureAttribution() {
     const ref = rawRef && REF_RE.test(rawRef) ? rawRef.toUpperCase() : null;
     if (ref) setCookie("vf_ref", ref);
     if (!readCookie("vf_src")) setCookie("vf_src", sourceFor(url, ref).slice(0, 120));
-    // Meta's click id, kept the way its pixel would keep it, so a sign-up or
-    // payment can be matched to the ad even where the pixel is blocked.
-    const fbclid = url.searchParams.get("fbclid");
-    if (fbclid && !readCookie("_fbc")) {
-      try {
-        document.cookie = `_fbc=fb.1.${Date.now()}.${encodeURIComponent(fbclid)}; path=/; max-age=${60 * 60 * 24 * 90}; samesite=lax`;
-      } catch {
-        /* ignore */
-      }
-    }
+    captureAdClick();
   } catch {
     /* never block the app on attribution */
+  }
+}
+
+/** Meta's click id, kept the way its pixel would keep it, so a sign-up or
+ *  payment can be matched to the ad. Only once they've said yes
+ *  (lib/ads-consent.ts). */
+export function captureAdClick() {
+  if (adsAnswer() !== "yes") return;
+  try {
+    const fbclid = new URL(window.location.href).searchParams.get("fbclid");
+    if (!fbclid || readCookie("_fbc")) return;
+    document.cookie = `_fbc=fb.1.${Date.now()}.${encodeURIComponent(fbclid)}; path=/; max-age=${60 * 60 * 24 * 90}; samesite=lax`;
+  } catch {
+    /* ignore */
   }
 }
 

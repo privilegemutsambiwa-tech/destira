@@ -24,7 +24,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { ChangeEmailPanel, ChangePasswordPanel } from "@/components/settings/account-panels";
 import { BillingPanel } from "@/components/settings/billing-panel";
 import { LocationPanel, ProximityPanel, AgeRangePanel, SeekingGendersPanel } from "@/components/settings/discovery-panels";
-import { HelpPanel, ContactPanel, FeedbackPanel, TermsPanel, PrivacyPolicyPanel } from "@/components/settings/help-panels";
+import { HelpPanel, ContactPanel, FeedbackPanel } from "@/components/settings/help-panels";
 import { BlockListPanel, DataPrivacyPanel } from "@/components/settings/privacy-panels";
 import { LookingForRow, InviteRow, AppearanceRow, LanguageRow } from "@/components/settings/rows";
 import { TwinTonePanel, AiSummaryPanel, ClearMemoryPanel } from "@/components/settings/twin-panels";
@@ -56,7 +56,7 @@ type PanelKey =
   | "change-email" | "change-password"
   | "twin-tone" | "location" | "age-range" | "seeking-genders" | "block-list" | "proximity"
   | "data-privacy" | "verify" | "billing" | "help" | "contact" | "feedback"
-  | "terms" | "privacy-policy" | "clear-memory" | "ai-summary" | null;
+  | "clear-memory" | "ai-summary" | null;
 
 export default function Settings() {
   const [, setLocation] = useLocation();
@@ -169,8 +169,6 @@ export default function Settings() {
   if (activePanel === "help") return <HelpPanel onBack={() => setActivePanel(null)} />;
   if (activePanel === "contact") return <ContactPanel onBack={() => setActivePanel(null)} />;
   if (activePanel === "feedback") return <FeedbackPanel onBack={() => setActivePanel(null)} />;
-  if (activePanel === "terms") return <TermsPanel onBack={() => setActivePanel(null)} />;
-  if (activePanel === "privacy-policy") return <PrivacyPolicyPanel onBack={() => setActivePanel(null)} />;
   if (activePanel === "clear-memory") return <ClearMemoryPanel onBack={() => setActivePanel(null)} />;
   if (activePanel === "ai-summary") return <AiSummaryPanel onBack={() => setActivePanel(null)} profile={profile} />;
 
@@ -369,11 +367,13 @@ export default function Settings() {
     {
       id: "legal",
       label: "Legal",
-      keywords: "terms service privacy policy legal",
+      keywords: "terms service use privacy policy refund refunds cancel money back community rules legal",
       content: (
         <div className="vf-card" style={cardStyle}>
-          <ChevronRow icon={FileText} label="Terms of service" onClick={() => setActivePanel("terms")} testId="row-terms" />
-          <ChevronRow icon={Shield} label="Privacy policy" onClick={() => setActivePanel("privacy-policy")} testId="row-privacy-policy" />
+          <ChevronRow icon={FileText} label="Terms of use" onClick={() => setLocation("/terms")} testId="row-terms" />
+          <ChevronRow icon={Shield} label="Privacy policy" onClick={() => setLocation("/privacy")} testId="row-privacy-policy" />
+          <ChevronRow icon={CreditCard} label="Cancelling and refunds" onClick={() => setLocation("/refunds")} testId="row-refunds" />
+          <ChevronRow icon={Heart} label="Community rules" onClick={() => setLocation("/rules")} testId="row-rules" />
         </div>
       ),
     },

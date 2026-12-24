@@ -4,12 +4,15 @@
 // overrides it, and VITE_META_PIXEL_ID=off turns it off (local builds).
 // Never loaded inside the store app (installs are measured by the store).
 //
+// Nothing loads until the visitor says yes (components/ads-choice.tsx).
+//
 // Events sent, nothing else:
 //   PageView              every signed-out landing visit
 //   ViewContent           the homepage quiz was started
 //   Lead                  the homepage quiz was finished
 //   CompleteRegistration  a new account reached the basics screen (once per account)
 // The server also reports sign-ups and payments (server/meta-capi.ts).
+import { adsAnswer } from "./ads-consent";
 import { isNativeApp } from "./native";
 
 const DESTIRA_PIXEL_ID = "1741505700253566";
@@ -27,8 +30,13 @@ declare global {
 
 let started = false;
 
+/** Whether there's anything to ask about: not in the app, not in local dev. */
+export function pixelAvailable(): boolean {
+  return !!PIXEL_ID && !isNativeApp() && typeof window !== "undefined";
+}
+
 function start(): boolean {
-  if (!PIXEL_ID || isNativeApp() || typeof window === "undefined") return false;
+  if (!pixelAvailable() || adsAnswer() !== "yes") return false;
   if (started) return true;
   started = true;
   // Meta's standard loader, written out instead of pasted as a minified blob.
@@ -67,7 +75,7 @@ export function trackCustom(name: "DownloadAndroidApp", params?: Record<string, 
 
 /** CompleteRegistration, at most once per account on this device. */
 export function trackRegistrationOnce(userId: string) {
-  if (!PIXEL_ID || isNativeApp()) return;
+  if (!pixelAvailable() || adsAnswer() !== "yes") return;
   const key = `destira.px.reg.${userId}`;
   try {
     if (localStorage.getItem(key)) return;

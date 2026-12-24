@@ -12,6 +12,7 @@ import {
   WALLET_PAY_METHODS,
   type PayMethod,
 } from "@/hooks/use-payments";
+import { COOLING_OFF_DAYS } from "@shared/legal";
 import { getFromRoute, withFrom } from "@/lib/from-route";
 import { CROWN_NAME, CROWN_PERIODS, CROWN_PERIOD_LABEL, CROWN_PRICE_CENTS, type CrownPeriod, type PayPeriod, type PayTier } from "@shared/crown";
 
@@ -419,7 +420,8 @@ export default function PlansPay() {
       </button>
       <p className="text-[11.5px] text-vf-faint mt-3">
         You'll see the exact amount before anything is charged. This pays for {RENEWAL_WINDOW[period]}, not an
-        ongoing charge — cancel any time from Settings.
+        ongoing charge. You can change your mind within {COOLING_OFF_DAYS} days:{" "}
+        <a href="/refunds" className="underline underline-offset-2">cancelling and refunds</a>.
       </p>
     </Shell>
   );
