@@ -13,6 +13,8 @@ export interface MoreSubject {
   person: Pick<FriendPerson, "userId" | "name">;
   /** Replies only: take it off the post (it's mine, or it's on my post). */
   onRemove?: () => void;
+  /** My own post, while it can still change. */
+  onEdit?: () => void;
 }
 
 const NOUN = { friend_post: "post", friend_comment: "reply", friend_wave: "wave", friend_page: "page" } as const;
@@ -23,7 +25,7 @@ export function MoreSheet({ open, onOpenChange, subject, onGone }: { open: boole
   const del = useDeletePost();
   const [step, setStep] = useState<"menu" | "report" | "block">("menu");
   const [busy, setBusy] = useState(false);
-  const { person, type, onRemove } = subject;
+  const { person, type, onRemove, onEdit } = subject;
   const change = (o: boolean) => { onOpenChange(o); if (!o) setTimeout(() => setStep("menu"), 250); };
 
   const act = async (fn: () => Promise<unknown>, title: string, description?: string) => {
@@ -54,7 +56,8 @@ export function MoreSheet({ open, onOpenChange, subject, onGone }: { open: boole
         <VfButton variant="destructive" fullWidth onClick={() => { change(false); onRemove(); }} data-testid="button-delete-reply">Delete reply</VfButton>
       ) : subject.isMine ? (
         <>
-          <p className="vf-small text-vf-muted mb-4">Deleting it removes its photos and replies too. It can't be undone.</p>
+          {onEdit && <VfButton variant="secondary" fullWidth className="mb-5" onClick={() => { change(false); onEdit(); }} data-testid="button-edit-post">Edit post</VfButton>}
+          <p className="vf-small text-vf-muted mb-4">Deleting it removes everything in it, and its replies. It can't be undone.</p>
           <VfButton variant="destructive" fullWidth loading={del.isPending} data-testid="button-delete-post"
             onClick={() => del.mutate(Number(subject.id), { onSuccess: () => { change(false); onGone?.(); } })}>
             Delete post

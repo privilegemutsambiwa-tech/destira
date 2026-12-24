@@ -74,3 +74,33 @@ export function questionFor(day: string): DailyQuestion {
   const len = DAILY_QUESTIONS.length;
   return DAILY_QUESTIONS[((n % len) + len) % len];
 }
+
+export interface PhotoTheme {
+  /** Stored on the posts made for it: one theme, one day. */
+  key: string;
+  title: string;
+  ask: string;
+}
+
+const FRIDAY_ASKS = [
+  "Show us your view right now",
+  "The best thing you ate this week",
+  "Your Friday shoes",
+  "Something that made you laugh today",
+  "Your corner of the city",
+  "The road home",
+  "Whoever is next to you, with their okay",
+  "The oldest thing you still use",
+];
+
+/** Some days ask for photos: a theme on Friday, and your week on Sunday. */
+export function photoThemeFor(day: string): PhotoTheme | null {
+  const at = Date.parse(`${day}T00:00:00Z`);
+  const weekday = new Date(at).getUTCDay();
+  if (weekday === 5) {
+    const week = Math.floor(at / (7 * DAY_MS));
+    return { key: `friday:${day}`, title: "Friday photo", ask: FRIDAY_ASKS[week % FRIDAY_ASKS.length] };
+  }
+  if (weekday === 0) return { key: `rollcall:${day}`, title: "Roll Call", ask: "Your week, in up to 4 photos" };
+  return null;
+}

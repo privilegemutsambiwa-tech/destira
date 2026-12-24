@@ -2,11 +2,14 @@
 // talk about on the Friends side.
 //   GET    /api/friends/posts?scope=&author=&before=   newest first, FEED_PAGE at a time
 //   GET    /api/friends/posts/:id                      one post and its replies
-//   POST   /api/friends/posts                          multipart: body, audience, poll, question, photos[]
+//   POST   /api/friends/posts                          multipart: body, audience, poll, aboutToday, theme, photos[] or voice
+//   PATCH  /api/friends/posts/:id                      { body }, for POST_EDIT_MINUTES
 //   DELETE /api/friends/posts/:id
+//   GET    /api/friends/posts/:id/voice                the audio, for people who may see the post
+//   GET    /api/friends/posts/:id/reactions            who reacted
 //   PUT    /api/friends/posts/:id/reaction             { kind } or { kind: null }
 //   POST   /api/friends/posts/:id/vote                 { choice }
-//   POST   /api/friends/posts/:id/comments             { body }
+//   POST   /api/friends/posts/:id/comments             { body, to? }
 //   DELETE /api/friends/comments/:id                   the writer, or whose post it is
 // The question of the day and Friends pages are in question.ts and pages.ts.
 //
@@ -15,24 +18,26 @@
 // to friendships (a `matches` row of kind "friends") only.
 import type { Express, Request, Response } from "express";
 import sharp from "sharp";
-import { and, asc, count, desc, eq, exists, gt, inArray, isNull, lt, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, exists, gt, inArray, isNull, lt, min, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { db } from "../db";
 import {
   friendAnswers, friendPollVotes, friendPostComments, friendPages, friendPostReactions, friendPosts, friendWaves,
   matches, profiles, reports, twinNotifications, type FriendPost, type Profile,
 } from "@shared/schema";
 import {
-  COMMENT_MAX, FEED_PAGE, POLL_OPTION_MAX, POLL_OPTIONS_MAX, POLL_OPTIONS_MIN, POST_MAX, POST_PHOTOS_MAX, POSTS_PER_DAY, REACTIONS,
+  COMMENT_MAX, FEED_PAGE, POST_EDIT_MINUTES, VOICE_POST_MAX_MS, cleanPeaks, POLL_OPTION_MAX, POLL_OPTIONS_MAX, POLL_OPTIONS_MIN, POST_MAX, POST_PHOTOS_MAX, POSTS_PER_DAY, REACTIONS,
   REPORTS_TO_HIDE, cleanText, isReaction, promptLabel, publicTextProblem,
-  type FeedPage, type FriendCommentView, type FriendPerson, type FriendPostView, type PostPhoto, type Reaction,
+  type FeedPage, type FriendCommentView, type FriendPerson, type FriendPostView, type PostPhoto, type Reaction, type ReactorView,
 } from "@shared/friends-feed";
-import { harareDay } from "@shared/friend-questions";
+import { harareDay, photoThemeFor } from "@shared/friend-questions";
 import { wantsFriends } from "@shared/friends";
+import { VOICE_MAX_BYTES } from "@shared/dm";
 import { storage } from "../storage";
 import { notify } from "../push";
 import * as safety from "../safety";
-import { deleteObject, generateFilename, keyFromUploadUrl, putObject } from "../storage/objectStorage";
-import { upload } from "../routes/shared";
+import { deleteObject, generateFilename, getObjectBuffer, keyFromUploadUrl, putObject } from "../storage/objectStorage";
+import { VOICE_TYPES, voiceType } from "./voice";
+import { uploadPost } from "../routes/shared";
 import { areaOf, blockedIds, firstName, relationsTo } from "./index";
 
 export class FriendsError extends Error {
@@ -52,6 +57,10 @@ export async function ensureFeedSchema(): Promise<void> {
     hidden_at timestamp,
     created_at timestamp NOT NULL DEFAULT now()
   )`);
+  await db.execute(sql`ALTER TABLE friend_posts
+    ADD COLUMN IF NOT EXISTS voice jsonb,
+    ADD COLUMN IF NOT EXISTS theme text,
+    ADD COLUMN IF NOT EXISTS edited_at timestamp`);
   await db.execute(sql`CREATE INDEX IF NOT EXISTS friend_posts_author_idx ON friend_posts (author_id, id)`);
   await db.execute(sql`CREATE TABLE IF NOT EXISTS friend_post_reactions (
     post_id integer NOT NULL REFERENCES friend_posts(id) ON DELETE CASCADE,
@@ -68,6 +77,7 @@ export async function ensureFeedSchema(): Promise<void> {
     hidden_at timestamp,
     created_at timestamp NOT NULL DEFAULT now()
   )`);
+  await db.execute(sql`ALTER TABLE friend_post_comments ADD COLUMN IF NOT EXISTS to_user_id varchar`);
   await db.execute(sql`CREATE INDEX IF NOT EXISTS friend_post_comments_post_idx ON friend_post_comments (post_id, id)`);
   await db.execute(sql`CREATE TABLE IF NOT EXISTS friend_poll_votes (
     post_id integer NOT NULL REFERENCES friend_posts(id) ON DELETE CASCADE,
@@ -157,7 +167,7 @@ export async function viewer(userId: string): Promise<Viewer> {
 }
 
 /** The one rule for which posts a member may see. Every read goes through it. */
-function visible(v: Viewer): SQL {
+export function visible(v: Viewer): SQL {
   const parts: (SQL | undefined)[] = [
     or(isNull(friendPosts.hiddenAt), eq(friendPosts.authorId, v.id)),
     or(eq(friendPosts.authorId, v.id), eq(friendPosts.audience, "everyone"),
@@ -173,13 +183,37 @@ const commentVisible = (v: Viewer) => and(
   exists(db.select({ x: sql`1` }).from(profiles).where(and(eq(profiles.userId, friendPostComments.authorId), eq(profiles.moderationStatus, "active")))),
 );
 
+type CommentRow = typeof friendPostComments.$inferSelect;
+const commentView = (c: CommentRow, postAuthor: string, me: string, people: Map<string, FriendPerson>): FriendCommentView => ({
+  id: c.id, author: personOr(people, c.authorId), body: c.body, createdAt: c.createdAt.toISOString(),
+  to: c.toUserId && people.has(c.toUserId) ? { userId: c.toUserId, name: people.get(c.toUserId)!.name } : null,
+  isMine: c.authorId === me, canRemove: c.authorId === me || postAuthor === me,
+});
+/** Everyone a list of replies names, minus anyone across a block. */
+const named = (rows: CommentRow[], v: Viewer) =>
+  rows.flatMap((c) => [c.authorId, ...(c.toUserId && !v.blocked.has(c.toUserId) ? [c.toUserId] : [])]);
+
+/** The latest reply from a friend on each post, or else its first. */
+async function topReplies(ids: number[], v: Viewer): Promise<Map<number, CommentRow>> {
+  const id = friendPostComments.id;
+  const friend = v.friends.size ? inArray(friendPostComments.authorId, Array.from(v.friends)) : null;
+  const best = friend ? [sql`(${friend}) desc`, sql`case when ${friend} then -${id} else ${id} end`] : [asc(id)];
+  const rows = await db.selectDistinctOn([friendPostComments.postId]).from(friendPostComments)
+    .where(and(inArray(friendPostComments.postId, ids), commentVisible(v))).orderBy(friendPostComments.postId, ...best);
+  return new Map(rows.map((r) => [r.postId, r]));
+}
+
+const lockTime = (p: FriendPost) => new Date(p.createdAt.getTime() + POST_EDIT_MINUTES * 60_000);
+const NEW_MS = 7 * 86_400_000;
+
 /** Posts as this member sees them: a fixed handful of queries, however many posts. */
 async function views(posts: FriendPost[], v: Viewer): Promise<FriendPostView[]> {
   if (!posts.length) return [];
   const ids = posts.map((p) => p.id);
   const authors = Array.from(new Set(posts.map((p) => p.authorId)));
-  const [people, reacts, mine, comments, votes, myVotes, relations] = await Promise.all([
-    friendPeople(authors),
+  const top = await topReplies(ids, v);
+  const [people, reacts, mine, comments, votes, myVotes, relations, firsts] = await Promise.all([
+    friendPeople([...authors, ...named(Array.from(top.values()), v)]),
     db.select({ postId: friendPostReactions.postId, kind: friendPostReactions.kind, n: count() }).from(friendPostReactions)
       .where(inArray(friendPostReactions.postId, ids)).groupBy(friendPostReactions.postId, friendPostReactions.kind),
     db.select().from(friendPostReactions).where(and(inArray(friendPostReactions.postId, ids), eq(friendPostReactions.userId, v.id))),
@@ -189,7 +223,9 @@ async function views(posts: FriendPost[], v: Viewer): Promise<FriendPostView[]> 
       .where(inArray(friendPollVotes.postId, ids)).groupBy(friendPollVotes.postId, friendPollVotes.choice),
     db.select().from(friendPollVotes).where(and(inArray(friendPollVotes.postId, ids), eq(friendPollVotes.userId, v.id))),
     relationsTo(v.id, authors, v.friends),
+    db.select({ id: min(friendPosts.id) }).from(friendPosts).where(inArray(friendPosts.authorId, authors)).groupBy(friendPosts.authorId),
   ]);
+  const firstIds = new Set(firsts.map((r) => r.id));
   return posts.map((p) => {
     const isMine = p.authorId === v.id;
     const vote = myVotes.find((x) => x.postId === p.id)?.choice ?? null;
@@ -214,6 +250,12 @@ async function views(posts: FriendPost[], v: Viewer): Promise<FriendPostView[]> 
       reactions,
       myReaction: (mine.find((x) => x.postId === p.id)?.kind as Reaction) ?? null,
       comments: Number(comments.find((x) => x.postId === p.id)?.n ?? 0),
+      topReply: top.has(p.id) ? commentView(top.get(p.id)!, p.authorId, v.id, people) : null,
+      voice: p.voice ? { url: `/api/friends/posts/${p.id}/voice`, durationMs: p.voice.durationMs, peaks: p.voice.peaks } : null,
+      theme: p.theme ? photoThemeFor(p.theme.split(":")[1])?.title ?? null : null,
+      isFirst: firstIds.has(p.id) && Date.now() - p.createdAt.getTime() < NEW_MS,
+      edited: !!p.editedAt,
+      editableUntil: isMine && !p.hiddenAt && lockTime(p) > new Date() ? lockTime(p).toISOString() : null,
       createdAt: p.createdAt.toISOString(),
       isMine,
       hidden: isMine && !!p.hiddenAt,
@@ -265,14 +307,11 @@ export async function onePost(postId: number, userId: string): Promise<{ post: F
   const p = await visiblePost(postId, v);
   const rows = await db.select().from(friendPostComments).where(and(eq(friendPostComments.postId, p.id), commentVisible(v)))
     .orderBy(asc(friendPostComments.id)).limit(300);
-  const people = await friendPeople(rows.map((r) => r.authorId));
+  const people = await friendPeople(named(rows, v));
   const [post] = await views([p], v);
   return {
     post,
-    comments: rows.map((c) => ({
-      id: c.id, author: personOr(people, c.authorId), body: c.body, createdAt: c.createdAt.toISOString(),
-      isMine: c.authorId === userId, canRemove: c.authorId === userId || p.authorId === userId,
-    })),
+    comments: rows.map((c) => commentView(c, p.authorId, userId, people)),
   };
 }
 
@@ -285,6 +324,9 @@ export interface NewPost {
   /** True: this says why I picked today's answer. */
   aboutToday?: boolean;
   photos?: PostPhoto[];
+  voice?: { key: string; durationMs: number; peaks: number[] } | null;
+  /** The key of today's photo theme, when it's posted for that. */
+  theme?: unknown;
 }
 
 function pollFrom(raw: unknown): string[] | null {
@@ -305,34 +347,75 @@ export function refuseUnsafe(userId: string, text: string) {
 }
 
 /** Checks everything that can be checked before photos are stored. */
-export async function checkNewPost(userId: string, input: NewPost, photoCount: number) {
+export async function checkNewPost(userId: string, input: NewPost, photoCount: number, hasVoice = !!input.voice) {
   await canSay(userId);
   const body = cleanText(input.body, POST_MAX + 1);
   if (body.length > POST_MAX) throw new FriendsError(400, `Keep it under ${POST_MAX} characters.`);
   const poll = pollFrom(input.poll);
-  if (!body && !photoCount) throw new FriendsError(400, poll ? "Ask something above the poll." : "Write something or add a photo.");
+  if (!body && !photoCount && !hasVoice) throw new FriendsError(400, poll ? "Ask something above the poll." : "Write something, or add a photo or your voice.");
   if (poll && !body) throw new FriendsError(400, "Ask something above the poll.");
   if (photoCount > POST_PHOTOS_MAX) throw new FriendsError(400, `Up to ${POST_PHOTOS_MAX} photos in one post.`);
+  if (hasVoice && (photoCount || poll)) throw new FriendsError(400, "A voice post stands on its own. Take the photos or poll off first.");
+  const theme = photoThemeFor(harareDay());
+  if (input.theme) {
+    if (input.theme !== theme?.key) throw new FriendsError(409, "That theme has ended. Post it as a normal photo.");
+    if (!photoCount) throw new FriendsError(400, "Add a photo for this one.");
+  }
   refuseUnsafe(userId, [body, ...(poll ?? [])].join("\n"));
   const [{ n }] = await db.select({ n: count() }).from(friendPosts)
     .where(and(eq(friendPosts.authorId, userId), gt(friendPosts.createdAt, sql`now() - interval '24 hours'`)));
   if (Number(n) >= POSTS_PER_DAY) throw new FriendsError(429, `That's ${POSTS_PER_DAY} posts in a day. Come back tomorrow with more.`);
-  return { body, poll, audience: input.audience === "friends" ? "friends" as const : "everyone" as const };
+  return { body, poll, theme: input.theme ? theme!.key : null, audience: input.audience === "friends" ? "friends" as const : "everyone" as const };
 }
 
 export async function createPost(userId: string, input: NewPost): Promise<FriendPostView> {
-  const { body, poll, audience } = await checkNewPost(userId, input, input.photos?.length ?? 0);
+  const { body, poll, theme, audience } = await checkNewPost(userId, input, input.photos?.length ?? 0);
   let question: { text: string; answer: string } | null = null;
   if (input.aboutToday) {
     const [a] = await db.select().from(friendAnswers).where(and(eq(friendAnswers.userId, userId), eq(friendAnswers.day, harareDay())));
     if (a) question = { text: a.question, answer: a.answer };
   }
   const [p] = await db.insert(friendPosts).values({
-    authorId: userId, body, audience, pollOptions: poll, photos: input.photos ?? [],
+    authorId: userId, body, audience, pollOptions: poll, photos: input.photos ?? [], voice: input.voice ?? null, theme,
     questionText: question?.text ?? null, questionAnswer: question?.answer ?? null,
   }).returning();
   safety.scanText({ senderId: userId, text: body, source: "friends", refId: p.id }).catch(() => {});
   return (await views([p], await viewer(userId)))[0];
+}
+
+/** Change the words of a post that's still fresh. */
+export async function editPost(postId: number, userId: string, raw: unknown): Promise<FriendPostView> {
+  await canSay(userId);
+  const [p] = Number.isInteger(postId) ? await db.select().from(friendPosts).where(and(eq(friendPosts.id, postId), eq(friendPosts.authorId, userId))) : [];
+  if (!p) throw new FriendsError(404, "That post isn't here any more.");
+  if (p.hiddenAt) throw new FriendsError(403, "This post can't change while the team looks at it.");
+  if (lockTime(p) <= new Date()) throw new FriendsError(403, `Posts can be changed for ${POST_EDIT_MINUTES} minutes. This one is locked now.`);
+  const body = cleanText(raw, POST_MAX + 1);
+  if (body.length > POST_MAX) throw new FriendsError(400, `Keep it under ${POST_MAX} characters.`);
+  if (!body && (p.pollOptions || (!p.photos.length && !p.voice))) throw new FriendsError(400, "Write something first.");
+  if (p.pollOptions && body !== p.body) {
+    // Nobody's vote may end up under a question they never saw.
+    const [voted] = await db.select({ id: friendPollVotes.postId }).from(friendPollVotes).where(eq(friendPollVotes.postId, p.id)).limit(1);
+    if (voted) throw new FriendsError(409, "People have voted, so the question stays as it is.");
+  }
+  refuseUnsafe(userId, body);
+  const next = body === p.body ? p : (await db.update(friendPosts).set({ body, editedAt: new Date() }).where(eq(friendPosts.id, p.id)).returning())[0];
+  if (next !== p) safety.scanText({ senderId: userId, text: body, source: "friends", refId: p.id }).catch(() => {});
+  return (await views([next], await viewer(userId)))[0];
+}
+
+/** Keep a voice post's audio, checked. */
+export async function storeVoice(file: { buffer: Buffer; mimetype: string }, meta: { durationMs?: unknown; peaks?: unknown }) {
+  const durationMs = Math.round(Number(meta.durationMs));
+  if (!Number.isFinite(durationMs) || durationMs < 700) throw new FriendsError(400, "That was too short. Hold on for a second or two.");
+  if (durationMs > VOICE_POST_MAX_MS + 1500) throw new FriendsError(400, "Voice posts can be up to 30 seconds.");
+  const type = voiceType(file.mimetype);
+  if (file.buffer.length > VOICE_MAX_BYTES) throw new FriendsError(413, "That recording is too big. Try a shorter one.");
+  if (!type) throw new FriendsError(415, "That recording didn't come through. Try again.");
+  // The "dm-" start keeps it out of the general /uploads route.
+  const key = `dm-friends-${Date.now()}-${Math.round(Math.random() * 1e9)}.${VOICE_TYPES[type]}`;
+  await putObject(key, file.buffer, type);
+  return { key, durationMs: Math.min(durationMs, VOICE_POST_MAX_MS), peaks: cleanPeaks(meta.peaks) };
 }
 
 /** Small webp copies only. Re-encoding drops EXIF, and with it any GPS. */
@@ -351,17 +434,18 @@ const photoKeys = (photos: PostPhoto[] | null) =>
   (photos ?? []).flatMap((p) => [keyFromUploadUrl(p.url), keyFromUploadUrl(p.thumb)]).filter((k): k is string => !!k);
 export const dropPhotos = (photos: PostPhoto[] | null) => Promise.allSettled(photoKeys(photos).map((k) => deleteObject(k)));
 
-/** Every photo file a member has here, posts and cover, for account deletion. */
+/** Every file a member has here, posts (voice too) and cover, for account deletion. */
 export async function friendPhotoKeys(userId: string): Promise<string[]> {
-  const rows = await db.select({ photos: friendPosts.photos }).from(friendPosts).where(eq(friendPosts.authorId, userId));
+  const rows = await db.select({ photos: friendPosts.photos, voice: friendPosts.voice }).from(friendPosts).where(eq(friendPosts.authorId, userId));
   const [page] = await db.select({ cover: friendPages.cover }).from(friendPages).where(eq(friendPages.userId, userId));
-  return [...rows.flatMap((r) => photoKeys(r.photos)), ...photoKeys(page?.cover ? [page.cover] : null)];
+  return [...rows.flatMap((r) => [...photoKeys(r.photos), ...(r.voice ? [r.voice.key] : [])]), ...photoKeys(page?.cover ? [page.cover] : null)];
 }
 
 /** The post, its reactions, replies, votes and photos. `authorId` must be the writer. */
 export async function deletePost(postId: number, authorId: string): Promise<boolean> {
   const [p] = await db.delete(friendPosts).where(and(eq(friendPosts.id, postId), eq(friendPosts.authorId, authorId))).returning();
   if (p) void dropPhotos(p.photos);
+  if (p?.voice) void deleteObject(p.voice.key).catch(() => {});
   return !!p;
 }
 
@@ -382,6 +466,20 @@ export async function react(postId: number, userId: string, kind: unknown): Prom
   return (await views([p], v))[0];
 }
 
+/** Who reacted, friends first, for the people who can see the post. */
+export async function reactors(postId: number, userId: string): Promise<ReactorView[]> {
+  await friendsMember(userId);
+  const v = await viewer(userId);
+  const p = await visiblePost(postId, v);
+  const rows = await db.select({ id: friendPostReactions.userId, kind: friendPostReactions.kind }).from(friendPostReactions)
+    .innerJoin(profiles, eq(profiles.userId, friendPostReactions.userId))
+    .where(and(eq(friendPostReactions.postId, p.id), or(onFriends, eq(profiles.userId, userId)), v.blocked.size ? notInArray(friendPostReactions.userId, Array.from(v.blocked)) : undefined))
+    .orderBy(desc(friendPostReactions.createdAt)).limit(200);
+  const people = await friendPeople(rows.map((r) => r.id));
+  return rows.sort((a, b) => Number(v.friends.has(b.id)) - Number(v.friends.has(a.id)))
+    .flatMap((r) => (people.has(r.id) && isReaction(r.kind) ? [{ person: people.get(r.id)!, kind: r.kind }] : []));
+}
+
 /** One quiet row in the bell per post per day, never a push. */
 async function tellAboutReactions(p: FriendPost, latestId: string) {
   const [{ n }] = await db.select({ n: count() }).from(friendPostReactions)
@@ -389,7 +487,7 @@ async function tellAboutReactions(p: FriendPost, latestId: string) {
   const name = (await friendPeople([latestId])).get(latestId)?.name ?? "Someone";
   const others = Number(n) - 1;
   const title = others > 0 ? `${name} and ${others} other${others === 1 ? "" : "s"} reacted to your post` : `${name} reacted to your post`;
-  const body = p.body.slice(0, 120) || "Your photo on Friends";
+  const body = p.body.slice(0, 120) || (p.voice ? "Your voice post" : "Your photo on Friends");
   const url = `/friends/post/${p.id}`;
   const today = and(
     eq(twinNotifications.userId, p.authorId), eq(twinNotifications.type, "friend_reaction"), eq(twinNotifications.url, url),
@@ -410,7 +508,7 @@ export async function vote(postId: number, userId: string, choice: unknown): Pro
   return (await views([p], v))[0];
 }
 
-export async function comment(postId: number, userId: string, raw: unknown): Promise<FriendCommentView> {
+export async function comment(postId: number, userId: string, raw: unknown, to?: unknown): Promise<FriendCommentView> {
   await canSay(userId);
   const v = await viewer(userId);
   const p = await visiblePost(postId, v);
@@ -419,20 +517,27 @@ export async function comment(postId: number, userId: string, raw: unknown): Pro
   if (!body) throw new FriendsError(400, "Write something first.");
   if (body.length > COMMENT_MAX) throw new FriendsError(400, `Keep it under ${COMMENT_MAX} characters.`);
   refuseUnsafe(userId, body);
-  const [c] = await db.insert(friendPostComments).values({ postId: p.id, authorId: userId, body }).returning();
+  // Only someone already in this conversation, as far as I can see it.
+  let toUserId: string | null = null;
+  if (typeof to === "string" && to && to !== userId) {
+    const [there] = await db.select({ id: friendPostComments.id }).from(friendPostComments)
+      .where(and(eq(friendPostComments.postId, p.id), eq(friendPostComments.authorId, to), commentVisible(v))).limit(1);
+    if (there) toUserId = to;
+  }
+  const [c] = await db.insert(friendPostComments).values({ postId: p.id, authorId: userId, body, toUserId }).returning();
   safety.scanText({ senderId: userId, text: body, source: "friends", refId: p.id }).catch(() => {});
-  const author = personOr(await friendPeople([userId]), userId);
-  await tellAboutReply(p, author, body).catch((e) => console.error("[friends] reply note failed:", e));
-  return { id: c.id, author, body, createdAt: c.createdAt.toISOString(), isMine: true, canRemove: true };
+  const people = await friendPeople([userId, ...(toUserId ? [toUserId] : [])]);
+  await tellAboutReply(p, personOr(people, userId), body, toUserId).catch((e) => console.error("[friends] reply note failed:", e));
+  return commentView(c, p.authorId, userId, people);
 }
 
-/** The writer hears every reply; others in the conversation once a day per post. */
-async function tellAboutReply(p: FriendPost, from: FriendPerson, body: string) {
+/** The writer hears every reply, and so does the person it answers; others in the conversation once a day per post. */
+async function tellAboutReply(p: FriendPost, from: FriendPerson, body: string, to: string | null) {
   const url = `/friends/post/${p.id}`;
   const tag = `friend-post-${p.id}`;
   const preview = body.slice(0, 140);
   if (p.authorId !== from.userId) {
-    await notify(p.authorId, "friends", { type: "friend_reply", title: `${from.name} replied to your post`, body: preview, url, tag });
+    await notify(p.authorId, "friends", { type: "friend_reply", title: to === p.authorId ? `${from.name} replied to you` : `${from.name} replied to your post`, body: preview, url, tag });
   }
   const rows = await db.selectDistinct({ id: friendPostComments.authorId }).from(friendPostComments).where(eq(friendPostComments.postId, p.id));
   const others = rows.map((r) => r.id).filter((id) => id !== p.authorId && id !== from.userId);
@@ -443,6 +548,10 @@ async function tellAboutReply(p: FriendPost, from: FriendPerson, body: string) {
     if (cut.has(id)) continue;
     // Someone who has since blocked the writer can't open the post either.
     if (await storage.isBlocked(id, p.authorId) || await storage.isBlocked(p.authorId, id)) continue;
+    if (id === to) {
+      await notify(id, "friends", { type: "friend_reply", title: `${from.name} replied to you`, body: preview, url, tag });
+      continue;
+    }
     await notify(id, "friends", { type: "friend_reply", title: `${from.name} also replied`, body: preview, url, tag },
       { dedupeKey: `friend-reply-${p.id}-${id}-${harareDay()}` });
   }
@@ -502,10 +611,17 @@ export async function reportedContent(type: string, id: string, r: Report): Prom
   if (type === "friend_post") {
     const [p] = await db.select().from(friendPosts).where(eq(friendPosts.id, Number(id)));
     if (!p) return null;
-    return [p.body, p.pollOptions?.length ? `Poll: ${p.pollOptions.join(" / ")}` : "", ...p.photos.map((x) => x.url)].filter(Boolean).join("\n");
+    return [p.body, p.pollOptions?.length ? `Poll: ${p.pollOptions.join(" / ")}` : "", p.voice ? `Voice post, ${Math.round(p.voice.durationMs / 1000)} seconds` : "", ...p.photos.map((x) => x.url)].filter(Boolean).join("\n");
   }
   const [c] = await db.select({ body: friendPostComments.body }).from(friendPostComments).where(eq(friendPostComments.id, Number(id)));
   return c?.body ?? null;
+}
+
+/** A voice post by the person reported, or null when it isn't one. */
+export async function reportedVoice(postId: number, authorId: string): Promise<FriendPost | null> {
+  if (!Number.isInteger(postId)) return null;
+  const [p] = await db.select().from(friendPosts).where(and(eq(friendPosts.id, postId), eq(friendPosts.authorId, authorId)));
+  return p?.voice ? p : null;
 }
 
 /** The team removes it. False when it isn't that member's. */
@@ -543,6 +659,15 @@ export function friendsRoute(getUserId: (req: Request) => string | null | undefi
   };
 }
 
+/** The audio itself. The caller has checked this person may hear it. */
+export async function sendVoice(res: Response, p: FriendPost) {
+  const audio = p.voice && await getObjectBuffer(p.voice.key);
+  if (!audio) throw new FriendsError(404, "That recording isn't here any more.");
+  const ext = p.voice!.key.split(".").pop();
+  res.setHeader("Cache-Control", "private, max-age=86400");
+  res.type(Object.entries(VOICE_TYPES).find(([, e]) => e === ext)?.[0] ?? "application/octet-stream").send(audio);
+}
+
 const parse = (v: unknown): unknown => {
   if (typeof v !== "string" || !v) return null;
   try { return JSON.parse(v); } catch { return v; }
@@ -562,25 +687,40 @@ export function registerFriendFeedRoutes(app: Express, getUserId: (req: Request)
     }));
   }));
   app.get("/api/friends/posts/:id", route(async (req, res, userId) => res.json(await onePost(id(req), userId))));
-  app.post("/api/friends/posts", upload.array("photos", POST_PHOTOS_MAX), route(async (req, res, userId) => {
-    const files = (req.files ?? []) as Express.Multer.File[];
-    const input: NewPost = { body: req.body?.body, audience: req.body?.audience, poll: parse(req.body?.poll), aboutToday: req.body?.aboutToday === "true" };
-    await checkNewPost(userId, input, files.length);
+  app.get("/api/friends/posts/:id/reactions", route(async (req, res, userId) => res.json(await reactors(id(req), userId))));
+  app.get("/api/friends/posts/:id/voice", route(async (req, res, userId) => {
+    await friendsMember(userId);
+    await sendVoice(res, await visiblePost(id(req), await viewer(userId)));
+  }));
+  const files = uploadPost.fields([{ name: "photos", maxCount: POST_PHOTOS_MAX }, { name: "voice", maxCount: 1 }]);
+  app.post("/api/friends/posts", files, route(async (req, res, userId) => {
+    const sent = (req.files ?? {}) as Record<string, Express.Multer.File[] | undefined>;
+    const pics = sent.photos ?? [];
+    const recording = sent.voice?.[0];
+    const input: NewPost = {
+      body: req.body?.body, audience: req.body?.audience, poll: parse(req.body?.poll),
+      aboutToday: req.body?.aboutToday === "true", theme: req.body?.theme,
+    };
+    await checkNewPost(userId, input, pics.length, !!recording);
     const photos: PostPhoto[] = [];
+    let voice: NewPost["voice"] = null;
     try {
-      for (const f of files) photos.push(await storePhoto(f));
-      res.status(201).json(await createPost(userId, { ...input, photos }));
+      if (recording) voice = await storeVoice(recording, { durationMs: req.body?.durationMs, peaks: parse(req.body?.peaks) });
+      for (const f of pics) photos.push(await storePhoto(f));
+      res.status(201).json(await createPost(userId, { ...input, photos, voice }));
     } catch (e) {
       void dropPhotos(photos);
+      if (voice) void deleteObject(voice.key).catch(() => {});
       throw e;
     }
   }));
+  app.patch("/api/friends/posts/:id", route(async (req, res, userId) => res.json(await editPost(id(req), userId, req.body?.body))));
   app.delete("/api/friends/posts/:id", route(async (req, res, userId) => {
     if (!(await deletePost(id(req), userId))) throw new FriendsError(404, "That post isn't here any more.");
     res.json({ ok: true });
   }));
   app.put("/api/friends/posts/:id/reaction", route(async (req, res, userId) => res.json(await react(id(req), userId, req.body?.kind ?? null))));
   app.post("/api/friends/posts/:id/vote", route(async (req, res, userId) => res.json(await vote(id(req), userId, req.body?.choice))));
-  app.post("/api/friends/posts/:id/comments", route(async (req, res, userId) => res.status(201).json(await comment(id(req), userId, req.body?.body))));
+  app.post("/api/friends/posts/:id/comments", route(async (req, res, userId) => res.status(201).json(await comment(id(req), userId, req.body?.body, req.body?.to))));
   app.delete("/api/friends/comments/:id", route(async (req, res, userId) => { await deleteComment(id(req), userId); res.json({ ok: true }); }));
 }

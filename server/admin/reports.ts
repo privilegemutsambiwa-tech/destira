@@ -20,7 +20,7 @@ import {
   type ReportStatus,
 } from "@shared/admin";
 import { scrubReply } from "../disclosure";
-import { isFriendEvidence, removeReported, reportedContent, unhideReported } from "../friends/feed";
+import { isFriendEvidence, removeReported, reportedContent, reportedVoice, sendVoice, unhideReported } from "../friends/feed";
 
 async function subjectDisplay(userId: string) {
   const [p] = await db.select({ displayName: profiles.displayName }).from(profiles).where(eq(profiles.userId, userId));
@@ -108,6 +108,23 @@ export function registerAdminReportRoutes(app: Express) {
     }
   });
 
+  // A reported voice post, played from the report that cites it: only while
+  // that report is open, like the rest of its evidence.
+  adminRoute(app, "get", "/api/admin/reports/:id/voice/:postId", "support", async (req, res) => {
+    const id = Number(req.params.id);
+    const [r] = Number.isInteger(id) ? await db.select().from(reports).where(eq(reports.id, id)) : [];
+    const cited = r && ["open", "investigating"].includes(r.status) && Array.isArray(r.evidence)
+      && r.evidence.some((e: any) => e.type === "friend_post" && String(e.id) === req.params.postId);
+    const post = cited ? await reportedVoice(Number(req.params.postId), r.subjectId) : null;
+    if (!post) return res.sendStatus(404);
+    await auditAdmin(req, (req as any).admin.userId, "report.evidence_view", { targetType: "report", targetId: id, details: { voicePost: post.id } });
+    try {
+      await sendVoice(res, post);
+    } catch {
+      res.sendStatus(404);
+    }
+  });
+
   adminRoute(app, "get", "/api/admin/reports/:id", "support", async (req, res) => {
     const id = Number(req.params.id);
     try {
@@ -118,11 +135,12 @@ export function registerAdminReportRoutes(app: Express) {
 
       // Evidence: only while open/investigating (time-boxed), only the cited
       // ids, scrubbed the same way an outgoing twin reply is.
-      let evidence: Array<{ type: string; id: string; content: string | null }> = [];
+      let evidence: Array<{ type: string; id: string; content: string | null; voice?: boolean }> = [];
       const canViewEvidence = r.status === "open" || r.status === "investigating";
       if (canViewEvidence && Array.isArray(r.evidence) && r.evidence.length) {
         for (const item of r.evidence.slice(0, 20)) {
           let content: string | null = null;
+          let voice = false;
           try {
             if (item.type === "direct_message") {
               const [m] = await db.select().from(directMessages).where(eq(directMessages.id, Number(item.id)));
@@ -138,11 +156,12 @@ export function registerAdminReportRoutes(app: Express) {
               if (ev) content = ev.title;
             } else if (isFriendEvidence(item.type)) {
               content = await reportedContent(item.type, item.id, r);
+              voice = item.type === "friend_post" && !!(await reportedVoice(Number(item.id), r.subjectId));
             }
           } catch {
             content = null;
           }
-          evidence.push({ type: item.type, id: item.id, content });
+          evidence.push({ type: item.type, id: item.id, content, voice });
         }
         await auditAdmin(req, (req as any).admin.userId, "report.evidence_view", {
           targetType: "report",

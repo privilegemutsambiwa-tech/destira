@@ -124,6 +124,7 @@ export default function AdminReportDetail({ id }: { id: string }) {
             <div key={i} style={{ padding: "8px 0", borderTop: i > 0 ? `1px solid ${LINE}` : undefined }}>
               <div style={{ ...LABEL, fontSize: 9.5 }}>{ev.type} #{ev.id}</div>
               <p style={{ fontSize: 13, color: TEXT, marginTop: 3 }}>{ev.content ?? "(not available)"}</p>
+              {ev.voice && <audio controls preload="none" src={`/api/admin/reports/${report.id}/voice/${ev.id}`} style={{ marginTop: 6, width: "100%" }} />}
             </div>
           ))
         )}

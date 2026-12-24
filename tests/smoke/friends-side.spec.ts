@@ -100,8 +100,23 @@ test("post, react, reply, report", async ({ browser, baseURL }) => {
     await other.getByTestId("button-send-reply").click();
     await expect(other.locator('[data-testid^="friend-reply-"]')).toHaveCount(1);
 
+    // Her reply shows under the post; he answers there, and the post opens from it.
+    await page.reload();
+    const top = page.getByTestId(`top-reply-${id}`);
+    await expect(top).toContainText("Amapiano all the way");
     await page.getByTestId(`post-replies-${id}`).click();
-    await expect(page.getByText("Amapiano all the way")).toBeVisible();
+    await page.getByTestId("input-reply").fill("You're wrong but okay");
+    await page.getByTestId("button-send-reply").click();
+    await expect(top).toContainText("You're wrong but okay");
+    await page.getByTestId(`post-reacted-${id}`).click();
+    await expect(page.getByTestId("sheet-reactors")).toContainText("Chipo");
+    await page.keyboard.press("Escape");
+    await page.getByTestId(`all-replies-${id}`).click();
+    await page.locator('[data-testid^="button-answer-"]').click();
+    await expect(page.getByTestId("replying-to")).toContainText("Chipo");
+    await page.getByTestId("input-reply").fill("Name one song");
+    await page.getByTestId("button-send-reply").click();
+    await expect(page.locator('[data-testid^="friend-reply-"]').last()).toContainText("Chipo, Name one song");
 
     await other.getByTestId(`post-more-${id}`).click();
     await other.getByTestId("button-report").click();
@@ -210,6 +225,43 @@ test("a Friends page of your own", async ({ browser, baseURL }) => {
     await expect(page.getByTestId(`waved-${her}`)).toContainText("Ask me about: The time I got lost in Nyanga");
     await page.getByTestId(`button-pass-${her}`).click();
     await expect(page.getByTestId(`waved-${her}`)).toHaveCount(0);
+  } finally {
+    for (const c of [mine, hers]) { await c.request.delete("/api/account", { data: { confirmation: "DELETE" } }).catch(() => {}); await c.close(); }
+  }
+});
+
+test("a voice post, heard before it goes up, then a second thought", async ({ browser, baseURL }) => {
+  const mine = await phone(browser, baseURL);
+  const hers = await phone(browser, baseURL);
+  try {
+    await join(mine.request, "Farai", "both");
+    await join(hers.request, "Tsitsi", "friends");
+    const page = await mine.newPage();
+    await page.goto("/friends");
+    await page.getByTestId("button-post-voice").click();
+    await expect(page.getByTestId("voice-recording")).toBeVisible();
+    await page.waitForTimeout(1500);
+    await page.getByTestId("button-stop-voice").click();
+    await expect(page.getByTestId("voice-draft")).toBeVisible();
+    await page.getByTestId("input-post").fill(`My cousin's wedding ${stamp}`);
+    await page.getByTestId("button-publish").click();
+    const card = page.locator('[data-testid^="friend-post-"]').filter({ hasText: `wedding ${stamp}` });
+    await expect(card).toContainText("First post");
+    const id = (await card.getAttribute("data-testid"))!.replace("friend-post-", "");
+
+    const other = await hers.newPage();
+    await other.goto("/friends");
+    const audio = other.waitForResponse((r) => r.url().endsWith(`/posts/${id}/voice`));
+    await other.getByTestId(`friend-post-${id}`).getByTestId("button-play-voice").click();
+    expect((await audio).status()).toBe(200);
+    await expect(other.getByTestId(`friend-post-${id}`).getByRole("button", { name: "Pause" })).toBeVisible();
+
+    await page.getByTestId(`post-more-${id}`).click();
+    await page.getByTestId("button-edit-post").click();
+    await page.getByTestId("input-edit-post").fill(`My cousin's lobola ${stamp}`);
+    await page.getByTestId("button-save-post").click();
+    await expect(page.getByTestId(`friend-post-${id}`)).toContainText("Edited");
+    await expect(page.getByTestId(`friend-post-${id}`)).toContainText("lobola");
   } finally {
     for (const c of [mine, hers]) { await c.request.delete("/api/account", { data: { confirmation: "DELETE" } }).catch(() => {}); await c.close(); }
   }
