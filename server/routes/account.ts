@@ -4,7 +4,10 @@ import type { Express } from "express";
 import { recordRoomReport } from "../room-safety";
 import { friendPhotoKeys, hideIfReported } from "../friends/feed";
 import { storage } from "../storage";
-import { authStorage, hashPassword, verifyPassword } from "../replit_integrations/auth";
+import { authStorage, hashPassword, verifyPassword, PASSWORD_MAX } from "../replit_integrations/auth";
+import { dropResetLinks } from "../email-proof";
+import { endMemberSessions } from "../member-sessions";
+import { sendViaResend, resendConfigured } from "../email/resend";
 import { db } from "../db";
 import { eq, and } from "drizzle-orm";
 import { twinMemory as twinMemoryTable, twinMemoryFacts, twinMemorySummary } from "@shared/schema";
@@ -19,6 +22,19 @@ import { REPORT_CATEGORIES, FEEDBACK_CATEGORIES } from "@shared/admin";
 import { reports as reportsTable, feedback as feedbackTable } from "@shared/schema";
 import { upload, getUserId } from "./shared";
 import { validateAgePreferences } from "./profiles";
+
+// Guessing the current password from a phone left unlocked.
+const passwordTries = new Map<string, { n: number; since: number }>();
+function tooManyPasswordTries(userId: string): boolean {
+  const now = Date.now();
+  const t = passwordTries.get(userId);
+  if (!t || now - t.since > 15 * 60e3) {
+    if (passwordTries.size > 5_000) passwordTries.clear();
+    passwordTries.set(userId, { n: 1, since: now });
+    return false;
+  }
+  return ++t.n > 10;
+}
 
 export function registerAccountRoutes(app: Express) {
   // ============ PLANS ============
@@ -286,6 +302,7 @@ export function registerAccountRoutes(app: Express) {
     if (!userId) return res.sendStatus(401);
     try {
       const { currentPassword, newPassword } = req.body;
+      if (tooManyPasswordTries(userId)) return res.status(429).json({ message: "Too many tries. Wait a few minutes and try again." });
       if (!currentPassword || !newPassword) {
         return res.status(400).json({ message: "Current and new password are required" });
       }
@@ -294,6 +311,9 @@ export function registerAccountRoutes(app: Express) {
       }
       if (newPassword.length < 8) {
         return res.status(400).json({ message: "New password must be at least 8 characters" });
+      }
+      if (newPassword.length > PASSWORD_MAX) {
+        return res.status(400).json({ message: `Keep your password under ${PASSWORD_MAX} characters` });
       }
       const user = await authStorage.getUser(userId);
       if (!user) return res.status(404).json({ message: "Account not found" });
@@ -305,6 +325,9 @@ export function registerAccountRoutes(app: Express) {
       }
       const newHash = await hashPassword(newPassword);
       await authStorage.updateUser(userId, { passwordHash: newHash });
+      // This phone stays signed in; anyone else who was, isn't any more.
+      await dropResetLinks(userId);
+      await endMemberSessions(userId, req.sessionID);
       res.json({ success: true, message: "Password updated successfully" });
     } catch (err) {
       console.error("Change password error:", err);
@@ -320,6 +343,7 @@ export function registerAccountRoutes(app: Express) {
     if (!userId) return res.sendStatus(401);
     try {
       const { newEmail, currentPassword } = req.body;
+      if (tooManyPasswordTries(userId)) return res.status(429).json({ message: "Too many tries. Wait a few minutes and try again." });
       if (typeof newEmail !== "string" || typeof currentPassword !== "string" || !currentPassword) {
         return res.status(400).json({ message: "New email and current password are required" });
       }
@@ -338,6 +362,16 @@ export function registerAccountRoutes(app: Express) {
         return res.status(409).json({ message: "That email is already in use" });
       }
       const updated = await authStorage.updateUser(userId, { email: normalizedEmail });
+      await dropResetLinks(userId);
+      await endMemberSessions(userId, req.sessionID);
+      // The old address hears about it, in case it wasn't them.
+      if (user.email && user.email !== normalizedEmail && resendConfigured()) {
+        sendViaResend({
+          to: user.email,
+          subject: "Your Destira email was changed",
+          text: "The email address on your Destira account was just changed, so this address no longer signs in to it.\n\nIf that was you, there's nothing to do. If it wasn't, reply to this email and we'll help you get your account back.",
+        }).catch((e) => console.error("[change-email] notice failed:", e));
+      }
       res.json({ success: true, email: updated.email });
     } catch (err: any) {
       if (err?.code === "23505") {

@@ -4,7 +4,11 @@ import type { Express } from "express";
 import { announceJoin } from "../room-welcome";
 import { storage } from "../storage";
 import { and } from "drizzle-orm";
-import { putObject, generateFilename } from "../storage/objectStorage";
+import { BadPictureError, storePicture } from "../uploads";
+import { cantEnter, mayAdd, roomDetails, typedText } from "../room-access";
+import { denyIfFiltered } from "../room-safety";
+import { denyIfCantPost } from "../lounge-moderation";
+import * as safety from "../safety";
 import * as gate from "../gate";
 import { upload, getUserId, requireGroupMessageAccess } from "./shared";
 
@@ -14,11 +18,17 @@ export function registerGroupExtrasRoutes(app: Express) {
     const userId = getUserId(req);
     if (!userId) return res.sendStatus(401);
     const groupId = parseInt(req.params.id);
-    const { question, options, allowMultiple } = req.body;
+    const allowMultiple = req.body?.allowMultiple;
+    const question = typedText(req.body?.question, 300);
+    const options = Array.isArray(req.body?.options) ? req.body.options.slice(0, 13).map((o: unknown) => typedText(o, 120)).filter((o: string | null): o is string => !!o) : [];
     try {
       const member = await storage.getGroupMember(groupId, userId);
       if (!member) return res.status(403).json({ message: "Must join group first" });
-      if (!question || !options || options.length < 2 || options.length > 12) {
+      const room = await storage.getGroup(groupId);
+      if (await denyIfCantPost(res, room, member)) return;
+      if (await denyIfFiltered(res, groupId, member, [question, ...options].join("\n"))) return;
+      if (await safety.blockIfHeld(res, userId)) return;
+      if (!question || options.length < 2 || options.length > 12) {
         return res.status(400).json({ message: "Poll needs a question and 2-12 options" });
       }
       const result = await storage.createPoll(groupId, userId, question, options, !!allowMultiple);
@@ -59,13 +69,14 @@ export function registerGroupExtrasRoutes(app: Express) {
   app.post("/api/polls/:pollId/vote", async (req, res) => {
     const userId = getUserId(req);
     if (!userId) return res.sendStatus(401);
-    const { optionId } = req.body;
+    const optionId = Number(req.body?.optionId);
     try {
       const pollId = parseInt(req.params.pollId);
       const poll = await storage.getPoll(pollId);
       if (!poll) return res.status(404).json({ message: "Poll not found" });
       const member = await storage.getGroupMember(poll.poll.groupId, userId);
       if (!member) return res.status(403).json({ message: "Not authorized" });
+      if (!poll.options.some((o) => o.id === optionId)) return res.status(400).json({ message: "That isn't one of the choices." });
       const vote = await storage.votePoll(pollId, optionId, userId);
       res.status(201).json(vote);
     } catch (e) {
@@ -88,7 +99,9 @@ export function registerGroupExtrasRoutes(app: Express) {
   app.post("/api/messages/:messageId/reactions", async (req, res) => {
     const userId = getUserId(req);
     if (!userId) return res.sendStatus(401);
-    const { reaction } = req.body;
+    // One emoji (some are several characters long), not a message.
+    const reaction = typeof req.body?.reaction === "string" ? req.body.reaction.trim() : "";
+    if (!reaction || reaction.length > 16) return res.status(400).json({ message: "Pick a reaction." });
     try {
       const access = await requireGroupMessageAccess(parseInt(req.params.messageId), userId);
       if (!access.ok) return res.status(access.status).json(access.body);
@@ -137,12 +150,11 @@ export function registerGroupExtrasRoutes(app: Express) {
         return res.status(403).json({ message: "Not authorized" });
       }
       if (!req.file) return res.status(400).json({ message: "No image provided" });
-      const filename = generateFilename(req.file.originalname);
-      await putObject(filename, req.file.buffer, req.file.mimetype);
-      const url = `/uploads/${filename}`;
+      const { url } = await storePicture(userId, req.file.buffer);
       await storage.updateGroup(groupId, { groupPhotoUrl: url });
       res.json({ url });
     } catch (e) {
+      if (e instanceof BadPictureError) return res.status(e.status).json({ message: e.message });
       res.status(500).json({ message: "Failed to upload group photo" });
     }
   });
@@ -158,12 +170,11 @@ export function registerGroupExtrasRoutes(app: Express) {
         return res.status(403).json({ message: "Not authorized" });
       }
       if (!req.file) return res.status(400).json({ message: "No image provided" });
-      const filename = generateFilename(req.file.originalname);
-      await putObject(filename, req.file.buffer, req.file.mimetype);
-      const url = `/uploads/${filename}`;
+      const { url } = await storePicture(userId, req.file.buffer);
       await storage.updateGroup(groupId, { iconUrl: url });
       res.json({ url });
     } catch (e) {
+      if (e instanceof BadPictureError) return res.status(e.status).json({ message: e.message });
       res.status(500).json({ message: "Failed to upload group icon" });
     }
   });
@@ -179,12 +190,11 @@ export function registerGroupExtrasRoutes(app: Express) {
         return res.status(403).json({ message: "Not authorized" });
       }
       if (!req.file) return res.status(400).json({ message: "No image provided" });
-      const filename = generateFilename(req.file.originalname);
-      await putObject(filename, req.file.buffer, req.file.mimetype);
-      const url = `/uploads/${filename}`;
+      const { url } = await storePicture(userId, req.file.buffer);
       await storage.updateGroup(groupId, { bannerUrl: url });
       res.json({ url });
     } catch (e) {
+      if (e instanceof BadPictureError) return res.status(e.status).json({ message: e.message });
       res.status(500).json({ message: "Failed to upload group banner" });
     }
   });
@@ -211,7 +221,7 @@ export function registerGroupExtrasRoutes(app: Express) {
     if (!userId) return res.sendStatus(401);
     const groupId = parseInt(req.params.id);
     const { targetUserId } = req.body;
-    if (!targetUserId) return res.status(400).json({ message: "targetUserId required" });
+    if (typeof targetUserId !== "string" || !targetUserId) return res.status(400).json({ message: "targetUserId required" });
     try {
       const requester = await storage.getGroupMember(groupId, userId);
       if (!requester) return res.status(403).json({ message: "Not a member" });
@@ -219,6 +229,11 @@ export function registerGroupExtrasRoutes(app: Express) {
       if (!group) return res.status(404).json({ message: "Group not found" });
       if (!group.canMembersAddOthers && requester.role === "member") {
         return res.status(403).json({ message: "Only admins can add members" });
+      }
+      const full = cantEnter(group, (await storage.getGroupMembers(groupId)).length);
+      if (full) return res.status(409).json({ message: full });
+      if (!(await mayAdd(userId, targetUserId)) || !(await storage.getProfile(targetUserId))) {
+        return res.status(403).json({ message: "You can't add this person." });
       }
       const alreadyMember = await storage.isGroupMember(groupId, targetUserId);
       if (alreadyMember) return res.status(409).json({ message: "Already a member" });
@@ -255,7 +270,7 @@ export function registerGroupExtrasRoutes(app: Express) {
         !m.deletedForEveryone && !m.isDeletedByAdmin &&
         m.content.toLowerCase().includes(query)
       ).slice(-50);
-      res.json(results);
+      res.json(results.map((m) => ({ ...m, originalContent: null, mediaKey: null })));
     } catch (e) {
       res.status(500).json({ message: "Failed to search messages" });
     }
@@ -285,7 +300,7 @@ export function registerGroupExtrasRoutes(app: Express) {
       if (!member || (member.role !== "owner" && member.role !== "admin")) {
         return res.status(403).json({ message: "Only admins can edit group settings" });
       }
-      const updated = await storage.updateGroup(groupId, req.body);
+      const updated = await storage.updateGroup(groupId, roomDetails(req.body));
       res.json(updated);
     } catch (e) {
       res.status(500).json({ message: "Failed to update group" });

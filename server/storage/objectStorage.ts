@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 
@@ -117,9 +118,10 @@ export async function getSignedUrl(key: string, expiresInSeconds = 3600): Promis
 }
 
 export function generateFilename(originalname: string, fallbackExt = ".jpg"): string {
-  const uniqueSuffix = Date.now() + "-" + Math.round(Math.random() * 1e9);
-  const ext = path.extname(originalname) || fallbackExt;
-  return `${uniqueSuffix}${ext}`;
+  const uniqueSuffix = Date.now() + "-" + crypto.randomBytes(12).toString("hex");
+  // The sender names the file, so only an ending we know is kept.
+  const sent = path.extname(originalname).toLowerCase();
+  return `${uniqueSuffix}${sent in EXT_CONTENT_TYPES ? sent : fallbackExt}`;
 }
 
 const EXT_CONTENT_TYPES: Record<string, string> = {

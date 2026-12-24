@@ -1,6 +1,6 @@
 import { users, passwordResetTokens, type User, type UpsertUser, type PasswordResetToken } from "@shared/models/auth";
 import { db } from "../../db";
-import { eq } from "drizzle-orm";
+import { and, eq, gt, isNull } from "drizzle-orm";
 
 // Interface for auth storage operations
 // (IMPORTANT) These user operations are mandatory for Replit Auth.
@@ -11,8 +11,7 @@ export interface IAuthStorage {
   updateUser(id: string, data: Partial<UpsertUser>): Promise<User>;
   upsertUser(user: UpsertUser): Promise<User>;
   createPasswordResetToken(userId: string, tokenHash: string, expiresAt: Date): Promise<PasswordResetToken>;
-  getPasswordResetTokenByHash(tokenHash: string): Promise<PasswordResetToken | undefined>;
-  markPasswordResetTokenUsed(id: string): Promise<void>;
+  usePasswordResetToken(tokenHash: string): Promise<PasswordResetToken | undefined>;
 }
 
 class AuthStorage implements IAuthStorage {
@@ -62,13 +61,14 @@ class AuthStorage implements IAuthStorage {
     return row;
   }
 
-  async getPasswordResetTokenByHash(tokenHash: string): Promise<PasswordResetToken | undefined> {
-    const [row] = await db.select().from(passwordResetTokens).where(eq(passwordResetTokens.tokenHash, tokenHash));
+  // In one step, so two requests with the same link can't both use it.
+  async usePasswordResetToken(tokenHash: string): Promise<PasswordResetToken | undefined> {
+    const [row] = await db
+      .update(passwordResetTokens)
+      .set({ usedAt: new Date() })
+      .where(and(eq(passwordResetTokens.tokenHash, tokenHash), isNull(passwordResetTokens.usedAt), gt(passwordResetTokens.expiresAt, new Date())))
+      .returning();
     return row;
-  }
-
-  async markPasswordResetTokenUsed(id: string): Promise<void> {
-    await db.update(passwordResetTokens).set({ usedAt: new Date() }).where(eq(passwordResetTokens.id, id));
   }
 }
 

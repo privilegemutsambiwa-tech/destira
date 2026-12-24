@@ -6,14 +6,43 @@ import { z } from "zod";
 import { completeText, streamText } from "../ai";
 import { cannedAboutMe, cannedAiSummary, cannedReplies } from "../ai-fallbacks";
 import { and } from "drizzle-orm";
-import { profiles } from "@shared/schema";
+import { profiles, type TwinProfileStructured } from "@shared/schema";
 import * as onboarding from "../onboarding";
+import { denyIfBlocked } from "../member-access";
 import * as gate from "../gate";
 import * as disclosure from "../disclosure";
 import { openerFacts, fallbackOpeners } from "../openers";
 import { normalizeDisclosure, DISCLOSURE_CATEGORY_KEYS, DISCLOSURE_STATES, DIRECTIVE_MAX } from "@shared/disclosure";
 import { checkAIRateLimit, getUserId } from "./shared";
 import { PRIVACY_GUARDRAIL, buildTwinSystemPrompt, detectPII, extractMemoryAfterChat } from "./interviews";
+
+// What a member may write about themselves into their own twin. Each is a short
+// phrase or a short list; anything else sent along is dropped, the owner of
+// the twin above all.
+const TRAIT_TEXT = ["relationshipGoals", "boundaries", "humorStyle", "communicationStyle", "attachmentStyle"] as const;
+const TRAIT_LISTS = ["topValues", "interests", "lifestylePatterns", "desiredPartnerTraits"] as const;
+export function twinTraits(body: unknown): Partial<TwinProfileStructured> {
+  const b = (body ?? {}) as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const k of TRAIT_TEXT) if (typeof b[k] === "string") out[k] = b[k].trim().slice(0, 500) || null;
+  for (const k of TRAIT_LISTS) {
+    if (Array.isArray(b[k])) out[k] = b[k].filter((v: unknown): v is string => typeof v === "string" && !!v.trim()).slice(0, 20).map((v) => v.trim().slice(0, 100));
+  }
+  return out as Partial<TwinProfileStructured>;
+}
+
+// The tone goes into the twin's own instructions, so each part is one word.
+function twinTone(body: unknown): Record<string, string> {
+  const b = (body ?? {}) as Record<string, unknown>;
+  const out: Record<string, string> = {};
+  for (const k of ["tone_style", "verbosity_level", "emoji_usage", "formality_level"]) {
+    if (typeof b[k] === "string" && /^[a-zA-Z _-]{1,30}$/.test(b[k])) out[k] = b[k];
+  }
+  return out;
+}
+
+/** The longest message a member can send a twin. */
+export const TWIN_MESSAGE_MAX = 2000;
 
 const openerCache = new Map<string, { options: string[]; until: number }>();
 
@@ -41,6 +70,7 @@ export function registerTwinRoutes(app: Express) {
         storage.getInterviewBetween(userId, otherId),
         storage.getInterestsForUsers([userId, otherId]),
       ]);
+      if (await denyIfBlocked(res, match)) return;
       const recent = msgs.filter((m: any) => !m.unsentAt).slice(-12).map((m: any) => ({ from: m.senderId === userId ? "me" : "them", text: String(m.content).slice(0, 500) }));
       let twinNotes: string[] = [];
       if (interview?.summary) {
@@ -106,7 +136,10 @@ export function registerTwinRoutes(app: Express) {
     const userId = getUserId(req);
     if (!userId) return res.sendStatus(401);
     if (!checkAIRateLimit(userId)) return res.status(429).json({ message: "Too many requests. Please wait a moment." });
-    const { message, stream: useStream } = req.body;
+    const useStream = !!req.body?.stream;
+    const message = typeof req.body?.message === "string" ? req.body.message.trim() : "";
+    if (!message) return res.status(400).json({ message: "Say something first" });
+    if (message.length > TWIN_MESSAGE_MAX) return res.status(400).json({ message: "That message is too long" });
     try {
       // No gate on profile/twinPersona/onboarding completeness — buildTwinSystemPrompt
       // fills in sensible defaults and steers the twin to get to know the user
@@ -195,8 +228,8 @@ export function registerTwinRoutes(app: Express) {
     if (!userId) return res.sendStatus(401);
     if (!checkAIRateLimit(userId)) return res.status(429).json({ message: "Too many requests. Please wait a moment." });
     const schema = z.object({
-      userMessage: z.string(),
-      assistantMessage: z.string().optional(),
+      userMessage: z.string().max(TWIN_MESSAGE_MAX),
+      assistantMessage: z.string().max(TWIN_MESSAGE_MAX * 2).optional(),
       incrementCount: z.number().int().min(0).max(5).optional(),
     });
     const parsed = schema.safeParse(req.body);
@@ -240,7 +273,8 @@ export function registerTwinRoutes(app: Express) {
   app.put("/api/twin/training-opt-out", async (req, res) => {
     const userId = getUserId(req);
     if (!userId) return res.sendStatus(401);
-    const { useForTraining } = req.body;
+    const useForTraining = req.body?.useForTraining;
+    if (typeof useForTraining !== "boolean") return res.status(400).json({ message: "Choose on or off" });
     try {
       await storage.updateTwinTrainingOptOut(userId, useForTraining);
       res.json({ success: true });
@@ -264,7 +298,7 @@ export function registerTwinRoutes(app: Express) {
     const userId = getUserId(req);
     if (!userId) return res.sendStatus(401);
     try {
-      const updated = await storage.upsertTwinProfileStructured(userId, req.body);
+      const updated = await storage.upsertTwinProfileStructured(userId, twinTraits(req.body));
       res.json(updated);
     } catch (e) {
       res.status(500).json({ message: "Failed to update structured profile" });
@@ -286,7 +320,7 @@ export function registerTwinRoutes(app: Express) {
     const userId = getUserId(req);
     if (!userId) return res.sendStatus(401);
     try {
-      const updated = await storage.upsertTwinProfileStructured(userId, { twinToneProfile: req.body });
+      const updated = await storage.upsertTwinProfileStructured(userId, { twinToneProfile: twinTone(req.body) });
       res.json(updated.twinToneProfile);
     } catch (e) {
       res.status(500).json({ message: "Failed to update tone profile" });

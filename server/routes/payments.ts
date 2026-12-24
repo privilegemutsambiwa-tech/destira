@@ -15,6 +15,7 @@ import { isCrownPeriod } from "@shared/crown";
 import { tierRank } from "@shared/entitlements";
 import * as emailTemplates from "../email/templates";
 import { getUserId } from "./shared";
+import { emailIsProven } from "../email-proof";
 
 export function registerPaymentsRoutes(app: Express) {
   app.get("/api/subscription", async (req, res) => {
@@ -47,7 +48,12 @@ export function registerPaymentsRoutes(app: Express) {
   // phone number itself (Paynow's direct USSD push) or skip straight to a
   // hosted redirect (NardoPay's own picker) before ever calling initiate.
   app.get("/api/payments/config", async (req, res) => {
-    const { name } = payments.providerFor("ecocash");
+    let name = "";
+    try {
+      ({ name } = payments.providerFor("ecocash"));
+    } catch {
+      /* no gateway set up on this server */
+    }
     const walletProvider = name.startsWith("nardopay") ? "nardopay" : name.startsWith("paynow") ? "paynow" : "mock";
     res.json({ walletProvider });
   });
@@ -79,11 +85,9 @@ export function registerPaymentsRoutes(app: Express) {
         return res.status(409).json({ message: `You're on a bigger plan until ${day}, and it already includes everything on this one. You can move to it after that.` });
       }
     }
-    // NardoPay's hosted link takes the wallet number on its own page, not
-    // ours — the phone requirement only applies to Paynow's direct USSD push.
+    // Paynow pushes the PIN prompt to this number.
     const walletMethod = method === "ecocash" || method === "onemoney" || method === "innbucks";
-    const handledByNardoPay = walletMethod && payments.providerFor(method).name.startsWith("nardopay");
-    if (walletMethod && !handledByNardoPay && !/^0?7\d{8}$/.test((phone || "").replace(/\D/g, ""))) {
+    if (walletMethod && !/^0?7\d{8}$/.test((phone || "").replace(/\D/g, ""))) {
       return res.status(400).json({ message: "Enter the wallet number as 07XX XXX XXX." });
     }
     try {
@@ -111,8 +115,9 @@ export function registerPaymentsRoutes(app: Express) {
     const id = parseInt(req.params.id, 10);
     if (Number.isNaN(id)) return res.status(400).json({ message: "Invalid id" });
     try {
-      const row = await payments.refreshPayment(id);
-      if (!row || row.userId !== userId) return res.status(404).json({ message: "Not found" });
+      const mine = await payments.paymentOwner(id);
+      const row = mine === userId ? await payments.refreshPayment(id) : null;
+      if (!row) return res.status(404).json({ message: "Not found" });
       res.json({
         id: row.id,
         status: row.status,
@@ -136,13 +141,14 @@ export function registerPaymentsRoutes(app: Express) {
   // the client — is what activates a plan.
   app.post("/api/payments/webhook/paynow", async (req, res) => {
     try {
-      const parsed = payments.paynowWebhookProvider().handleWebhook((req.body || {}) as Record<string, string>);
+      const gateway = payments.paynowWebhookProvider();
+      const parsed = gateway.handleWebhook((req.body || {}) as Record<string, string>);
       if (!parsed) {
         emailTemplates.alertWebhookSignatureFailure({ provider: "paynow" }).catch(() => {});
         return res.status(400).send("bad signature");
       }
       if (parsed.status === "paid") {
-        await payments.activateFromPayment(Number(parsed.reference));
+        await payments.confirmFromWebhook(gateway, parsed.reference, parsed.settledCents);
       }
       res.status(200).send("ok");
     } catch (e) {
@@ -156,15 +162,14 @@ export function registerPaymentsRoutes(app: Express) {
   // a plan.
   app.post("/api/payments/webhook/nardopay", async (req, res) => {
     try {
-      const parsed = payments
-        .nardopayWebhookProvider()
-        .handleWebhook(req.body, req.headers as Record<string, string | string[] | undefined>);
+      const gateway = payments.nardopayWebhookProvider();
+      const parsed = gateway.handleWebhook(req.body, req.headers as Record<string, string | string[] | undefined>);
       if (!parsed) {
         emailTemplates.alertWebhookSignatureFailure({ provider: "nardopay" }).catch(() => {});
         return res.status(400).send("bad signature");
       }
       if (parsed.status === "paid") {
-        await payments.activateFromPayment(Number(parsed.reference));
+        await payments.confirmFromWebhook(gateway, parsed.reference, parsed.settledCents);
       }
       res.status(200).send("ok");
     } catch (e) {
@@ -309,7 +314,10 @@ export function registerPaymentsRoutes(app: Express) {
       const userClaims = (req as any).user?.claims;
       const email = userClaims?.email;
 
+      // The billing page is found by email, so it opens only for someone who
+      // has shown the email is theirs.
       if (!email) return res.status(400).json({ message: "No email on account" });
+      if (!(await emailIsProven({ id: userId, email }))) return res.status(403).json({ message: "Confirm your email first, then try again." });
 
       const customers = await stripe.customers.list({ email, limit: 1 });
       if (customers.data.length === 0) {

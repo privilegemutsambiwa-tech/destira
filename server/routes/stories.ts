@@ -3,14 +3,17 @@
 import type { Express } from "express";
 import { storage, genderMatchesSeeking } from "../storage";
 import { and } from "drizzle-orm";
-import { putObject, generateFilename } from "../storage/objectStorage";
+import { BadPictureError, ownUpload, storePicture } from "../uploads";
 import * as push from "../push";
+import { mayView, viewableAmong } from "../member-access";
 import * as gate from "../gate";
 import { canShareEventToStory } from "../event-seats";
 import { ensureTodaysOfficialStories } from "../official-stories";
 import { DESTIRA_SYSTEM_USER_ID as OFFICIAL_STORY_USER } from "../system-user";
 import * as safety from "../safety";
 import { upload, getUserId } from "./shared";
+
+const canSee = async (ownerId: string, viewerId: string) => ownerId === OFFICIAL_STORY_USER || mayView(ownerId, viewerId);
 
 export function registerStoriesRoutes(app: Express) {
   // ============ STORIES ============
@@ -20,10 +23,7 @@ export function registerStoriesRoutes(app: Express) {
     const userId = getUserId(req);
     if (!userId) return res.sendStatus(401);
     try {
-      const caption = req.body.caption || "";
-      const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
-      const story = await storage.createStory(userId, expiresAt);
-      
+      const caption = String(req.body.caption || "").slice(0, 500);
       // From an event's "Post to Status": the story links to that event.
       const eventId = Number(req.body.eventId) || undefined;
       if (eventId && !(await canShareEventToStory(eventId))) {
@@ -32,20 +32,18 @@ export function registerStoriesRoutes(app: Express) {
 
       let mediaUrl = "";
       if (req.file) {
-        const filename = generateFilename(req.file.originalname);
-        await putObject(filename, req.file.buffer, req.file.mimetype);
-        mediaUrl = `/uploads/${filename}`;
+        mediaUrl = (await storePicture(userId, req.file.buffer)).url;
       } else if (req.body.mediaUrl) {
-        mediaUrl = req.body.mediaUrl;
+        mediaUrl = ownUpload(req.body.mediaUrl, userId) ?? "";
       }
       
-      if (mediaUrl) {
-        await storage.addStoryMedia(story.id, "image", mediaUrl, caption, undefined, eventId);
-      }
-      
+      if (!mediaUrl) return res.status(400).json({ message: "Add a photo first." });
+      const story = await storage.createStory(userId, new Date(Date.now() + 24 * 60 * 60 * 1000));
+      await storage.addStoryMedia(story.id, "image", mediaUrl, caption, undefined, eventId);
       const media = await storage.getStoryMedia(story.id);
       res.json({ ...story, media });
     } catch (e) {
+      if (e instanceof BadPictureError) return res.status(e.status).json({ message: e.message });
       console.error("Create story error:", e);
       res.status(500).json({ message: "Failed to create story" });
     }
@@ -58,7 +56,8 @@ export function registerStoriesRoutes(app: Express) {
     try {
       await storage.deleteExpiredStories();
       const activeStories = await storage.getActiveStories();
-      res.json(activeStories);
+      const seen = await viewableAmong(activeStories.map((g) => g.userId), userId);
+      res.json(activeStories.filter((g) => g.userId === OFFICIAL_STORY_USER || seen.has(g.userId)));
     } catch (e) {
       res.status(500).json({ message: "Failed to get stories" });
     }
@@ -74,7 +73,9 @@ export function registerStoriesRoutes(app: Express) {
       const requesterProfile = await storage.getProfile(userId);
       const seekingGenders = (requesterProfile?.seekingGenders ?? []) as string[];
       const seeAllGenders = seekingGenders.length === 0 || seekingGenders.includes("everyone");
-      const groupedStories = await storage.getActiveStories();
+      const allStories = await storage.getActiveStories();
+      const seen = await viewableAmong(allStories.map((g) => g.userId), userId);
+      const groupedStories = allStories.filter((g) => g.userId === OFFICIAL_STORY_USER || seen.has(g.userId));
       const flatStories = groupedStories.flatMap((group: any) =>
         group.stories.map((s: any) => ({ ...s, userId: group.userId }))
       );
@@ -147,7 +148,7 @@ export function registerStoriesRoutes(app: Express) {
     if (!userId) return res.sendStatus(401);
     try {
       const story = await storage.getStory(parseInt(req.params.id));
-      if (!story) return res.status(404).json({ message: "Story not found" });
+      if (!story || !(await canSee(story.userId, userId))) return res.status(404).json({ message: "Story not found" });
       const media = await storage.getStoryMedia(story.id);
       const likes = await storage.getStoryLikes(story.id);
       const views = await storage.getStoryViews(story.id);
@@ -257,8 +258,8 @@ export function registerStoriesRoutes(app: Express) {
     const userId = getUserId(req);
     if (!userId) return res.sendStatus(401);
     try {
-      const { text } = req.body;
-      if (!text?.trim()) return res.status(400).json({ message: "Comment text required" });
+      const text = typeof req.body?.text === "string" ? req.body.text.slice(0, 1000) : "";
+      if (!text.trim()) return res.status(400).json({ message: "Comment text required" });
       const story = await storage.getStory(parseInt(req.params.id));
       if (!story) return res.status(404).json({ message: "Story not found" });
       // Nobody reads replies to the Destira account.
@@ -291,7 +292,9 @@ export function registerStoriesRoutes(app: Express) {
     const userId = getUserId(req);
     if (!userId) return res.sendStatus(401);
     try {
-      await storage.addStoryView(parseInt(req.params.id), userId);
+      const story = await storage.getStory(parseInt(req.params.id));
+      if (!story || !(await canSee(story.userId, userId))) return res.status(404).json({ message: "Story not found" });
+      await storage.addStoryView(story.id, userId);
       res.json({ viewed: true });
     } catch (e) {
       res.status(500).json({ message: "Failed to record view" });
@@ -304,10 +307,10 @@ export function registerStoriesRoutes(app: Express) {
     if (!userId) return res.sendStatus(401);
     try {
       const { textContent, caption } = req.body;
-      if (!textContent?.trim()) return res.status(400).json({ message: "textContent is required" });
+      if (typeof textContent !== "string" || !textContent.trim()) return res.status(400).json({ message: "textContent is required" });
       const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
       const story = await storage.createStory(userId, expiresAt);
-      await storage.addStoryMedia(story.id, "text", null, caption || undefined, textContent.trim());
+      await storage.addStoryMedia(story.id, "text", null, typeof caption === "string" ? caption.slice(0, 500) || undefined : undefined, textContent.trim().slice(0, 1000));
       const media = await storage.getStoryMedia(story.id);
       res.json({ ...story, media });
     } catch (e) {

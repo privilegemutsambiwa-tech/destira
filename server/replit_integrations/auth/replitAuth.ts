@@ -32,8 +32,8 @@ const MemoryStore = createMemoryStore(session);
 // the admin session store's approach (server/admin/session.ts). Local dev
 // (PGlite, no DATABASE_URL): connect-pg-simple needs a real `pg` connection,
 // which PGlite isn't, so dev keeps the in-memory store.
-const SESSION_TABLE = "express_sessions";
-const memberSessionStore = process.env.DATABASE_URL
+export const SESSION_TABLE = "express_sessions";
+export const memberSessionStore = process.env.DATABASE_URL
   ? new (pgSession(session))({
       pool: dbClient as Pool,
       tableName: SESSION_TABLE,
@@ -164,14 +164,6 @@ export async function setupAuth(app: Express) {
   app.get("/api/logout", (req, res) => {
     req.logout(() => {
       req.session?.destroy(() => res.redirect("/"));
-    });
-  });
-
-  app.get("/debug/auth", (req: any, res) => {
-    res.status(200).json({
-      isAuthenticated: req.isAuthenticated?.() ?? false,
-      user: req.user ? { id: req.user.claims?.sub, email: req.user.claims?.email } : null,
-      sessionID: req.sessionID ?? null,
     });
   });
 }

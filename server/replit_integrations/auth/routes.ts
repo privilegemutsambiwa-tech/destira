@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import { authStorage } from "./storage";
 import { isAuthenticated, createSessionUser } from "./replitAuth";
-import { hashPassword, verifyPassword } from "./password";
+import { hashPassword, verifyPassword, PASSWORD_MAX } from "./password";
 import { supabaseAuthClient } from "./supabase";
 import type { User } from "@shared/models/auth";
 import { attributeNewSignup } from "../../growth";
@@ -10,6 +10,8 @@ import { generateOpaqueToken, hashOpaqueToken } from "../../admin/crypto";
 import { sendViaResend, resendConfigured } from "../../email/resend";
 import { publicAppUrl } from "../../public-url";
 import { recordSignIn } from "../../member-sign-ins";
+import { claimByInbox, dropResetLinks, markEmailProven } from "../../email-proof";
+import { endMemberSessions } from "../../member-sessions";
 import { createEmailLink, recordSignupArm, useEmailLink } from "../../signup-test";
 
 // A profile only counts as onboarded once the mandatory matching fields —
@@ -84,6 +86,16 @@ function resetRequestAllowed(key: string): boolean {
 
 const PASSWORD_RESET_TOKEN_TTL_MS = 60 * 60 * 1000;
 
+// A Supabase session says someone signed in to Supabase, not how. Only one that
+// came through Google, for the same address, proves the email is theirs.
+export function provenByGoogle(u: { email?: string; identities?: { provider?: string; identity_data?: Record<string, unknown> }[] | null }): boolean {
+  const email = u.email?.trim().toLowerCase();
+  return !!email && (u.identities ?? []).some((i) =>
+    i.provider === "google" &&
+    String(i.identity_data?.email ?? "").trim().toLowerCase() === email &&
+    i.identity_data?.email_verified !== false);
+}
+
 // Register auth-specific routes
 export function registerAuthRoutes(app: Express): void {
   // Get current authenticated user
@@ -106,11 +118,14 @@ export function registerAuthRoutes(app: Express): void {
         return res.status(400).json({ message: "Email and password are required" });
       }
       const normalizedEmail = email.trim().toLowerCase();
-      if (!EMAIL_RE.test(normalizedEmail)) {
+      if (normalizedEmail.length > 254 || !EMAIL_RE.test(normalizedEmail)) {
         return res.status(400).json({ message: "Enter a valid email address" });
       }
       if (password.length < 8) {
         return res.status(400).json({ message: "Password must be at least 8 characters" });
+      }
+      if (password.length > PASSWORD_MAX) {
+        return res.status(400).json({ message: `Keep your password under ${PASSWORD_MAX} characters` });
       }
 
       const existing = await authStorage.getUserByEmail(normalizedEmail);
@@ -121,7 +136,7 @@ export function registerAuthRoutes(app: Express): void {
       let firstName: string | undefined;
       let lastName: string | undefined;
       if (typeof name === "string" && name.trim()) {
-        const parts = name.trim().split(/\s+/);
+        const parts = name.trim().slice(0, 100).split(/\s+/);
         firstName = parts.shift();
         lastName = parts.length ? parts.join(" ") : undefined;
       }
@@ -175,13 +190,16 @@ export function registerAuthRoutes(app: Express): void {
         return res.status(400).json({ message: "Email and password are required" });
       }
       const normalizedEmail = email.trim().toLowerCase();
+      if (normalizedEmail.length > 254 || password.length > PASSWORD_MAX) {
+        return res.status(401).json({ message: "Invalid email or password" });
+      }
 
       if (isLockedOut(normalizedEmail)) {
         return res.status(429).json({ message: "Too many attempts. Try again in a few minutes." });
       }
 
       const user = await authStorage.getUserByEmail(normalizedEmail);
-      const valid = user ? await verifyPassword(password, user.passwordHash) : false;
+      const valid = await verifyPassword(password, user?.passwordHash);
       if (!user || !valid) {
         recordFailedAttempt(normalizedEmail);
         return res.status(401).json({ message: "Invalid email or password" });
@@ -213,8 +231,7 @@ export function registerAuthRoutes(app: Express): void {
   });
 
   // Always the same generic response regardless of whether the email is
-  // registered, has a password at all (a Google-only account has none to
-  // reset), or the send actually succeeded — never confirm/deny an email's
+  // registered, or the send actually succeeded — never confirm/deny an email's
   // existence to an unauthenticated caller. The real outcome is only
   // observable by the person who controls that inbox.
   app.post("/api/auth/forgot-password", async (req, res) => {
@@ -232,7 +249,9 @@ export function registerAuthRoutes(app: Express): void {
       }
 
       const user = await authStorage.getUserByEmail(normalizedEmail);
-      if (user?.passwordHash) {
+      // An account with no password (made with Google) can choose one this way:
+      // the link goes to the inbox that owns it.
+      if (user) {
         const { raw, hash } = generateOpaqueToken();
         await authStorage.createPasswordResetToken(user.id, hash, new Date(Date.now() + PASSWORD_RESET_TOKEN_TTL_MS));
         const resetUrl = `${publicAppUrl()}/reset-password?token=${raw}`;
@@ -263,14 +282,19 @@ export function registerAuthRoutes(app: Express): void {
       if (typeof password !== "string" || password.length < 8) {
         return res.status(400).json({ message: "Password must be at least 8 characters" });
       }
-      const row = await authStorage.getPasswordResetTokenByHash(hashOpaqueToken(token));
-      if (!row || row.usedAt || row.expiresAt < new Date()) {
-        return res.status(400).json({ message: "Invalid or expired reset link" });
+      if (password.length > PASSWORD_MAX) {
+        return res.status(400).json({ message: `Keep your password under ${PASSWORD_MAX} characters` });
       }
-      await authStorage.markPasswordResetTokenUsed(row.id);
-      const passwordHash = await hashPassword(password);
-      await authStorage.updateUser(row.userId, { passwordHash });
-      clearAttempts((await authStorage.getUser(row.userId))?.email?.toLowerCase() || "");
+      const row = await authStorage.usePasswordResetToken(hashOpaqueToken(token));
+      if (!row) return res.status(400).json({ message: "Invalid or expired reset link" });
+      const user = await authStorage.updateUser(row.userId, { passwordHash: await hashPassword(password) });
+      // Whoever knew the old password is signed out, everywhere.
+      await dropResetLinks(row.userId);
+      await endMemberSessions(row.userId);
+      if (user.email) {
+        await markEmailProven(user.id, user.email);
+        clearAttempts(user.email.toLowerCase());
+      }
       res.json({ success: true });
     } catch (error) {
       console.error("Reset-password error:", error);
@@ -331,6 +355,7 @@ export function registerAuthRoutes(app: Express): void {
           console.error("[email-link] failed to start trial subscription:", err);
         });
       }
+      user = await claimByInbox(user);
 
       const profile = await storage.getProfile(user.id);
       if (profile?.moderationStatus === "banned" || profile?.moderationStatus === "suspended") {
@@ -376,7 +401,7 @@ export function registerAuthRoutes(app: Express): void {
       }
 
       const { data, error } = await supabaseAuthClient.auth.getUser(access_token);
-      if (error || !data?.user?.email) {
+      if (error || !data?.user?.email || !provenByGoogle(data.user)) {
         return res.status(401).json({ message: "Could not verify Google sign-in" });
       }
 
@@ -410,6 +435,7 @@ export function registerAuthRoutes(app: Express): void {
           console.error("[google-callback] failed to start trial subscription:", err);
         });
       }
+      user = await claimByInbox(user);
 
       const profile = await storage.getProfile(user.id);
       if (profile?.moderationStatus === "banned" || profile?.moderationStatus === "suspended") {

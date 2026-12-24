@@ -2861,6 +2861,13 @@ export const emailSignInTokens = pgTable("email_sign_in_tokens", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
+// Members who have shown their email address is theirs (server/email-proof.ts).
+export const memberEmailProofs = pgTable("member_email_proofs", {
+  userId: varchar("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  email: text("email").notNull(),
+  provenAt: timestamp("proven_at").notNull().defaultNow(),
+});
+
 // How many people opened each version of sign-up, per day.
 export const signupArmViews = pgTable(
   "signup_arm_views",

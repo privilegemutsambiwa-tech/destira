@@ -7,6 +7,7 @@ import * as push from "../push";
 import * as gate from "../gate";
 import * as safety from "../safety";
 import { undoOrRewind } from "../discover-perks";
+import { denyIfBlocked } from "../member-access";
 import { loveBlockedReason } from "../friends";
 import { notifyMatch, getUserId } from "./shared";
 import { langOf } from "../member-language";
@@ -66,7 +67,8 @@ export function registerMatchesRoutes(app: Express) {
   app.post("/api/matches", async (req, res) => {
     const userId = getUserId(req);
     if (!userId) return res.sendStatus(401);
-    const { targetId } = req.body;
+    const targetId = typeof req.body?.targetId === "string" ? req.body.targetId : "";
+    if (!targetId || targetId === userId) return res.status(400).json({ message: "Pick someone to like." });
     if (await safety.blockIfHeld(res, userId)) return;
     try {
       const blockedByTarget = await storage.isBlocked(targetId, userId);
@@ -123,9 +125,13 @@ export function registerMatchesRoutes(app: Express) {
       const match = await storage.getMatch(matchId);
       if (!match) return res.status(404).json({ message: "Match not found" });
       if (match.user2Id !== userId) return res.status(403).json({ message: "Not authorized" });
+      if (match.status === "matched" && action === "accept") return res.json(match);
+      // Only a like still waiting: a "no", or an ended match, stays that way.
+      if (match.status !== "pending") return res.status(409).json({ message: "This like isn't waiting any more." });
+      if (action === "accept" && (await denyIfBlocked(res, match))) return;
       const status = action === "accept" ? "matched" : "rejected";
       const updated = await storage.updateMatchStatus(matchId, status);
-      if (status === "matched" && match.status !== "matched") void notifyMatch(updated);
+      if (status === "matched") void notifyMatch(updated);
       res.json(updated);
     } catch (e) {
       res.status(500).json({ message: "Failed to respond to match" });

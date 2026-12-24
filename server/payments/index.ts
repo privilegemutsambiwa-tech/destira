@@ -27,7 +27,11 @@ const nardopay = new NardoPayProvider();
 // up below (providerByStoredName + its webhook) only so payments it started
 // before the switch can still confirm.
 export function providerFor(method: PaymentMethod): { provider: PaymentProvider; name: string } {
-  if (process.env.PAYMENTS_MOCK === "1") return { provider: mock, name: "mock" };
+  // The stand-in says "paid" without any money moving, so the live site never
+  // uses it: with no gateway set up, paying simply isn't available.
+  if (process.env.NODE_ENV === "production") {
+    if (!paynowConfigured()) throw new Error("Payments are not configured");
+  } else if (process.env.PAYMENTS_MOCK === "1") return { provider: mock, name: "mock" };
   if (paynowConfigured()) {
     const name = method === "card" || method === "ecocash_card" ? "paynow_card" : `paynow_${method}`;
     return { provider: paynow, name };
@@ -173,6 +177,12 @@ export async function initiatePayment(
   }
 }
 
+/** Whose payment this is, asked before anything is looked up at the gateway. */
+export async function paymentOwner(paymentId: number): Promise<string | null> {
+  const [row] = await db.select({ userId: payments.userId }).from(payments).where(eq(payments.id, paymentId));
+  return row?.userId ?? null;
+}
+
 export async function refreshPayment(paymentId: number) {
   const [row] = await db.select().from(payments).where(eq(payments.id, paymentId));
   if (!row) return null;
@@ -180,6 +190,7 @@ export async function refreshPayment(paymentId: number) {
   if (!row.pollUrl) return row;
 
   const provider = providerByStoredName(row.provider);
+  if (provider === mock && process.env.NODE_ENV === "production") return row;
   const r = await provider.pollStatus(row.pollUrl);
   await db
     .update(payments)
@@ -277,6 +288,25 @@ export async function sweepStuckPayments(): Promise<number> {
     });
   }
   return alerted;
+}
+
+/** A gateway's own message that a payment went through. The plan switches on
+ *  only if it's a payment this gateway was handling, for the full amount. */
+export async function confirmFromWebhook(gateway: PaymentProvider, reference: string, settledCents: number | undefined): Promise<void> {
+  const id = Number(reference);
+  if (!Number.isInteger(id)) return;
+  const [row] = await db.select().from(payments).where(eq(payments.id, id));
+  if (!row || row.status === "paid") return;
+  if (providerByStoredName(row.provider) !== gateway) {
+    console.error(`[payments] #${id} was confirmed by ${gateway.id} but belongs to ${row.provider}; ignored`);
+    return;
+  }
+  if (settledCents == null || !gateway.verifyAmount(settledCents, row.amount)) {
+    await db.update(payments).set({ status: "failed", failureReason: "Settled amount did not match" }).where(eq(payments.id, id));
+    await alertPaymentFailed({ userId: row.userId, tier: row.tier || "?", amountCents: row.amount, method: row.provider, reason: "Settled amount did not match" });
+    return;
+  }
+  await activateFromPayment(id);
 }
 
 // Idempotent. Writes the payment as paid, creates/extends the subscription,

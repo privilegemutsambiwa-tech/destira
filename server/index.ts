@@ -1,5 +1,5 @@
 import express, { type Request, Response, NextFunction } from "express";
-import helmet from "helmet";
+import { securityHeaders } from "./security-headers";
 import compression from "compression";
 import { registerRoutes } from "./routes";
 import { registerSignInRateLimits } from "./rate-limits";
@@ -18,17 +18,7 @@ if (!process.env.DEEPSEEK_API_KEY) {
 const app = express();
 const httpServer = createServer(app);
 
-// Standard security headers (X-Content-Type-Options, X-Frame-Options,
-// Strict-Transport-Security, etc.) on every response. CSP is left off: this
-// app serves a React SPA plus third-party embeds (Stripe, Supabase-hosted
-// images) that would need bespoke directives to keep working, and that's out
-// of scope for this pass — the headers below don't require that tuning.
-app.use(
-  helmet({
-    contentSecurityPolicy: false,
-    crossOriginEmbedderPolicy: false,
-  }),
-);
+app.use(securityHeaders());
 
 // Gzip responses: room chats and the Lounge list are polled, and data is
 // expensive for members. Live streams (AI replies) are left alone, since
@@ -194,7 +184,9 @@ app.use((req, res, next) => {
     // An upload past its size limit is the member's to fix, not a crash.
     const tooBig = err.code === "LIMIT_FILE_SIZE";
     const status = tooBig ? 413 : err.status || err.statusCode || 500;
-    const message = tooBig ? "That file is too big. Try a smaller one." : err.message || "Internal Server Error";
+    // What went wrong inside stays in the log: a database error's text can
+    // carry the query and what was in it.
+    const message = tooBig ? "That file is too big. Try a smaller one." : status >= 500 ? "Something went wrong. Please try again." : err.message || "Something went wrong.";
 
     if (status >= 500) console.error("Internal Server Error:", err);
 

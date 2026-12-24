@@ -21,3 +21,6 @@ release/
 # test output
 test-results/
 playwright-report/
+
+# Photos members upload in local dev. Never commit them: this repository has been public.
+uploads/

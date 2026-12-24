@@ -7,7 +7,9 @@
 // in the conversation (and, for view once, that it hasn't been opened yet).
 import type { Express, Response } from "express";
 import multer from "multer";
-import sharp from "sharp";
+import crypto from "crypto";
+import { openPicture } from "./uploads";
+import { blockedEitherWay, denyIfBlocked } from "./member-access";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "./db";
 import { storage } from "./storage";
@@ -139,7 +141,7 @@ async function inMatch(matchId: number, userId: string): Promise<{ ok: boolean; 
   const hit = memberCache.get(k);
   if (hit && hit.until > Date.now()) return hit;
   const m = await storage.getMatch(matchId);
-  const ok = !!m && m.status === "matched" && (m.user1Id === userId || m.user2Id === userId);
+  const ok = !!m && m.status === "matched" && (m.user1Id === userId || m.user2Id === userId) && !(await blockedEitherWay(m.user1Id, m.user2Id));
   const other = m ? (m.user1Id === userId ? m.user2Id : m.user1Id) : null;
   if (memberCache.size > 20_000) memberCache.clear();
   memberCache.set(k, { ok, other, until: Date.now() + 60_000 });
@@ -181,6 +183,7 @@ export function registerDmExtraRoutes(app: Express, getUserId: (req: any) => str
       if (!match) return res.status(404).json({ message: "Match not found" });
       if (match.user1Id !== userId && match.user2Id !== userId) return res.sendStatus(403);
       if (match.status !== "matched") return res.status(400).json({ message: "Not matched yet" });
+      if (await denyIfBlocked(res, match)) return;
       if (await safety.blockIfHeld(res, userId)) return;
       if (!req.file) return res.status(400).json({ message: "No file" });
 
@@ -189,7 +192,7 @@ export function registerDmExtraRoutes(app: Express, getUserId: (req: any) => str
       if (dup) return res.status(200).json((await presentDirectMessages([dup], userId))[0]);
 
       const mime = String(req.file.mimetype).split(";")[0];
-      const unique = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
+      const unique = `${Date.now()}-${crypto.randomBytes(12).toString("hex")}`;
       let contentType: DmContentType;
       let mediaKey: string;
       let meta: NonNullable<DirectMessage["mediaMeta"]>;
@@ -198,7 +201,7 @@ export function registerDmExtraRoutes(app: Express, getUserId: (req: any) => str
         let out: Buffer;
         let info: { width: number; height: number };
         try {
-          ({ data: out, info } = await sharp(req.file.buffer).rotate()
+          ({ data: out, info } = await openPicture(req.file.buffer)
             .resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: true })
             .webp({ quality: 80 }).toBuffer({ resolveWithObject: true }));
         } catch {

@@ -6,6 +6,7 @@ import { db } from "../db";
 import { eq, and, inArray } from "drizzle-orm";
 import { blockedUsers, profiles } from "@shared/schema";
 import { ROOM_PAGE_SIZE } from "@shared/lounge";
+import { denyIfBlocked } from "../member-access";
 import * as gate from "../gate";
 import { notifyMatch, getUserId } from "./shared";
 
@@ -109,6 +110,8 @@ export function registerChatRequestsRoutes(app: Express) {
       if (chatReq.expiresAt && new Date(chatReq.expiresAt) < new Date()) {
         return res.status(410).json({ message: "Request expired" });
       }
+      if (chatReq.status !== "pending") return res.status(409).json({ message: "You've already answered this request." });
+      if (action === "accept" && (await denyIfBlocked(res, { user1Id: chatReq.requesterId, user2Id: chatReq.targetId }))) return;
       await storage.updateChatRequestStatus(requestId, action === "accept" ? "accepted" : "declined");
       if (action === "accept") {
         const existing = await storage.getMatchBetweenUsers(chatReq.requesterId, chatReq.targetId);
@@ -139,7 +142,7 @@ export function registerChatRequestsRoutes(app: Express) {
       const groupId = parseInt(req.params.id);
       if (!(await storage.isGroupMember(groupId, userId))) return res.json([]);
       const media = await storage.getMediaMessages(groupId);
-      res.json(media);
+      res.json(media.map((m) => ({ ...m, originalContent: null, mediaKey: null })));
     } catch (e) {
       // Logged so the console's Errors page shows the real reason, not just this message.
       console.error("[chat] Failed to fetch media", e);
@@ -156,7 +159,7 @@ export function registerChatRequestsRoutes(app: Express) {
       if (!msg) return res.status(404).json({ message: "Message not found" });
       if (msg.userId !== userId) return res.status(403).json({ message: "Can only delete own messages" });
       const deleted = await storage.deleteMessageForEveryone(msg.id);
-      res.json(deleted);
+      res.json({ ...deleted, originalContent: null, mediaKey: null });
     } catch (e) {
       // Logged so the console's Errors page shows the real reason, not just this message.
       console.error("[chat] Failed to delete message", e);
