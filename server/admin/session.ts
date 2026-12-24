@@ -8,6 +8,7 @@ import pgSession from "connect-pg-simple";
 import type { Express, Request, RequestHandler } from "express";
 import { client as dbClient } from "../db";
 import { Pool } from "pg";
+import { clientIp } from "../client-ip";
 
 const MemoryStore = createMemoryStore(session);
 
@@ -109,7 +110,7 @@ export function mountAdminSession(app: Express) {
 }
 
 export function requestIp(req: Request): string {
-  return (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() || req.socket?.remoteAddress || "unknown";
+  return clientIp(req);
 }
 
 /** Captured at login, refreshed on every authenticated request thereafter —

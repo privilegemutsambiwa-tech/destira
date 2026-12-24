@@ -2,6 +2,7 @@
 // of a handler, before any data leaves the server or any row changes. Nothing
 // here can be deleted or edited; there is no route for either.
 import { db } from "../db";
+import { clientIp } from "../client-ip";
 import { adminAuditLog } from "@shared/schema";
 import type { Request } from "express";
 
@@ -28,7 +29,7 @@ export async function auditAdmin(
       targetType: opts.targetType ?? null,
       targetId: opts.targetId != null ? String(opts.targetId) : null,
       details: opts.details ?? null,
-      ip: (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() || req.socket?.remoteAddress || null,
+      ip: clientIp(req),
       userAgent: req.headers["user-agent"] || null,
     });
   } catch (e) {

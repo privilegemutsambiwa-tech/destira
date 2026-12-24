@@ -2,7 +2,8 @@
 // Split out of server/routes.ts; registered in the same order as before.
 import type { Express } from "express";
 import { denyIfFiltered } from "../room-safety";
-import { canInvite, isPeopleOnly, roomFor } from "../room-access";
+import { canInvite, cantEnter, isPeopleOnly, roomDetails, roomFor } from "../room-access";
+import { ownUpload } from "../uploads";
 import { storage } from "../storage";
 import { and, inArray } from "drizzle-orm";
 import { db } from "../db";
@@ -15,6 +16,9 @@ import { notifyRoomMessage } from "../lounge-discovery";
 import { announceJoin } from "../room-welcome";
 import { denyIfCantPost } from "../lounge-moderation";
 import { getUserId } from "./shared";
+
+/** Longer than anyone types in a room; stops one post filling everyone's screen. */
+const ROOM_TEXT_MAX = 4000;
 
 export function registerGroupsRoutes(app: Express) {
   app.get("/api/groups", async (req, res) => {
@@ -46,13 +50,22 @@ export function registerGroupsRoutes(app: Express) {
     const userId = getUserId(req);
     if (!userId) return res.sendStatus(401);
     if (await gate.denyIfGated(res, userId, "create_group")) return;
-    const { name, description, type, iconUrl, categoryTags, privacyMode, mediaEnabled, stickersEnabled, postingPermission, inviteDirectJoinEnabled, locationLabel } = req.body;
+    const { categoryTags, privacyMode, mediaEnabled, stickersEnabled, postingPermission, inviteDirectJoinEnabled, locationLabel } = req.body ?? {};
+    const { name, description } = roomDetails(req.body);
+    if (!name) return res.status(400).json({ message: "Give your room a name." });
     try {
       const group = await storage.createGroupFull({
-        name, description: description || "", type: type || "custom",
-        ownerId: userId, iconUrl, categoryTags, privacyMode,
+        // Circles, tables, plans and event chats are made by their own pages.
+        name, description: description || "", type: "custom",
+        ownerId: userId,
+        iconUrl: ownUpload(req.body?.iconUrl, userId) ?? undefined,
+        categoryTags: Array.isArray(categoryTags) ? categoryTags.filter((t: unknown): t is string => typeof t === "string").slice(0, 5).map((t) => t.slice(0, 40)) : undefined,
+        privacyMode: ["open", "request-to-join", "invite-only"].includes(privacyMode) ? privacyMode : "open",
         locationLabel: typeof locationLabel === "string" && locationLabel.trim() ? locationLabel.trim().slice(0, 60) : undefined,
-        mediaEnabled, stickersEnabled, postingPermission, inviteDirectJoinEnabled,
+        mediaEnabled: mediaEnabled !== false,
+        stickersEnabled: stickersEnabled !== false,
+        postingPermission: postingPermission === "admins_only" ? "admins_only" : "everyone",
+        inviteDirectJoinEnabled: inviteDirectJoinEnabled === true,
       });
       const creatorProfile = await storage.getProfile(userId);
       const adjectives = ["Curious", "Dreamy", "Bold", "Gentle", "Witty", "Bright", "Calm", "Warm"];
@@ -101,7 +114,7 @@ export function registerGroupsRoutes(app: Express) {
       if (!member || (member.role !== "owner" && member.role !== "admin")) {
         return res.status(403).json({ message: "Only admins can edit group settings" });
       }
-      const updated = await storage.updateGroup(groupId, req.body);
+      const updated = await storage.updateGroup(groupId, roomDetails(req.body));
       res.json(updated);
     } catch (e) {
       res.status(500).json({ message: "Failed to update group" });
@@ -133,7 +146,9 @@ export function registerGroupsRoutes(app: Express) {
       if (isMember) return res.status(409).json({ message: "Already a member" });
 
       const group = await storage.getGroup(groupId);
-      if (!group) return res.status(404).json({ message: "Group not found" });
+      if (!group || isPeopleOnly(group)) return res.status(404).json({ message: "Group not found" });
+      const full = cantEnter(group, (await storage.getGroupMembers(groupId)).length);
+      if (full) return res.status(409).json({ message: full });
 
       const gj = await gate.checkGate(userId, "join_group");
       if (!gj.ok) {
@@ -145,7 +160,7 @@ export function registerGroupsRoutes(app: Express) {
         return res.json({ status: "requested", request });
       }
 
-      if (group.privacyMode === "invite-only") {
+      if (group.privacyMode !== "open") {
         return res.status(403).json({ message: "This group is invite-only" });
       }
 
@@ -183,27 +198,32 @@ export function registerGroupsRoutes(app: Express) {
     if (!userId) return res.sendStatus(401);
     const groupId = parseInt(req.params.id);
     const requestId = parseInt(req.params.requestId);
-    const { status } = req.body;
+    const { status } = req.body ?? {};
+    if (status !== "approved" && status !== "rejected") return res.status(400).json({ message: "Approve or decline the request." });
     try {
       const member = await storage.getGroupMember(groupId, userId);
       if (!member || (member.role !== "owner" && member.role !== "admin")) {
         return res.status(403).json({ message: "Not authorized" });
       }
+      // Only a request waiting at this room: never one made to another room,
+      // and never one already answered.
+      const target = (await storage.getJoinRequests(groupId)).find((r) => r.id === requestId);
+      if (!target || target.status !== "pending") return res.status(404).json({ message: "That request isn't waiting any more." });
       if (status === "approved") {
-        const pending = await storage.getJoinRequests(groupId);
-        const target = pending.find((r) => r.id === requestId);
-        if (target) {
-          const gj = await gate.checkGate(target.userId, "join_group");
-          if (!gj.ok) {
-            return res.status(403).json({
-              groupCapped: true,
-              message: `They're in ${gj.used} rooms already, the most their plan allows. They'll need to leave one before joining this one.`,
-            });
-          }
+        const group = await storage.getGroup(groupId);
+        if (!group) return res.status(404).json({ message: "Group not found" });
+        const full = cantEnter(group, (await storage.getGroupMembers(groupId)).length);
+        if (full) return res.status(409).json({ message: full });
+        const gj = await gate.checkGate(target.userId, "join_group");
+        if (!gj.ok) {
+          return res.status(403).json({
+            groupCapped: true,
+            message: `They're in ${gj.used} rooms already, the most their plan allows. They'll need to leave one before joining this one.`,
+          });
         }
       }
       const processed = await storage.processJoinRequest(requestId, userId, status);
-      if (status === "approved") {
+      if (status === "approved" && !(await storage.isGroupMember(groupId, processed.userId))) {
         const joinerProfile = await storage.getProfile(processed.userId);
         const adjectives = ["Curious", "Dreamy", "Bold", "Gentle", "Witty", "Bright", "Calm", "Warm"];
         const nouns = ["Phoenix", "River", "Cloud", "Star", "Wave", "Spark", "Moon", "Breeze"];
@@ -226,7 +246,7 @@ export function registerGroupsRoutes(app: Express) {
       const group = await storage.getGroup(groupId);
       if (!group) return res.status(404).json({ message: "Group not found" });
       // Circles, Sunday Table and plan chats are for the people in them: no links.
-      if (group.type === "circle" || group.type === "table" || group.type === "plan") return res.status(403).json({ message: "Invite people from the circle's page instead." });
+      if (isPeopleOnly(group)) return res.status(403).json({ message: "Invite people from the circle's page instead." });
       const member = await storage.getGroupMember(groupId, userId);
       const isOwner = group.ownerId === userId;
       const isAdmin = member?.role === "owner" || member?.role === "admin";
@@ -281,7 +301,7 @@ export function registerGroupsRoutes(app: Express) {
       if (isMember) return res.status(409).json({ message: "Already a member", groupId: link.groupId });
 
       const inviteGroup = await storage.getGroup(link.groupId);
-      if (!inviteGroup || inviteGroup.type === "circle" || inviteGroup.type === "table" || inviteGroup.type === "plan") return res.status(404).json({ message: "Invalid or expired invite link" });
+      if (!inviteGroup || isPeopleOnly(inviteGroup)) return res.status(404).json({ message: "Invalid or expired invite link" });
 
       if (typeof inviteGroup.maxMembers === "number") {
         const currentCount = (await storage.getGroupMembers(link.groupId)).length;
@@ -431,12 +451,16 @@ export function registerGroupsRoutes(app: Express) {
     const userId = getUserId(req);
     if (!userId) return res.sendStatus(401);
     const groupId = parseInt(req.params.id);
-    const { role, targetUserId } = req.body;
+    const { role, targetUserId } = req.body ?? {};
+    if (role !== "admin" && role !== "member") return res.status(400).json({ message: "That isn't a role in this room." });
     try {
       const member = await storage.getGroupMember(groupId, userId);
       if (!member || member.role !== "owner") {
         return res.status(403).json({ message: "Only owner can change roles" });
       }
+      const target = typeof targetUserId === "string" ? await storage.getGroupMember(groupId, targetUserId) : undefined;
+      if (!target) return res.status(404).json({ message: "They aren't in this room." });
+      if (target.role === "owner") return res.status(400).json({ message: "The owner stays the owner." });
       const updated = await storage.updateGroupMemberRole(groupId, targetUserId, role);
       res.json(updated);
     } catch (e) {
@@ -453,6 +477,13 @@ export function registerGroupsRoutes(app: Express) {
       const member = await storage.getGroupMember(groupId, userId);
       if (!member || (member.role !== "owner" && member.role !== "admin")) {
         return res.status(403).json({ message: "Not authorized" });
+      }
+      // Hosts can remove members; only the owner can remove a host, and
+      // nobody removes the owner.
+      const target = await storage.getGroupMember(groupId, targetUserId);
+      if (!target) return res.status(404).json({ message: "They aren't in this room." });
+      if (target.role === "owner" || (target.role === "admin" && member.role !== "owner")) {
+        return res.status(403).json({ message: "Only the room's owner can remove a host." });
       }
       await storage.removeGroupMember(groupId, targetUserId);
       await storage.createModerationLog({ groupId, userId: targetUserId, action: "removed", moderatedBy: userId });
@@ -472,9 +503,12 @@ export function registerGroupsRoutes(app: Express) {
       if (!member || (member.role !== "owner" && member.role !== "admin")) {
         return res.status(403).json({ message: "Not authorized" });
       }
+      // From this room: a host here has no say over messages elsewhere.
+      const target = await storage.getGroupMessage(messageId);
+      if (!target || target.groupId !== groupId) return res.status(404).json({ message: "Message not found" });
       const deleted = await storage.deleteGroupMessage(messageId);
       await storage.createModerationLog({ groupId, messageId, userId: deleted.userId, action: "message_deleted", moderatedBy: userId });
-      res.json(deleted);
+      res.json({ ...deleted, originalContent: null, mediaKey: null });
     } catch (e) {
       res.status(500).json({ message: "Failed to delete message" });
     }
@@ -498,7 +532,15 @@ export function registerGroupsRoutes(app: Express) {
     const userId = getUserId(req);
     if (!userId) return res.sendStatus(401);
     const groupId = parseInt(req.params.id);
-    const { content, contentType, mediaUrl, replyToMessageId } = req.body;
+    // Members send words or a photo. Join lines, polls, games, voice notes and
+    // hangouts have their own routes; asking for one here is refused, so
+    // nobody can post as if the room itself were speaking.
+    const contentType = req.body?.contentType ?? "text";
+    if (contentType !== "text" && contentType !== "image") return res.status(400).json({ message: "That can't be sent here." });
+    const content = typeof req.body?.content === "string" ? req.body.content : "";
+    const mediaUrl = contentType === "image" ? ownUpload(req.body?.mediaUrl, userId) : null;
+    if (contentType === "image" ? !mediaUrl : !content.trim()) return res.status(400).json({ message: "A message can't be empty" });
+    if (content.length > ROOM_TEXT_MAX) return res.status(400).json({ message: "That message is too long" });
     try {
       const members = await storage.getGroupMembers(groupId);
       const member = members.find(m => m.userId === userId);
@@ -513,7 +555,7 @@ export function registerGroupsRoutes(app: Express) {
         return res.status(403).json({ message: "The host has turned off messaging in this group" });
       }
 
-      if ((contentType === "image" || contentType === "video") && group?.mediaPermission === "admin_only" && member.role === "member") {
+      if (contentType === "image" && group?.mediaPermission === "admin_only" && member.role === "member") {
         return res.status(403).json({ message: "Only admins can post media in this group" });
       }
       if (await denyIfCantPost(res, group, member)) return;
@@ -525,8 +567,11 @@ export function registerGroupsRoutes(app: Express) {
         displayNickname = profile?.groupNickname || profile?.displayName || "Anonymous";
       }
       if (await safety.blockIfHeld(res, userId)) return;
+      // Answering a message: it has to be from this same room.
+      const replyId = Number(req.body?.replyToMessageId);
+      const answered = Number.isInteger(replyId) && replyId > 0 ? await storage.getGroupMessage(replyId) : undefined;
       const msg = await storage.sendGroupMessage(groupId, userId, displayNickname, content, {
-        contentType, mediaUrl, replyToMessageId
+        contentType, mediaUrl: mediaUrl ?? undefined, replyToMessageId: answered?.groupId === groupId ? answered.id : undefined,
       });
       res.status(201).json(msg);
       safety.scanText({ senderId: userId, text: content, source: "group", refId: msg.id, recipientId: `group:${groupId}` }).catch(() => {});

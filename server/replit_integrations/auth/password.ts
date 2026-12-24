@@ -23,7 +23,12 @@ export async function hashPassword(password: string): Promise<string> {
 }
 
 export async function verifyPassword(password: string, stored: string | null | undefined): Promise<boolean> {
-  if (!stored) return false;
+  // No such account, or one without a password: do the same work anyway, so
+  // how long the answer takes doesn't say which emails have an account.
+  if (!stored) {
+    await scrypt(password, "0".repeat(32), KEY_LENGTH);
+    return false;
+  }
   const [salt, hashHex] = stored.split(":");
   if (!salt || !hashHex) return false;
   try {
@@ -35,3 +40,6 @@ export async function verifyPassword(password: string, stored: string | null | u
     return false;
   }
 }
+
+// Hashing cost grows with length, so a huge "password" is only ever an attack.
+export const PASSWORD_MAX = 200;

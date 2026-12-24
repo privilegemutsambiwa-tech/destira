@@ -282,3 +282,8 @@ export interface RoomReport {
   /** Hidden from the room right now. */
   hidden: boolean;
 }
+
+/** Circles, Sunday Tables, plan chats and event chats exist only for the
+ *  people in them: to anyone else they aren't there at all. */
+export const isPeopleOnly = (g: { type: string; isEventChat: boolean | null }) =>
+  !!g.isEventChat || g.type === "circle" || g.type === "table" || g.type === "plan";

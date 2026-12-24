@@ -18,7 +18,9 @@ import { profilePromptsSchema } from "@shared/schema";
 import * as referralsService from "../referrals";
 import * as disclosure from "../disclosure";
 import * as safety from "../safety";
-import { applySpotlight, dropLiftedToday, privateModeHides } from "../crown-perks";
+import { applySpotlight, dropLiftedToday } from "../crown-perks";
+import { mayView } from "../member-access";
+import { forOthers } from "../personality";
 import { applyBoosts, dropBoosted } from "../discover-perks";
 import { recordShown } from "../matching";
 import { LOOKING_FOR_VALUES } from "@shared/friends";
@@ -156,22 +158,42 @@ export function validateAgePreferences(
   return null;
 }
 
-// Fields only the server sets. A profile save from the app can never touch
-// them: without this, any member could send isVerified: true, lift their
-// own suspension, or hand themselves boosts.
-const SERVER_OWNED_PROFILE_FIELDS = [
-  "id", "userId", "createdAt",
-  "subscriptionTier",
-  "isVerified", "verificationStatus",
-  "moderationStatus", "moderationStatusReason", "moderationStatusAt",
-  "superMatchesRemaining", "boostsRemaining",
-  "profileCompletionScore", "twinQuestionsAnswered",
-  "matchPrefs", // only via /api/match-prefs, which checks the plan
+// The only fields a profile save may carry, with the longest text each takes.
+// Everything else is set by the server or has its own route with its own
+// checks (plan, photos, location, filters, what the twin may say): without
+// this, any member could send isVerified: true, lift their own suspension, or
+// open a paid feature. A new column is closed until it's named here.
+const MEMBER_PROFILE_TEXT: Record<string, number> = {
+  displayName: 60, groupNickname: 40, bio: 3000, aboutMe: 3000,
+  gender: 40, genderSelfDescribe: 80, dateOfBirth: 40, datingIntent: 40, lookingFor: 20,
+  location: 160, timezone: 80, twinPersona: 6000, profileVisibility: 20,
+};
+const MEMBER_PROFILE_OTHER = [
+  "seekingGenders", "personalityProfile", "onboardingCompleted", "isPublic", "showDistance", "maxDistanceKm",
+  "ageMinPreference", "ageMaxPreference", "prompts", "details", "notificationPrefs",
 ] as const;
+/** The most a list or a set of answers may take up. */
+const MEMBER_PROFILE_OTHER_MAX = 40_000;
 
-function withoutServerOwned<T extends Record<string, any>>(body: T): T {
-  const out: Record<string, any> = { ...(body ?? {}) };
-  for (const k of SERVER_OWNED_PROFILE_FIELDS) delete out[k];
+export function memberProfileFields<T extends Record<string, any>>(body: T): T {
+  const out: Record<string, any> = {};
+  const sent: Record<string, any> = body && typeof body === "object" ? body : {};
+  for (const [k, max] of Object.entries(MEMBER_PROFILE_TEXT)) {
+    if (sent[k] === null) out[k] = null;
+    else if (typeof sent[k] === "string") out[k] = sent[k].slice(0, max);
+  }
+  for (const k of MEMBER_PROFILE_OTHER) {
+    if (sent[k] === undefined) continue;
+    if (sent[k] !== null && typeof sent[k] === "object" && JSON.stringify(sent[k]).length > MEMBER_PROFILE_OTHER_MAX) continue;
+    out[k] = sent[k];
+  }
+  // Prompts are read out by the twin and shown on the profile: same shape
+  // here as on their own route.
+  if (out.prompts != null) {
+    const p = profilePromptsSchema.safeParse(out.prompts);
+    if (p.success) out.prompts = p.data;
+    else delete out.prompts;
+  }
   // Love, Friends or Both only; anything else is ignored.
   if ("lookingFor" in out && !LOOKING_FOR_VALUES.includes(out.lookingFor)) delete out.lookingFor;
   return out as T;
@@ -197,7 +219,14 @@ export function registerProfilesRoutes(app: Express) {
   // can show which screen crashed) even though the response to the client
   // itself is a clean 204, not a failure.
   app.post("/api/client-errors", (req, res) => {
-    const { message, stack, componentStack, url, client, version } = req.body || {};
+    // Anyone can post here (a crash can happen before sign-in), so nothing
+    // longer than a real report is kept.
+    const cut = (v: unknown, n: number) => (typeof v === "string" ? v.slice(0, n) : undefined);
+    const { client, version } = req.body || {};
+    const message = cut(req.body?.message, 1000);
+    const url = cut(req.body?.url, 500);
+    const stack = cut(req.body?.stack, 6000);
+    const componentStack = cut(req.body?.componentStack, 4000);
     // "app" or "web", and which build of the screens (an over-the-air update
     // that breaks shows up under its own version).
     const source = client === "app" || client === "web" ? `${client} ${String(version ?? "").slice(0, 40)}`.trim() : null;
@@ -327,12 +356,14 @@ export function registerProfilesRoutes(app: Express) {
   app.post("/api/profiles/generate-twin", async (req, res) => {
     const userId = getUserId(req);
     if (!userId) return res.sendStatus(401);
-    const { answers } = req.body;
+    const { answers } = req.body ?? {};
+    if (!answers || typeof answers !== "object") return res.status(400).json({ message: "answers are required" });
+    if (!checkAIRateLimit(userId)) return res.status(429).json({ message: "Too many requests. Please wait a moment." });
     try {
       const response = await completeText(
         [
           { role: "system", content: `You are an expert personality profiler for a dating app called Destira. Based on the user's answers to soul-mapping questions, create a rich, warm, first-person AI Twin persona description. Write in first person as "I'm [the user]'s AI Twin." Include key values, interests, communication style, what they look for in a partner, and personality traits. Keep it to 2-3 paragraphs.` },
-          { role: "user", content: JSON.stringify(answers) },
+          { role: "user", content: JSON.stringify(answers).slice(0, 20_000) },
         ],
         { maxTokens: 900, feature: "twin_persona", userId },
       );
@@ -349,7 +380,7 @@ export function registerProfilesRoutes(app: Express) {
     if (!userId) return res.sendStatus(401);
     if (!checkAIRateLimit(userId)) return res.status(429).json({ message: "Too many requests. Please wait a moment." });
     const { bio } = req.body;
-    if (!bio || typeof bio !== "string") return res.status(400).json({ message: "bio is required" });
+    if (!bio || typeof bio !== "string" || bio.length > 3000) return res.status(400).json({ message: "bio is required" });
     try {
       const profile = await storage.getProfile(userId);
       const response = await completeText(
@@ -487,11 +518,12 @@ export function registerProfilesRoutes(app: Express) {
     if (!userId) return res.sendStatus(401);
     // Age gate: if a date of birth is supplied, it must be 18+, and we derive
     // `age` from it so a client can't send a mismatched value.
+    let derivedAge: number | undefined;
     if (typeof req.body?.dateOfBirth === "string" && req.body.dateOfBirth) {
       const derived = ageFromDob(req.body.dateOfBirth);
       if (derived == null) return res.status(400).json({ message: "Enter a valid date of birth." });
       if (derived < MIN_AGE) return res.status(422).json({ message: "You need to be 18 or older to use Destira." });
-      req.body.age = derived;
+      derivedAge = derived;
     }
     try {
       const existing = await storage.getProfile(userId);
@@ -505,15 +537,12 @@ export function registerProfilesRoutes(app: Express) {
             (v): v is string => typeof v === "string" && v.trim().length > 0
           ).length
         : undefined;
-      const bodyWithCount = onboardingCount !== undefined
-        ? { ...req.body, twinQuestionsAnswered: onboardingCount }
-        : req.body;
-
-      // twinQuestionsAnswered is re-added just below from the server's own count.
-      const safeBody = withoutServerOwned(bodyWithCount);
-      const safeCounted = onboardingCount !== undefined
-        ? { ...safeBody, twinQuestionsAnswered: onboardingCount }
-        : safeBody;
+      // Age comes only from the date of birth checked above, never as sent.
+      const safeCounted: Record<string, any> = {
+        ...memberProfileFields(req.body),
+        ...(derivedAge !== undefined ? { age: derivedAge } : {}),
+        ...(onboardingCount !== undefined ? { twinQuestionsAnswered: onboardingCount } : {}),
+      };
 
       if (safeCounted.groupNickname) {
         const nick = safeCounted.groupNickname.trim();
@@ -582,7 +611,7 @@ export function registerProfilesRoutes(app: Express) {
     if (!userId) return res.sendStatus(401);
     if (req.params.userId !== userId) return res.sendStatus(403);
     try {
-      const safeUpdate = withoutServerOwned(req.body);
+      const safeUpdate: Record<string, any> = memberProfileFields(req.body);
       const detailsError = await mergeDetailsInto(userId, safeUpdate);
       if (detailsError) return res.status(400).json({ message: detailsError });
       if (typeof safeUpdate.dateOfBirth === "string" && safeUpdate.dateOfBirth) {
@@ -644,11 +673,10 @@ export function registerProfilesRoutes(app: Express) {
   app.get("/api/profiles/:userId", async (req, res) => {
     const viewerId = getUserId(req);
     if (!viewerId) return res.sendStatus(401);
-    // A Crown member in private mode is visible only to people they've liked.
-    if (await privateModeHides(req.params.userId, viewerId)) return res.status(404).json({ message: "Profile not found" });
+    if (!(await mayView(req.params.userId, viewerId))) return res.status(404).json({ message: "Profile not found" });
     const profile = await storage.getProfileWithUser(req.params.userId, viewerId);
     if (!profile) return res.status(404).json({ message: "Profile not found" });
-    res.json(profile);
+    res.json(req.params.userId === viewerId ? profile : forOthers(profile));
   });
 
   // "Why you might click" for one person, for the full profile: the same
@@ -660,6 +688,7 @@ export function registerProfilesRoutes(app: Express) {
     const targetId = req.params.userId;
     if (targetId === viewerId) return res.json({ reasons: [] });
     try {
+      if (!(await mayView(targetId, viewerId))) return res.status(404).json({ message: "Profile not found" });
       const profile = await storage.getProfileWithUser(targetId, viewerId);
       if (!profile) return res.status(404).json({ message: "Profile not found" });
       const interests = (await storage.getInterestsForUsers([targetId])).get(targetId) ?? [];
@@ -679,6 +708,7 @@ export function registerProfilesRoutes(app: Express) {
     const viewerId = getUserId(req);
     if (!viewerId) return res.sendStatus(401);
     try {
+      if (!(await mayView(req.params.userId, viewerId))) return res.json([]);
       res.json(await storage.getPublicAnswers(req.params.userId));
     } catch (e) {
       console.error("Public answers error:", e);
@@ -693,6 +723,7 @@ export function registerProfilesRoutes(app: Express) {
     const viewerId = getUserId(req);
     if (!viewerId) return res.sendStatus(401);
     try {
+      if (!(await mayView(req.params.userId, viewerId))) return res.json([]);
       res.json(await storage.getGroupsForUser(req.params.userId, viewerId));
     } catch (e) {
       console.error("Profile groups error:", e);

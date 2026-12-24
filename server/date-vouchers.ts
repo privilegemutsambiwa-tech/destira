@@ -9,6 +9,7 @@ import crypto from "crypto";
 import type { Express, Request } from "express";
 import { and, eq, inArray, isNotNull, lt } from "drizzle-orm";
 import { db } from "./db";
+import { clientIp } from "./client-ip";
 import { datePlans, dateVouchers, matches, places, type DateVoucher } from "@shared/schema";
 import {
   PURCHASE_KIND_VOUCHER, VOUCHER_CODE_ALPHABET, VOUCHER_DAYS, normalizeVoucherCode,
@@ -170,6 +171,7 @@ const TILL_WINDOW_MS = 10 * 60e3;
 function tooMany(key: string): boolean {
   const now = Date.now();
   const t = tries.get(key);
+  if (tries.size > 5_000) for (const [k, v] of Array.from(tries)) if (now - v.since > TILL_WINDOW_MS) tries.delete(k);
   if (!t || now - t.since > TILL_WINDOW_MS) { tries.set(key, { n: 1, since: now }); return false; }
   t.n++;
   return t.n > TILL_TRIES;
@@ -249,7 +251,7 @@ export function registerDateVoucherRoutes(app: Express, getUserId: (req: Request
   app.post("/api/date-vouchers", handle((userId, req) => attach(userId, Number(req.body?.planId), String(req.body?.itemId ?? ""))));
 
   const till = (redeem: boolean) => async (req: Request, res: any) => {
-    if (tooMany(String(req.ip ?? "?"))) return res.status(429).json({ message: "Too many tries. Wait ten minutes." });
+    if (tooMany(clientIp(req))) return res.status(429).json({ message: "Too many tries. Wait ten minutes." });
     try {
       const f = await tillFind(req.body?.code, req.body?.pin);
       if ("error" in f) return res.status(f.error).json({ message: f.message });

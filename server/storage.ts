@@ -24,7 +24,8 @@ import {
 } from "@shared/schema";
 import { users } from "@shared/models/auth";
 import { getStoryEventCard, type StoryEventCard } from "./event-seats";
-import { coerceTraits, applyTraitSignals } from "./personality";
+import { coerceTraits, applyTraitSignals, forOthers } from "./personality";
+import { isPeopleOnly } from "@shared/lounge";
 import { localDayKey, userTimezone, checkGate } from "./gate";
 import { privateCrownIds } from "./crown";
 import { basicsAnswered, type ProfileDetails } from "@shared/profile-details";
@@ -136,6 +137,14 @@ function sortKeyExpr(seed: string, score?: SQL) {
   const rand01 = sql`((hashtext(${profiles.userId} || ${seed}) + 2147483648)::double precision / 4294967296.0)`;
   const weight = score ? sql`(${TIER_WEIGHT_SQL} * ${score})` : TIER_WEIGHT_SQL;
   return sql<number>`(-ln(GREATEST(${rand01}, 0.0000001)) / ${weight})`;
+}
+
+/** Distance to another member, measured from the middle of the roughly 1 km
+ *  square they're in: asked from many made-up places, it still only ever
+ *  points to that square, never to a door. */
+function awayKm(fromLat: number, fromLng: number, theirLat: number, theirLng: number): number {
+  const middle = (v: number) => (Math.floor(v * 100) + 0.5) / 100;
+  return haversineKm(fromLat, fromLng, middle(theirLat), middle(theirLng));
 }
 
 function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
@@ -675,7 +684,7 @@ export class DatabaseStorage implements IStorage {
         const pLat = _lat ? parseFloat(String(_lat)) : null;
         const pLng = _lng ? parseFloat(String(_lng)) : null;
         const rawDistanceKm = (userLat !== undefined && userLng !== undefined && pLat !== null && pLng !== null)
-          ? haversineKm(userLat, userLng, pLat, pLng)
+          ? awayKm(userLat, userLng, pLat, pLng)
           : null;
         if (maxDistanceKm !== null && rawDistanceKm !== null && rawDistanceKm > maxDistanceKm && !farIsFine(rest, !!_diaspora)) return null;
         const isNearby = rest.locationUpdatedAt
@@ -874,7 +883,7 @@ export class DatabaseStorage implements IStorage {
       .map((row) => {
         let distanceKm: number | null = null;
         if (row.showDistance && userLat !== undefined && userLng !== undefined && row._lat && row._lng) {
-          distanceKm = haversineKm(userLat, userLng, parseFloat(String(row._lat)), parseFloat(String(row._lng)));
+          distanceKm = awayKm(userLat, userLng, parseFloat(String(row._lat)), parseFloat(String(row._lng)));
         }
         return { age: row.age, distanceKm };
       });
@@ -1046,7 +1055,6 @@ export class DatabaseStorage implements IStorage {
         user: {
           id: users.id,
           firstName: users.firstName,
-          lastName: users.lastName,
           profileImageUrl: users.profileImageUrl,
         }
       })
@@ -1064,7 +1072,7 @@ export class DatabaseStorage implements IStorage {
       const vLat = viewer?.locationLat ? parseFloat(String(viewer.locationLat)) : null;
       const vLng = viewer?.locationLng ? parseFloat(String(viewer.locationLng)) : null;
       if (pLat !== null && pLng !== null && vLat !== null && vLng !== null) {
-        distanceKm = Math.round(haversineKm(vLat, vLng, pLat, pLng));
+        distanceKm = Math.round(awayKm(vLat, vLng, pLat, pLng));
       }
     }
 
@@ -1110,7 +1118,7 @@ export class DatabaseStorage implements IStorage {
     viewerUserId: string,
   ): Promise<Array<{ id: number; name: string; iconUrl: string | null; viewerIsMember: boolean; categoryTags: string[] | null }>> {
     const theirRows = await db
-      .select({ id: groups.id, name: groups.name, iconUrl: groups.iconUrl, privacyMode: groups.privacyMode, categoryTags: groups.categoryTags })
+      .select({ id: groups.id, name: groups.name, iconUrl: groups.iconUrl, privacyMode: groups.privacyMode, type: groups.type, isEventChat: groups.isEventChat, categoryTags: groups.categoryTags })
       .from(groupMembers)
       .innerJoin(groups, eq(groupMembers.groupId, groups.id))
       .where(eq(groupMembers.userId, targetUserId));
@@ -1121,8 +1129,9 @@ export class DatabaseStorage implements IStorage {
       .where(eq(groupMembers.userId, viewerUserId));
     const mineSet = new Set(mine.map((m) => m.groupId));
     return theirRows
-      // don't expose private groups the viewer isn't in
-      .filter((g) => g.privacyMode !== "private" || mineSet.has(g.id))
+      // Only rooms the viewer is in too, or ones anyone can find: never an
+      // invite-only room, a circle, or an event's or a plan's own chat.
+      .filter((g) => mineSet.has(g.id) || ((g.privacyMode === "open" || g.privacyMode === "request-to-join") && !isPeopleOnly(g)))
       .map((g) => ({ id: g.id, name: g.name, iconUrl: g.iconUrl, viewerIsMember: mineSet.has(g.id), categoryTags: g.categoryTags }));
   }
 
@@ -1245,7 +1254,7 @@ export class DatabaseStorage implements IStorage {
           onboardingCompleted: profiles.onboardingCompleted,
           isPublic: profiles.isPublic,
           createdAt: profiles.createdAt,
-          user: { id: users.id, firstName: users.firstName, lastName: users.lastName, profileImageUrl: users.profileImageUrl },
+          user: { id: users.id, firstName: users.firstName, profileImageUrl: users.profileImageUrl },
         })
         .from(profiles)
         .innerJoin(users, eq(profiles.userId, users.id))
@@ -1271,12 +1280,12 @@ export class DatabaseStorage implements IStorage {
         if (showDistance && vLat !== null && vLng !== null) {
           const pLat = _lat ? parseFloat(String(_lat)) : null;
           const pLng = _lng ? parseFloat(String(_lng)) : null;
-          if (pLat !== null && pLng !== null) distanceKm = Math.round(haversineKm(vLat, vLng, pLat, pLng));
+          if (pLat !== null && pLng !== null) distanceKm = Math.round(awayKm(vLat, vLng, pLat, pLng));
         }
         return [
           r.userId,
           {
-            ...rest,
+            ...forOthers(rest),
             showDistance,
             distanceKm,
             locationName: showDistance ? rest.locationName : null,
@@ -1377,11 +1386,11 @@ export class DatabaseStorage implements IStorage {
     const userInterviews = await this.getInterviews(userId);
     const result = [];
     for (const interview of userInterviews) {
-      const targetProfile = await this.getProfileWithUser(interview.targetId, userId);
+      const targetProfile = await this.getProfileWithUser(interview.targetId, userId).then((p) => p && forOthers(p));
       // When someone else asked the viewer's twin, the viewer needs to know
       // who: the thread is theirs to read (never to post in).
       const requesterProfile = interview.requesterId !== userId
-        ? await this.getProfileWithUser(interview.requesterId, userId)
+        ? await this.getProfileWithUser(interview.requesterId, userId).then((p) => p && forOthers(p))
         : null;
       result.push({
         ...interview,
@@ -1664,6 +1673,8 @@ export class DatabaseStorage implements IStorage {
         and(eq(pollVotes.pollId, pollId), eq(pollVotes.userId, userId))
       );
     }
+    // One vote per option each, however many times it's sent.
+    await db.delete(pollVotes).where(and(eq(pollVotes.pollId, pollId), eq(pollVotes.optionId, optionId), eq(pollVotes.userId, userId)));
     const [vote] = await db.insert(pollVotes).values({ pollId, optionId, userId }).returning();
     return vote;
   }
@@ -1701,7 +1712,7 @@ export class DatabaseStorage implements IStorage {
   async getReactionsForMessages(messageIds: number[]): Promise<MessageReaction[]> {
     if (messageIds.length === 0) return [];
     return db.select().from(messageReactions).where(
-      sql`${messageReactions.messageId} = ANY(${sql.raw(`ARRAY[${messageIds.join(',')}]`)})`
+      inArray(messageReactions.messageId, messageIds)
     );
   }
 
@@ -1709,7 +1720,9 @@ export class DatabaseStorage implements IStorage {
     return db.select().from(groupMessages)
       .where(and(
         eq(groupMessages.groupId, groupId),
-        sql`${groupMessages.contentType} IN ('image', 'video')`
+        sql`${groupMessages.contentType} IN ('image', 'video')`,
+        sql`coalesce(${groupMessages.isDeletedByAdmin}, false) = false`,
+        sql`coalesce(${groupMessages.deletedForEveryone}, false) = false`,
       ))
       .orderBy(desc(groupMessages.createdAt));
   }
@@ -2264,7 +2277,9 @@ export class DatabaseStorage implements IStorage {
     return result;
   }
 
-  async upsertTwinProfileStructured(userId: string, data: Partial<TwinProfileStructured>): Promise<TwinProfileStructured> {
+  async upsertTwinProfileStructured(userId: string, patch: Partial<TwinProfileStructured>): Promise<TwinProfileStructured> {
+    // Whose twin this is never comes from what's being saved.
+    const { id: _id, userId: _owner, updatedAt: _at, ...data } = patch;
     const existing = await this.getTwinProfileStructured(userId);
     if (existing) {
       const [updated] = await db.update(twinProfilesStructured)
@@ -2274,7 +2289,7 @@ export class DatabaseStorage implements IStorage {
       return updated;
     }
     const [created] = await db.insert(twinProfilesStructured)
-      .values({ userId, ...data } as any)
+      .values({ ...data, userId } as any)
       .returning();
     return created;
   }
@@ -2894,6 +2909,8 @@ export class DatabaseStorage implements IStorage {
   }
 
   async searchUsers(query: string, excludeUserId: string): Promise<any[]> {
+    // "%" and "_" mean "anything" to the database; here they're just typed.
+    const like = `%${query.slice(0, 60).replace(/[\\%_]/g, "\\$&")}%`;
     const rows = await db
       .select({
         userId: profiles.userId,
@@ -2908,9 +2925,11 @@ export class DatabaseStorage implements IStorage {
         and(
           ne(profiles.userId, excludeUserId),
           eq(profiles.isPublic, true),
+          eq(profiles.moderationStatus, "active"),
+          sql`NOT EXISTS (SELECT 1 FROM ${blockedUsers} b WHERE (b.blocker_id = ${excludeUserId} AND b.blocked_id = ${profiles.userId}) OR (b.blocker_id = ${profiles.userId} AND b.blocked_id = ${excludeUserId}))`,
           or(
-            ilike(profiles.displayName, `%${query}%`),
-            ilike(profiles.groupNickname, `%${query}%`)
+            ilike(profiles.displayName, like),
+            ilike(profiles.groupNickname, like)
           )
         )
       )

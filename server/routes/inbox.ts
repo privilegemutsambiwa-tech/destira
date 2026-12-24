@@ -5,6 +5,8 @@ import { storage } from "../storage";
 import { and } from "drizzle-orm";
 import { profiles } from "@shared/schema";
 import { loungeRoomRows, withRoomExtras } from "../lounge-extras";
+import { denyIfBlocked } from "../member-access";
+import { typedText } from "../room-access";
 import * as gate from "../gate";
 import { introMatchIds } from "../crown-perks";
 import { activeLikesPass } from "../single-purchases";
@@ -240,8 +242,12 @@ export function registerInboxRoutes(app: Express) {
       const match = await storage.getMatch(matchId);
       if (!match) return res.status(404).json({ message: "Match not found" });
       if (match.user2Id !== userId) return res.sendStatus(403);
+      if (match.status === "matched") return res.json(match);
+      // Only a like still waiting: not one already turned down or ended.
+      if (match.status !== "pending") return res.status(409).json({ message: "This like isn't waiting any more." });
+      if (await denyIfBlocked(res, match)) return;
       const updated = await storage.updateMatchStatus(matchId, "matched");
-      if (match.status !== "matched") void notifyMatch(updated);
+      void notifyMatch(updated);
       res.json(updated);
     } catch (e) {
       res.status(500).json({ message: "Failed to like back" });
@@ -348,7 +354,7 @@ export function registerInboxRoutes(app: Express) {
         postingPermission, mediaPermission, privacyMode, maxMembers
       } = req.body;
       const updates: any = {};
-      if (rulesText !== undefined) updates.rulesText = rulesText;
+      if (rulesText !== undefined) updates.rulesText = typedText(rulesText, 4000) ?? "";
       if (canMembersEditInfo !== undefined) updates.canMembersEditInfo = Boolean(canMembersEditInfo);
       if (canMembersSendMessages !== undefined) updates.canMembersSendMessages = Boolean(canMembersSendMessages);
       if (canMembersAddOthers !== undefined) updates.canMembersAddOthers = Boolean(canMembersAddOthers);

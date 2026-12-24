@@ -17,12 +17,13 @@
 import type { Express, Request } from "express";
 import rateLimit, { ipKeyGenerator, type Options } from "express-rate-limit";
 import { deviceIdOf } from "./safety";
+import { clientIp } from "./client-ip";
 
 const MIN = 60 * 1000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 
-const ipKey = (req: Request) => `ip:${ipKeyGenerator(req.ip ?? "")}`;
+const ipKey = (req: Request) => `ip:${ipKeyGenerator(clientIp(req))}`;
 const deviceOrIp = (req: Request) => {
   const d = deviceIdOf(req);
   return d ? `dev:${d}` : ipKey(req);
@@ -39,6 +40,8 @@ function limiter(o: {
   key: (req: Request) => string;
   /** Count only what worked (a typo shouldn't use up a try). */
   successesOnly?: boolean;
+  /** Count reading, and only reading. */
+  countReads?: boolean;
 }) {
   return rateLimit({
     windowMs: o.windowMs,
@@ -47,7 +50,7 @@ function limiter(o: {
     legacyHeaders: false,
     keyGenerator: o.key,
     // Reading (GET) never counts: "am I signed in" is asked on every screen.
-    skip: (req) => req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS",
+    skip: (req) => (req.method === "GET" || req.method === "HEAD") !== !!o.countReads || req.method === "OPTIONS",
     skipFailedRequests: o.successesOnly ?? false,
     message: { message: o.message },
   });
@@ -58,6 +61,9 @@ export const LIMITS = {
   authFlood: { windowMs: 15 * MIN, limit: 150 },
   signupPerDevice: { windowMs: HOUR, limit: 5 },
   signupPerAddress: { windowMs: HOUR, limit: 60 },
+  crashReports: { windowMs: 10 * MIN, limit: 60 },
+  lookups: { windowMs: MIN, limit: 120 },
+  lookupsHour: { windowMs: HOUR, limit: 1500 },
   resetPerAddress: { windowMs: HOUR, limit: 30 },
   likes: { windowMs: MIN, limit: 60 },
   likesHour: { windowMs: HOUR, limit: 600 },
@@ -82,6 +88,9 @@ export function registerSignInRateLimits(app: Express) {
   // campus or office can sit behind one.
   app.use(
     "/api/auth/signup",
+    // Always counted by address too: the phone's id is sent by the phone, so a
+    // script can make up a new one every time.
+    limiter({ ...LIMITS.signupPerAddress, key: ipKey, successesOnly: true, message: "A lot of accounts were made from this network just now. Please try again in an hour." }),
     limiter({
       windowMs: HOUR,
       limit: (req) => (deviceIdOf(req) ? LIMITS.signupPerDevice.limit : LIMITS.signupPerAddress.limit),
@@ -100,6 +109,22 @@ export function registerSignInRateLimits(app: Express) {
 }
 
 export function registerMemberRateLimits(app: Express) {
+  // Crash reports come from anyone, signed in or not.
+  app.use("/api/client-errors", limiter({ ...LIMITS.crashReports, key: ipKey, message: "Too many reports." }));
+
+  // Opening people's profiles, photos and names. A person looks at a few a
+  // minute; a script copying everyone's looks at thousands. The one place
+  // where reading counts.
+  const lookupPaths = [
+    /^\/api\/profiles\/(?!me$|check-nickname$)[^/]+(\/(answers|groups|reasons))?$/,
+    /^\/api\/photos\/[^/]+$/,
+    /^\/api\/users\/search$/,
+    /^\/api\/friends\/pages\/[^/]+$/,
+  ];
+  for (const l of [LIMITS.lookups, LIMITS.lookupsHour]) {
+    app.use(lookupPaths, limiter({ ...l, key: memberKey, countReads: true, message: "You're looking through profiles very fast. Give it a few minutes." }));
+  }
+
   const m = (l: { windowMs: number; limit: number }, message: string) => limiter({ ...l, key: memberKey, message });
 
   // Likes: liking, liking back, super likes. Per minute and per hour.
@@ -138,7 +163,7 @@ export function registerMemberRateLimits(app: Express) {
     // A mounted pattern has to end on a path boundary, so match it whole.
     /^\/api\/ai\/.+$/,
     /^\/api\/chat\/\d+\/suggest$/,
-    /^\/api\/profile\/refine-text$/,
+    /^\/api\/profile\/(refine-text|polish-bio)$/,
     /^\/api\/profiles\/generate-(summary|twin)$/,
     /^\/api\/interviews(\/\d+\/chat)?$/,
     /^\/api\/matchmaker\/chat$/,

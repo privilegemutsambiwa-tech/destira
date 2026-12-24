@@ -4,6 +4,7 @@
 //   GET  /api/groups/:id/voice/:messageId       the audio, for members of the room only
 // Kept under a "dm-" key, which the general /uploads route refuses.
 import type { Express, Request } from "express";
+import crypto from "crypto";
 import multer from "multer";
 import { and, eq } from "drizzle-orm";
 import { db } from "./db";
@@ -64,7 +65,7 @@ export function registerRoomVoiceRoutes(app: Express, getUserId: (req: Request) 
       if (durationMs > VOICE_MAX_MS + 1500) return res.status(400).json({ message: "Voice notes can be up to a minute" });
       const replyTo = Number.parseInt(String(req.body?.replyToMessageId ?? ""), 10);
 
-      const key = `${DM_MEDIA_PREFIX}room${groupId}-${Date.now()}-${Math.round(Math.random() * 1e9)}.${AUDIO_TYPES[mime]}`;
+      const key = `${DM_MEDIA_PREFIX}room${groupId}-${Date.now()}-${crypto.randomBytes(12).toString("hex")}.${AUDIO_TYPES[mime]}`;
       await putObject(key, req.file.buffer, mime);
       const [row] = await db.insert(groupMessages).values({
         groupId,

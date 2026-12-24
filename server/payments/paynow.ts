@@ -24,7 +24,7 @@
 // Credentials (set when you have a merchant account — see docs):
 //   PAYNOW_INTEGRATION_ID, PAYNOW_INTEGRATION_KEY, PAYNOW_RESULT_URL, PAYNOW_RETURN_URL
 
-import { createHash } from "crypto";
+import { createHash, timingSafeEqual } from "crypto";
 import type {
   PaymentProvider,
   InitiateInput,
@@ -139,9 +139,12 @@ export class PaynowProvider implements PaymentProvider {
   }
 
   handleWebhook(body: Record<string, string>) {
+    // Without our key every signature would be one anybody can work out.
+    if (!paynowConfigured()) return null;
     if (!body || !body.reference || !body.hash) return null;
-    const expected = hash(body, this.key);
-    if (expected !== String(body.hash).toUpperCase()) return null; // bad signature
+    const expected = Buffer.from(hash(body, this.key));
+    const given = Buffer.from(String(body.hash).toUpperCase());
+    if (expected.length !== given.length || !timingSafeEqual(expected, given)) return null; // bad signature
     return {
       reference: body.reference,
       status: mapStatus(body.status),

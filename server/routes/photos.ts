@@ -4,13 +4,17 @@ import type { Express } from "express";
 import { storage, PhotoNotFoundError, PhotoTooSmallError } from "../storage";
 import { and } from "drizzle-orm";
 import path from "path";
-import sharp from "sharp";
-import { UPLOAD_DIR, putObject, deleteObject, getSignedUrl, generateFilename, isObjectStorageEnabled, keyFromUploadUrl } from "../storage/objectStorage";
+import { UPLOAD_DIR, putObject, deleteObject, getSignedUrl, isObjectStorageEnabled, keyFromUploadUrl } from "../storage/objectStorage";
 import { updatePhotoRoleSchema, updatePhotoFocalSchema } from "@shared/schema";
+import { mayView } from "../member-access";
+import { BadPictureError, openPicture, ownUpload, storePicture } from "../uploads";
 import { isSelfieKey } from "../verification";
 import * as safety from "../safety";
 import { isDmMediaKey } from "../dm-extras";
 import { upload, getUserId } from "./shared";
+
+// Far above what the app ever shows; stops a script filling the storage.
+const PHOTOS_MAX = 60;
 
 export function registerPhotosRoutes(app: Express) {
   // The bucket (server/storage/objectStorage.ts) is private, so every fetch —
@@ -49,31 +53,24 @@ export function registerPhotosRoutes(app: Express) {
     if (!userId) return res.sendStatus(401);
     if (!req.file) return res.status(400).json({ message: "No image file provided" });
 
-    const filename: string = generateFilename(req.file.originalname);
-    const url = `/uploads/${filename}`;
-    const base = filename.replace(/\.[^.]+$/, "");
+    // Cleaned (no location, no hidden data) or refused; never stored as sent.
+    let stored;
+    try {
+      stored = await storePicture(userId, req.file.buffer);
+    } catch (e) {
+      if (e instanceof BadPictureError) return res.status(e.status).json({ message: e.message });
+      console.error("[uploads] storing a picture failed:", e);
+      return res.status(500).json({ message: "Couldn't upload that photo. Try again." });
+    }
+    const { url, filename, base } = stored;
     let variants: { w800?: string; w1600?: string } | undefined;
 
-    // Strip EXIF (incl. GPS) before storing the original — done entirely in
-    // memory from the upload buffer, then handed to putObject() (Supabase
-    // Storage, or the local dev fallback). sharp drops all metadata unless
-    // withMetadata() is called. Best-effort: on any failure the untouched
-    // original still gets stored and serves.
-    try {
-      const cleaned = await sharp(req.file.buffer).rotate().toBuffer();
-      await putObject(filename, cleaned, req.file.mimetype);
-    } catch (e) {
-      console.error("[uploads] EXIF strip failed, storing original:", e);
-      await putObject(filename, req.file.buffer, req.file.mimetype);
-    }
-
-    // Webp derivatives Discover / profile galleries actually render. Kept
-    // separate from the block above so a failure here never overwrites the
-    // already-stored original with something worse.
+    // Webp derivatives Discover / profile galleries actually render. Best
+    // effort: without them the original serves.
     try {
       const mk = async (w: number, q: number) => {
         const name = `${base}.w${w}.webp`;
-        const resized = await sharp(req.file.buffer).rotate().resize({ width: w, withoutEnlargement: true }).webp({ quality: q }).toBuffer();
+        const resized = await openPicture(req.file.buffer).resize({ width: w, withoutEnlargement: true }).webp({ quality: q }).toBuffer();
         await putObject(name, resized, "image/webp");
         return `/uploads/${name}`;
       };
@@ -92,7 +89,7 @@ export function registerPhotosRoutes(app: Express) {
       const targetUserId = req.params.userId;
       if (targetUserId !== currentUserId) {
         const profile = await storage.getProfile(targetUserId);
-        if (profile && !profile.isPublic) {
+        if (!profile?.isPublic || !(await mayView(targetUserId, currentUserId))) {
           return res.json([]);
         }
       }
@@ -106,19 +103,23 @@ export function registerPhotosRoutes(app: Express) {
   app.post("/api/photos", async (req, res) => {
     const userId = getUserId(req);
     if (!userId) return res.sendStatus(401);
-    const { photoUrl, orderIndex, isMainProfilePhoto, width, height, variants } = req.body ?? {};
-    if (typeof photoUrl !== "string" || !photoUrl) {
-      return res.status(400).json({ message: "photoUrl is required" });
-    }
+    const { orderIndex, isMainProfilePhoto, width, height, variants } = req.body ?? {};
+    // Only a picture this member uploaded: never someone else's file (which
+    // deleting it here would then remove), never an address elsewhere.
+    const photoUrl = ownUpload(req.body?.photoUrl, userId);
+    if (!photoUrl) return res.status(400).json({ message: "Upload that photo again, then add it." });
     const safeVariants =
       variants && typeof variants === "object"
         ? {
-            ...(typeof variants.w800 === "string" ? { w800: variants.w800 } : {}),
-            ...(typeof variants.w1600 === "string" ? { w1600: variants.w1600 } : {}),
+            ...(ownUpload(variants.w800, userId) ? { w800: ownUpload(variants.w800, userId)! } : {}),
+            ...(ownUpload(variants.w1600, userId) ? { w1600: ownUpload(variants.w1600, userId)! } : {}),
           }
         : undefined;
     try {
-      const photo = await storage.addUserPhoto(userId, photoUrl, orderIndex || 0, {
+      if ((await storage.getUserPhotos(userId)).length >= PHOTOS_MAX) {
+        return res.status(409).json({ message: `Your gallery holds ${PHOTOS_MAX} photos. Remove one to add another.` });
+      }
+      const photo = await storage.addUserPhoto(userId, photoUrl, Number.isInteger(orderIndex) ? orderIndex : 0, {
         isMain: !!isMainProfilePhoto,
         width: Number.isFinite(width) ? Math.round(width) : undefined,
         height: Number.isFinite(height) ? Math.round(height) : undefined,
@@ -190,7 +191,7 @@ export function registerPhotosRoutes(app: Express) {
   app.put("/api/photos/reorder", async (req, res) => {
     const userId = getUserId(req);
     if (!userId) return res.sendStatus(401);
-    const { photoIds } = req.body;
+    const photoIds = Array.isArray(req.body?.photoIds) ? req.body.photoIds.filter((n: unknown) => Number.isInteger(n)) : [];
     try {
       await storage.reorderUserPhotos(userId, photoIds);
       res.json({ success: true });

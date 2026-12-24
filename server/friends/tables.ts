@@ -10,7 +10,7 @@ import type { Express, Request } from "express";
 import { and, eq, inArray, ne, or, sql } from "drizzle-orm";
 import { db } from "../db";
 import {
-  groups, matches, places, profiles, sundayTables, tablePicks, tableSignups, twinProfilesStructured, type SundayTable,
+  blockedUsers, groups, matches, places, profiles, sundayTables, tablePicks, tableSignups, twinProfilesStructured, type SundayTable,
 } from "@shared/schema";
 import { ageFromDob } from "@shared/essentials";
 import { wantsFriends, wantsLove } from "@shared/friends";
@@ -23,6 +23,7 @@ import { genderMatchesSeeking, storage } from "../storage";
 import { getEffectiveTier } from "../gate";
 import { notify } from "../push";
 import { activeCrownIds } from "../crown";
+import { blockedEitherWay } from "../member-access";
 
 // ── the matcher (pure, so it can be tested on its own) ─────────────────
 
@@ -35,6 +36,8 @@ export interface Seatable {
   interests: string[];
   faith: string | null;
   languages: string[];
+  /** People never to be put at a table with: a block, either way. */
+  avoid?: Set<string>;
 }
 
 const norm = (s: string | null | undefined) => (s ?? "").trim().toLowerCase();
@@ -55,7 +58,11 @@ export function pairScore(a: Seatable, b: Seatable): number {
   return s;
 }
 
+/** Would anyone here be sat with someone they blocked, or who blocked them? */
+const apart = (table: Seatable[], c: Seatable) => table.some((m) => m.avoid?.has(c.userId) || c.avoid?.has(m.userId));
+
 function spreadOk(table: Seatable[], c: Seatable): boolean {
+  if (apart(table, c)) return false;
   const ages = [...table, c].map((m) => m.age).filter((a): a is number => a != null);
   return !ages.length || Math.max(...ages) - Math.min(...ages) <= TABLE_AGE_SPREAD;
 }
@@ -119,7 +126,7 @@ export function seatReserved(out: { tables: Seatable[][]; unseated: Seatable[] }
   const unseated: Seatable[] = [];
   for (const c of out.unseated) {
     if (!reserved.has(c.userId)) { unseated.push(c); continue; }
-    const open = out.tables.filter((t) => t.length <= TABLE_SIZE);
+    const open = out.tables.filter((t) => t.length <= TABLE_SIZE && !apart(t, c));
     const fit = (t: Seatable[]) => t.reduce((s, m) => s + pairScore(m, c), 0) / t.length + (spreadOk(t, c) ? 10 : 0);
     const best = open.sort((a, b) => fit(b) - fit(a) || a.length - b.length)[0];
     if (best) best.push(c); else unseated.push(c);
@@ -195,6 +202,8 @@ export async function formWeekend(weekend: string): Promise<{ tables: number; se
       }).from(profiles).where(inArray(profiles.userId, ids)),
       tx.select({ userId: twinProfilesStructured.userId, interests: twinProfilesStructured.interests }).from(twinProfilesStructured).where(inArray(twinProfilesStructured.userId, ids)),
     ]);
+    const blocks = await tx.select({ a: blockedUsers.blockerId, b: blockedUsers.blockedId }).from(blockedUsers)
+      .where(and(inArray(blockedUsers.blockerId, ids), inArray(blockedUsers.blockedId, ids)));
     const interests = new Map(tw.map((r) => [r.userId, (r.interests ?? []).filter(Boolean)]));
     const byId = new Map(ps.map((p) => [p.userId, p]));
     const people = new Map<string, Seatable & { lat: number | null; lng: number | null }>();
@@ -205,6 +214,7 @@ export async function formWeekend(weekend: string): Promise<{ tables: number; se
       people.set(w.userId, {
         userId: w.userId, gender: p.gender, age: ageOf(p as any), area: areaOf(p), city: cityOf(p),
         interests: interests.get(w.userId) ?? [], faith: (d as any).faith ?? null, languages: ((d as any).languages ?? []) as string[],
+        avoid: new Set(blocks.flatMap((x) => (x.a === w.userId ? [x.b] : x.b === w.userId ? [x.a] : []))),
         lat: p.lat != null ? Number(p.lat) : null, lng: p.lng != null ? Number(p.lng) : null,
       });
     }
@@ -272,7 +282,7 @@ export async function tableView(table: SundayTable, viewerId: string, now = new 
     people = ps.filter((p) => p.userId !== viewerId).map((p) => ({
       userId: p.userId,
       name: (p.displayName || "Someone").split(/\s+/)[0],
-      photoUrl: photos.get(p.userId) ?? p.coverPhotoUrl ?? null,
+      photoUrl: photos.get(p.userId) ?? null,
     }));
     // "More than friends" only between two people here for Love who'd each date the other.
     const seeks = (a: typeof ps[number], b: typeof ps[number]) =>
@@ -355,6 +365,7 @@ export async function pick(tableId: number, fromId: string, toId: string, kind: 
   if (!table) return { error: 404, message: "No such table." };
   const ids = await membersOf(tableId);
   if (!ids.includes(fromId) || !ids.includes(toId) || fromId === toId) return { error: 403, message: "You can only pick people from your table." };
+  if (kind && (await blockedEitherWay(fromId, toId))) return { error: 403, message: "You can't pick this person." };
   const view = await tableView(table, fromId, now);
   if (!view.picks.open) return { error: 409, message: "Picks open after lunch and close a week later." };
   if (kind === "love" && !view.picks.canLove.includes(toId)) return { error: 403, message: "Love is only for two people who are both here for it." };
