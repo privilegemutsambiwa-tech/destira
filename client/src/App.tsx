@@ -112,6 +112,7 @@ const Friends = screen(() => import("@/pages/Friends"));
 const FriendsPeople = screen(() => import("@/pages/FriendsPeople"));
 const FriendsPlans = screen(() => import("@/pages/FriendsPlans"));
 const FriendsChats = screen(() => import("@/pages/FriendsChats"));
+const Fireside = screen(() => import("@/pages/Fireside"));
 const FriendPost = screen(() => import("@/pages/FriendPost"));
 const FriendPage = screen(() => import("@/pages/FriendPage"));
 const Tables = screen(() => import("@/pages/Tables"));
@@ -131,7 +132,7 @@ const DateSafetyCheck = screen(() => import("@/pages/DateSafetyCheck"));
 // is signed in and the app has had a moment to settle, so tapping a tab or a
 // chat opens it at once. Heaviest-used first.
 const EVERYDAY_SCREENS = [
-  Discover, Friends, FriendsPeople, FriendsPlans, FriendsChats, Matches, Lounge, FriendsLounge, Events, Profile, DirectChat, GroupChatPage,
+  Discover, Friends, FriendsPeople, FriendsPlans, FriendsChats, Fireside, Matches, Lounge, FriendsLounge, Events, Profile, DirectChat, GroupChatPage,
   EventDetail, ProfileView, Settings, TwinChat, Interviews, Plans, HostEvent,
 ];
 function usePreloadScreens(signedIn: boolean) {
@@ -407,6 +408,9 @@ function Router() {
       </Route>
       <Route path="/friends/chats">
         <ProtectedRoute component={FriendsChats} />
+      </Route>
+      <Route path="/friends/fireside">
+        <ProtectedRoute component={Fireside} />
       </Route>
       <Route path="/friends/post/:id">
         <ProtectedRoute component={FriendPost} />

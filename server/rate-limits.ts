@@ -108,6 +108,7 @@ export function registerMemberRateLimits(app: Express) {
   app.use(likePaths, m(LIMITS.likesHour, "That's a lot of likes in an hour. Take a break and come back a little later."));
 
   // Messages and posts.
+  app.use(/^\/api\/friends\/fireside\/\d+\/say$/, m(LIMITS.roomPosts, "You're writing very fast. Try again in a minute."));
   app.use(/^\/api\/messages\/\d+$/, m(LIMITS.messages, "You're sending messages very fast. Take a breath and try again in a minute."));
   app.use(/^\/api\/messages\/\d+\/media$/, m(LIMITS.media, "You're sending a lot of photos and voice notes. Try again in a minute."));
   app.use(/^\/api\/groups\/\d+\/messages$/, m(LIMITS.roomPosts, "You're posting very fast. Try again in a minute."));
@@ -118,7 +119,7 @@ export function registerMemberRateLimits(app: Express) {
     m(LIMITS.friendsPosts, "You're posting very fast. Try again in a minute."),
   );
   app.use(
-    [/^\/api\/friends\/posts\/\d+\/(reaction|vote)$/, /^\/api\/friends\/question$/, /^\/api\/friends\/free$/, /^\/api\/board\/\d+\/(in|on-my-way)$/, /^\/api\/friends\/chats\/[^/]+(\/game)?$/, /^\/api\/friends\/games\/\d+$/],
+    [/^\/api\/friends\/posts\/\d+\/(reaction|vote)$/, /^\/api\/friends\/question$/, /^\/api\/friends\/free$/, /^\/api\/board\/\d+\/(in|on-my-way)$/, /^\/api\/friends\/chats\/[^/]+(\/game)?$/, /^\/api\/friends\/games\/\d+$/, /^\/api\/friends\/fireside\/(seat|\d+\/(next|picks|leave|lines\/\d+))$/],
     m(LIMITS.friendsTaps, "That's a lot of taps at once. Try again in a minute."),
   );
 

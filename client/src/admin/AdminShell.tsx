@@ -168,6 +168,7 @@ const NAV = [
   { href: "/console/crown", label: "Crown", badgeKey: "crownApplications" as const },
   { href: "/console/matchmaker", label: "Matchmaker", badgeKey: "matchmakerChats" as const },
   { href: "/console/crown-table", label: "Crown Table" },
+  { href: "/console/fireside", label: "Fireside" },
   { href: "/console/date-on-me", label: "Date on me", badgeKey: "dateOnMeRefunds" as const },
   { href: "/console/tickets", label: "Tickets", badgeKey: "ticketsToAction" as const },
   { href: "/console/events/official", label: "Official events" },

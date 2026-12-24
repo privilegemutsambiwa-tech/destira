@@ -184,7 +184,7 @@ export interface ReactorView { person: FriendPerson; kind: Reaction }
 /** Something true right now, worth a tap. */
 export interface TodayTile {
   key: string;
-  kind: "plan" | "event" | "room" | "game" | "free";
+  kind: "fireside" | "plan" | "event" | "room" | "game" | "free";
   title: string;
   /** Plans and events. */
   startsAt: string | null;
@@ -274,16 +274,18 @@ const CONTACT_ASK = /\b(my number is|call me on|text me on|inbox me on|add me on
 const MONEY_ASK =
   /\b(send|lend|loan|eco ?cash|top up|top) me\b[^.!?\n]{0,40}(\$\s?\d+|\b(money|cash|airtime|bundles|usd|dollars|bucks|rand|mari)\b)|\b(nditumire(i|wo)?|ndikweretese(i|wo)?)\b[^.!?\n]{0,30}\b(mari|money|airtime|ecocash|bundles)\b/i;
 
+/** A phone number (or asking for one), or asking for money. */
+export const unsafeText = (text: string): "contact" | "money" | null =>
+  PHONE_NUMBER.test(text) || CONTACT_ASK.test(text) ? "contact" : MONEY_ASK.test(text) ? "money" : null;
+
 /**
  * Why this can't be posted where everyone can read it, or null if it can.
  * Narrow on purpose: joking about being broke or about WhatsApp is fine.
  */
 export function publicTextProblem(text: string): string | null {
-  if (PHONE_NUMBER.test(text) || CONTACT_ASK.test(text)) {
-    return "Keep numbers out of public posts. Wave at each other, then share it in your chat.";
-  }
-  if (MONEY_ASK.test(text)) return "Asking for money isn't allowed on Destira.";
-  return null;
+  const why = unsafeText(text);
+  return why === "contact" ? "Keep numbers out of public posts. Wave at each other, then share it in your chat."
+    : why ? "Asking for money isn't allowed on Destira." : null;
 }
 
 /** A voice post's waveform as sent by the phone, made safe to draw. */

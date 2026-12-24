@@ -14,16 +14,17 @@
 // inviter has actually met through Destira: a match (love or friends), a
 // shared Sunday Table, or the same event.
 import type { Express, Request } from "express";
-import { and, asc, desc, eq, gt, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { db } from "../db";
 import {
-  circleInvites, circlePlanIns, circlePlans, circles, eventAttendees, events, groupMembers, groupMessages, groups,
+  circleInvites, circlePlanIns, circlePlans, circles, eventAttendees, events, firesideSeats, groupMembers, groupMessages, groups,
   matches, profiles, sundayTables, tableSignups, type Circle,
 } from "@shared/schema";
 import {
   CIRCLE_MAX, CIRCLE_NAME_MAX, CIRCLES_PER_MEMBER, PLAN_PLACE_MAX, PLAN_TITLE_MAX,
   type CircleDetail, type CirclePerson, type CirclesMe,
 } from "@shared/circles";
+import { FIRESIDE_NAME } from "@shared/fireside";
 import { storage } from "../storage";
 import { notify } from "../push";
 
@@ -213,7 +214,7 @@ async function sendInvites(c: Circle, fromId: string, toIds: string[]): Promise<
   return { sent };
 }
 
-export async function createCircle(userId: string, body: { name?: unknown; inviteIds?: unknown; fromTableId?: unknown }): Promise<Circle | Fail> {
+export async function createCircle(userId: string, body: { name?: unknown; inviteIds?: unknown; fromTableId?: unknown; fromFiresideId?: unknown }): Promise<Circle | Fail> {
   const me = await storage.getProfile(userId);
   if (!me?.onboardingCompleted) return fail(403, "Finish your profile first.");
   if ((await myCircleCount(userId)) >= CIRCLES_PER_MEMBER) return fail(409, `You're in ${CIRCLES_PER_MEMBER} circles already. Leave one to start another.`);
@@ -234,6 +235,20 @@ export async function createCircle(userId: string, body: { name?: unknown; invit
     source = "table";
     sourceId = tableId;
     if (!name) name = `Sunday Table · ${t.placeName}`.slice(0, CIRCLE_NAME_MAX);
+  }
+  if (body.fromFiresideId != null) {
+    // One circle per group, for the people who came and are friends now.
+    const fireId = Number(body.fromFiresideId);
+    const came = Number.isInteger(fireId) ? await db.select({ userId: firesideSeats.userId }).from(firesideSeats).where(and(eq(firesideSeats.fireId, fireId), isNotNull(firesideSeats.cameAt))) : [];
+    if (!came.some((s) => s.userId === userId)) return fail(403, "That isn't your group.");
+    const [existing] = await db.select().from(circles).where(and(eq(circles.source, "fireside"), eq(circles.sourceId, fireId)));
+    if (existing) return fail(409, "Your group already has a circle. Look for the invitation in Circles.");
+    const met = await connections(userId);
+    inviteIds = came.map((s) => s.userId).filter((id) => met.has(id));
+    if (inviteIds.length < 2) return fail(409, "A circle needs at least two of you to pick each other.");
+    source = "fireside";
+    sourceId = fireId;
+    if (!name) name = `${FIRESIDE_NAME} friends`;
   }
   if (!name) return fail(400, "Give your circle a name.");
   if (inviteIds.length + 1 > CIRCLE_MAX) return fail(409, `A circle holds ${CIRCLE_MAX} people.`);

@@ -1,12 +1,12 @@
 // What's on right now, and the photo theme some days have. Both are only
 // there when there's something true to show.
-import { CalendarDays, Clock, Dices, MessagesSquare, type LucideIcon } from "lucide-react";
+import { CalendarDays, Clock, Dices, Flame, MessagesSquare, type LucideIcon } from "lucide-react";
 import { Link } from "wouter";
 import { VfButton } from "@/components/ui-vf";
 import type { TodayTile, TodayView } from "@shared/friends-feed";
 import { harareDay } from "@shared/friend-questions";
 
-const ICON: Record<TodayTile["kind"], LucideIcon> = { free: Clock, plan: CalendarDays, event: CalendarDays, room: MessagesSquare, game: Dices };
+const ICON: Record<TodayTile["kind"], LucideIcon> = { fireside: Flame, free: Clock, plan: CalendarDays, event: CalendarDays, room: MessagesSquare, game: Dices };
 const SCROLL = "-mx-4 px-4 flex gap-2.5 overflow-x-auto snap-x scroll-px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden";
 
 function when(iso: string): string {

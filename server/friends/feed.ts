@@ -38,6 +38,7 @@ import * as safety from "../safety";
 import { deleteObject, generateFilename, getObjectBuffer, keyFromUploadUrl, putObject } from "../storage/objectStorage";
 import { cancelPlan, plansFromPosts } from "./board";
 import { VOICE_TYPES, voiceType } from "./voice";
+import { firesideWords, removeFiresideWords } from "./fireside-reports";
 import { uploadPost } from "../routes/shared";
 import { areaOf, blockedIds, firstName, relationsTo } from "./index";
 
@@ -594,7 +595,7 @@ export async function unhideReported(type: string, id: number): Promise<void> {
 }
 
 /** The kinds of thing on Friends a report can point at. */
-export const FRIEND_EVIDENCE = ["friend_post", "friend_comment", "friend_wave", "friend_page", "board_plan"] as const;
+export const FRIEND_EVIDENCE = ["friend_post", "friend_comment", "friend_wave", "friend_page", "board_plan", "fireside", "fireside_line"] as const;
 export const isFriendEvidence = (type: string) => (FRIEND_EVIDENCE as readonly string[]).includes(type);
 type Report = { subjectId: string; reporterId: string };
 
@@ -608,6 +609,7 @@ export async function reportedContent(type: string, id: string, r: Report): Prom
     return p ? [p.line, ...p.prompts.map((x) => `${promptLabel(x.key)}: ${x.text}`), p.cover?.url].filter(Boolean).join("\n") || null : null;
   }
   if (!Number.isInteger(Number(id))) return null;
+  if (type === "fireside" || type === "fireside_line") return firesideWords(type, Number(id), r);
   if (type === "friend_wave") {
     const [w] = await db.select({ body: friendWaves.body }).from(friendWaves).where(citedWave(id, r));
     return w?.body ?? null;
@@ -645,6 +647,7 @@ export async function removeReported(type: string, id: string, r: Report): Promi
   if (type === "friend_wave") {
     return (await db.update(friendWaves).set({ body: null }).where(citedWave(id, r)).returning({ id: friendWaves.id })).length > 0;
   }
+  if (type === "fireside" || type === "fireside_line") return removeFiresideWords(type, Number(id), r);
   if (type === "board_plan") return cancelPlan(Number(id), r.subjectId);
   if (type === "friend_post") return deletePost(Number(id), r.subjectId);
   const gone = await db.delete(friendPostComments)

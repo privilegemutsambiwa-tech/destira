@@ -21,6 +21,7 @@ import { registerAdminRevenueRoutes } from "./revenue";
 import { registerAdminCrownRoutes } from "./crown";
 import { registerAdminMatchmakerRoutes } from "./matchmaker";
 import { registerAdminCrownTableRoutes } from "./crown-table";
+import { registerAdminFiresideRoutes } from "./fireside";
 import { registerAdminDateVoucherRoutes } from "./date-vouchers";
 import { registerAdminEventTicketRoutes } from "./event-tickets";
 import { registerMemberAdminRoutes } from "./members";
@@ -52,6 +53,7 @@ export function registerAdminConsole(app: Express) {
   registerAdminCrownRoutes(app);
   registerAdminMatchmakerRoutes(app);
   registerAdminCrownTableRoutes(app);
+  registerAdminFiresideRoutes(app);
   registerAdminDateVoucherRoutes(app);
   registerAdminEventTicketRoutes(app);
   registerMemberAdminRoutes(app);

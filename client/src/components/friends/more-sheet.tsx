@@ -6,8 +6,8 @@ import { friendsApi, useDeletePost, useForgetPerson } from "@/hooks/use-friends"
 import { POST_REPORT_REASONS, type FriendPerson } from "@shared/friends-feed";
 
 export interface MoreSubject {
-  type: "friend_post" | "friend_comment" | "friend_wave" | "friend_page" | "board_plan";
-  /** The post, reply or wave; for a page, whose it is. */
+  type: "friend_post" | "friend_comment" | "friend_wave" | "friend_page" | "board_plan" | "fireside" | "fireside_line";
+  /** The post, reply or wave; for a page, whose it is; for a Fireside group, the group. */
   id: number | string;
   isMine: boolean;
   person: Pick<FriendPerson, "userId" | "name">;
@@ -19,7 +19,7 @@ export interface MoreSubject {
   onPlan?: () => void;
 }
 
-const NOUN = { friend_post: "post", friend_comment: "reply", friend_wave: "wave", friend_page: "page", board_plan: "plan" } as const;
+const NOUN = { friend_post: "post", friend_comment: "reply", friend_wave: "wave", friend_page: "page", board_plan: "plan", fireside: "Fireside group", fireside_line: "message" } as const;
 
 export function MoreSheet({ open, onOpenChange, subject, onGone }: { open: boolean; onOpenChange: (o: boolean) => void; subject: MoreSubject; onGone?: () => void }) {
   const { toast } = useToast();
@@ -73,7 +73,7 @@ export function MoreSheet({ open, onOpenChange, subject, onGone }: { open: boole
             <button type="button" className={row} onClick={() => { change(false); onRemove(); }} data-testid="button-remove-reply">Remove from my post</button>
           )}
           <button type="button" className={row} onClick={() => setStep("report")} data-testid="button-report">
-            {type === "friend_page" ? `Report ${person.name}` : `Report this ${NOUN[type]}`}
+            {type === "friend_page" || type === "fireside" ? `Report ${person.name}` : `Report this ${NOUN[type]}`}
           </button>
           <button type="button" className={row} onClick={() => setStep("block")} data-testid="button-block">Block {person.name}</button>
         </div>
