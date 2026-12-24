@@ -97,6 +97,11 @@ test("sign in a member with a match", async ({ baseURL }) => {
   ids.match = String(back.id);
   ids.them = them;
   await other.post(`/api/messages/${back.id}`, { data: { content: "Hello from the every-screen check" } });
+  // Both on Friends, and a post to open.
+  await ctx.request.put(`/api/profiles/${me}`, { data: { lookingFor: "both" } });
+  await other.put(`/api/profiles/${them}`, { data: { lookingFor: "both" } });
+  const post = await (await other.post("/api/friends/posts", { multipart: { body: "Sadza or rice?", poll: JSON.stringify(["Sadza", "Rice"]) } })).json();
+  if (post.id) ids.post = String(post.id);
   // Ids for the screens that need one, from whatever the local data has.
   const groups = await (await ctx.request.get("/api/groups")).json().catch(() => []);
   if (Array.isArray(groups) && groups[0]) ids.group = String(groups[0].id);
@@ -114,7 +119,8 @@ const SIGNED_IN = [
   "/matches", "/discover", "/chats", "/chat/:match", "/interviews",
   "/lounge", "/lounge/group/:group", "/lounge/group/:group/info", "/lounge/group/:group/games",
   "/events", "/events/:event", "/events/host", "/hosts/:host", "/settings/events", "/settings/filters",
-  "/wingman", "/introductions", "/vouches", "/plans-board", "/circles", "/tables", "/friends",
+  "/wingman", "/introductions", "/vouches", "/plans-board", "/circles", "/tables",
+  "/friends", "/friends?tab=people", "/friends?tab=plans", "/friends/u/me", "/friends/u/:them", "/friends/post/:post",
   "/notifications", "/twin-chat", "/twin-disclosure",
   "/plans", "/crown", "/billing", "/upgrade", "/settings",
 ];

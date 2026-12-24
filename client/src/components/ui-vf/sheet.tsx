@@ -18,6 +18,7 @@ export interface VfSheetProps {
   children?: React.ReactNode;
   footer?: React.ReactNode;
   className?: string;
+  style?: React.CSSProperties;
   "data-testid"?: string;
 }
 
@@ -27,7 +28,7 @@ const EYEBROW_TONE = {
   premium: "text-vf-gold",
 } as const;
 
-export function VfSheet({ open, onOpenChange, title, eyebrow, tone = "default", description, children, footer, className, ...rest }: VfSheetProps) {
+export function VfSheet({ open, onOpenChange, title, eyebrow, tone = "default", description, children, footer, className, style, ...rest }: VfSheetProps) {
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
@@ -43,6 +44,7 @@ export function VfSheet({ open, onOpenChange, title, eyebrow, tone = "default", 
             "sm:data-[state=open]:slide-in-from-bottom-4 sm:data-[state=closed]:slide-out-to-bottom-4 sm:data-[state=open]:fade-in-0 sm:data-[state=closed]:fade-out-0",
             className,
           )}
+          style={style}
           data-testid={rest["data-testid"]}
           // No description means nothing to point at (and no Radix warning).
           {...(description ? {} : { "aria-describedby": undefined })}
