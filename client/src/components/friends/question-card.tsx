@@ -1,12 +1,13 @@
 // The question of the day: pick first, then see how everyone else answered
-// and who picked the same as you.
-import { Check, Share2 } from "lucide-react";
+// and who picked the same as you. Once answered, it's one line on later visits.
+import { useRef, useState } from "react";
+import { Check, ChevronDown, Share2 } from "lucide-react";
 import { Link } from "wouter";
 import { VfAvatar, VfButton, VfSkeleton } from "@/components/ui-vf";
 import { useAnswerQuestion, useFriendQuestion } from "@/hooks/use-friends";
 import { useToast } from "@/hooks/use-toast";
 import { isNativeApp, nativeShareLink } from "@/lib/native";
-import { splitLabel, type QuestionView } from "@shared/friends-feed";
+import { PERCENT_FROM, splitLabel, type QuestionView } from "@shared/friends-feed";
 import { PersonName, WaveButton } from "./bits";
 
 const SHARE_URL = "https://destira.date/?utm_source=share&utm_campaign=friends-question";
@@ -24,26 +25,44 @@ export function QuestionCard({ onSayWhy }: { onSayWhy: (about: { text: string; a
   const { data: q, isError, refetch } = useFriendQuestion();
   const answer = useAnswerQuestion();
   const { toast } = useToast();
+  const [open, setOpen] = useState(false);
+  // Which day's answer was already in when this screen opened: that one starts small.
+  const before = useRef<string | null>(null);
+  if (q && before.current === null) before.current = q.mine != null ? q.day : "";
 
   if (isError) {
     return (
-      <section className="rounded-[20px] border border-vf-line p-5">
+      <section>
         <p className="vf-small text-vf-muted">Today's question didn't load.</p>
         <VfButton size="sm" variant="secondary" className="mt-3" onClick={() => refetch()}>Try again</VfButton>
       </section>
     );
   }
-  if (!q) return <VfSkeleton className="h-[300px] rounded-[20px]" />;
+  if (!q) return <VfSkeleton className="h-[260px] rounded-[16px]" />;
 
   // The tap shows at once; the numbers follow from the server.
   const mine = answer.isPending ? answer.variables.choice : q.mine;
   const total = q.counts?.reduce((a, b) => a + b, 0) ?? 0;
   const done = q.counts != null;
 
+  if (done && !open && before.current === q.day) {
+    return (
+      <section data-testid="friends-question">
+        <button type="button" onClick={() => setOpen(true)} aria-expanded={false} className="w-full min-h-[56px] py-2 flex items-center gap-3 text-left" data-testid="button-open-question">
+          <span className="flex-1 min-w-0">
+            <span className="block truncate text-[15px] text-vf-text">{q.text}</span>
+            <span className="block text-[13.5px] text-vf-muted">You said {q.choices[q.mine!]}. {total > 1 ? `So did ${splitLabel(q.counts![q.mine!] - (total < PERCENT_FROM ? 1 : 0), total)}${total < PERCENT_FROM ? ` of ${total - 1} others` : ""}.` : "You're the first to answer."}</span>
+          </span>
+          <ChevronDown className="w-5 h-5 text-vf-faint shrink-0" aria-hidden="true" />
+        </button>
+      </section>
+    );
+  }
+
   return (
-    <section className="rounded-[20px] border border-vf-line bg-vf-surface p-5" aria-labelledby="friends-question" data-testid="friends-question">
+    <section aria-labelledby="friends-question" data-testid="friends-question">
       <div className="flex items-center justify-between gap-3 min-h-[36px]">
-        <div className="vf-label text-vf-faint">Question of the day</div>
+        <p className="text-[13.5px] text-vf-muted">Question of the day</p>
         <button
           type="button"
           onClick={() => shareQuestion(q).catch(() => toast({ title: "Couldn't open sharing" }))}
@@ -54,7 +73,7 @@ export function QuestionCard({ onSayWhy }: { onSayWhy: (about: { text: string; a
           <Share2 className="w-[18px] h-[18px]" />
         </button>
       </div>
-      <h2 id="friends-question" className="vf-h2 text-vf-text mt-1.5 text-balance">{q.text}</h2>
+      <h2 id="friends-question" className="vf-h1 text-vf-text mt-1 text-balance">{q.text}</h2>
 
       <div className="mt-4 flex flex-col gap-2" role="radiogroup" aria-labelledby="friends-question">
         {q.choices.map((c, i) => {

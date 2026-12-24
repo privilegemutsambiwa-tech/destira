@@ -2,7 +2,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { haptic } from "@/lib/haptics";
-import type { FeedPage, FriendCommentView, FriendPageView, FriendPostView, PeopleView, QuestionView, Reaction, Relation, WaveAbout } from "@shared/friends-feed";
+import type { FeedPage, FriendCommentView, FriendPageView, FriendPostView, PeopleView, QuestionView, Reaction, ReactorView, Relation, TodayView, WaveAbout } from "@shared/friends-feed";
 
 export async function friendsApi<T = any>(method: string, url: string, data?: unknown): Promise<T> {
   const form = data instanceof FormData;
@@ -23,11 +23,17 @@ export async function friendsApi<T = any>(method: string, url: string, data?: un
 }
 
 const FEED = "/api/friends/posts";
+const TODAY = ["/api/friends/today"];
 const QUESTION = ["/api/friends/question"];
 type OnePost = { post: FriendPostView; comments: FriendCommentView[] };
 
 export function useFriendQuestion() {
   return useQuery<QuestionView>({ queryKey: QUESTION, queryFn: () => friendsApi("GET", QUESTION[0]), staleTime: 60_000, refetchOnWindowFocus: true });
+}
+
+/** What's on right now. Asked again whenever Home opens. */
+export function useToday() {
+  return useQuery<TodayView>({ queryKey: TODAY, queryFn: () => friendsApi("GET", TODAY[0]), staleTime: 60_000, refetchOnMount: "always", refetchOnWindowFocus: true });
 }
 
 export function useAnswerQuestion() {
@@ -156,8 +162,20 @@ export function useCreatePost() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (form: FormData) => friendsApi<FriendPostView>("POST", FEED, form),
-    onSuccess: () => qc.invalidateQueries({ queryKey: [FEED] }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: [FEED] }); qc.invalidateQueries({ queryKey: TODAY }); },
   });
+}
+
+export function useEditPost() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: number; body: string }) => friendsApi<FriendPostView>("PATCH", `${FEED}/${id}`, { body }),
+    onSuccess: (next) => swap(qc, next),
+  });
+}
+
+export function useReactors(postId: number, enabled: boolean) {
+  return useQuery<ReactorView[]>({ queryKey: ["/api/friends/reactors", postId], queryFn: () => friendsApi("GET", `${FEED}/${postId}/reactions`), enabled, staleTime: 0 });
 }
 
 export function useDeletePost() {
@@ -173,9 +191,9 @@ export function useDeletePost() {
 export function useAddComment(postId: number) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: string) => friendsApi<FriendCommentView>("POST", `${FEED}/${postId}/comments`, { body }),
+    mutationFn: (r: { body: string; to?: string }) => friendsApi<FriendCommentView>("POST", `${FEED}/${postId}/comments`, r),
     onSuccess: (c) => {
-      patchPosts(qc, (p) => (p.id === postId ? { ...p, comments: p.comments + 1 } : p));
+      patchPosts(qc, (p) => (p.id === postId ? { ...p, comments: p.comments + 1, topReply: c } : p));
       qc.setQueryData<OnePost>([FEED, "one", postId], (old) => (old ? { ...old, comments: [...old.comments, c] } : old));
     },
   });
@@ -187,7 +205,7 @@ export function useDeleteComment(postId: number) {
   return useMutation({
     mutationFn: (id: number) => friendsApi("DELETE", `/api/friends/comments/${id}`),
     onSuccess: (_r, id) => {
-      patchPosts(qc, (p) => (p.id === postId ? { ...p, comments: Math.max(0, p.comments - 1) } : p));
+      patchPosts(qc, (p) => (p.id === postId ? { ...p, comments: Math.max(0, p.comments - 1), topReply: p.topReply?.id === id ? null : p.topReply } : p));
       qc.setQueryData<OnePost>([FEED, "one", postId], (old) => (old ? { ...old, comments: old.comments.filter((c) => c.id !== id) } : old));
     },
     onError: (e: Error) => toast({ title: e.message }),

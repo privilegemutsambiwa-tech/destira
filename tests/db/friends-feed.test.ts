@@ -1,16 +1,20 @@
 // The Friends feed: who sees what, and the rules that keep it safe
 // (server/friends/feed.ts, question.ts, pages.ts).
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { db } from "../../server/db";
 import { storage } from "../../server/storage";
-import { matches, reports } from "@shared/schema";
+import { getObjectBuffer } from "../../server/storage/objectStorage";
+import { eq } from "drizzle-orm";
+import { boardPlans, friendPosts, groupMembers, groupMessages, groups, matches, places, reports, twinNotifications } from "@shared/schema";
 import { POSTS_PER_DAY, publicTextProblem, splitLabel } from "@shared/friends-feed";
-import { DAILY_QUESTIONS, dayBefore, harareDay, questionFor } from "@shared/friend-questions";
+import { DAILY_QUESTIONS, dayBefore, harareDay, photoThemeFor, questionFor } from "@shared/friend-questions";
 import {
-  comment, createPost, deleteComment, deletePost, ensureFeedSchema, feed, hideIfReported, onePost, react, unhideReported, vote,
+  comment, createPost, deleteComment, deletePost, editPost, ensureFeedSchema, feed, friendPhotoKeys, hideIfReported, onePost, react, reactors, reportedVoice,
+  storeVoice, unhideReported, vote,
 } from "../../server/friends/feed";
 import { answerToday, todaysQuestion } from "../../server/friends/question";
 import { friendPage, savePage } from "../../server/friends/pages";
+import { today } from "../../server/friends/today";
 import { wave } from "../../server/friends/waves";
 import { DAY, addMember } from "./fixtures";
 
@@ -187,5 +191,138 @@ describe("Friends pages", () => {
     const after = await friendPage("g1", "g2");
     expect(after.relation).toBe("friends");
     expect(after.matchId).toBeGreaterThan(0);
+  });
+});
+
+describe("replies under a post", () => {
+  it("shows the latest from a friend, or else the first, and never someone blocked", async () => {
+    await Promise.all(["t1", "t2", "t3", "t4"].map((i) => member(i)));
+    await befriend("t1", "t3");
+    const p = await createPost("t2", { body: "best sadza in town?" });
+    const top = async (id: string) => (await onePost(p.id, id)).post.topReply?.body ?? null;
+    expect(await top("t1")).toBeNull();
+    await comment(p.id, "t4", "first");
+    await comment(p.id, "t3", "from a friend");
+    await comment(p.id, "t3", "from a friend, again");
+    await comment(p.id, "t4", "last");
+    expect(await top("t1")).toBe("from a friend, again");
+    expect(await top("t2")).toBe("first");
+    await storage.blockUser("t2", "t4");
+    expect(await top("t2")).toBe("from a friend");
+  });
+
+  it("answers a person, and tells them so", async () => {
+    await Promise.all(["n1", "n2", "n3"].map((i) => member(i)));
+    const p = await createPost("n1", { body: "who's up?" });
+    await comment(p.id, "n2", "me");
+    expect((await comment(p.id, "n3", "same", "n2")).to).toMatchObject({ userId: "n2" });
+    const told = await db.select().from(twinNotifications).where(eq(twinNotifications.userId, "n2"));
+    expect(told.map((t) => t.title)).toEqual([expect.stringMatching(/replied to you$/)]);
+    // Not in this conversation, so there's nobody to answer.
+    await member("n4");
+    expect((await comment(p.id, "n3", "hello?", "n4")).to).toBeNull();
+    await storage.blockUser("n1", "n2");
+    expect((await onePost(p.id, "n1")).comments.map((c) => c.to)).toEqual([null, null]);
+  });
+
+  it("says who reacted, but not across a block", async () => {
+    await Promise.all(["w1", "w2", "w3"].map((i) => member(i)));
+    const p = await createPost("w1", { body: "hello" });
+    await react(p.id, "w2", "haha");
+    await react(p.id, "w3", "same");
+    expect((await reactors(p.id, "w1")).map((r) => r.person.userId).sort()).toEqual(["w2", "w3"]);
+    await storage.blockUser("w2", "w3");
+    expect((await reactors(p.id, "w2")).map((r) => r.person.userId)).toEqual(["w2"]);
+  });
+});
+
+describe("changing a post", () => {
+  it("works for a while, for its writer only, and says so", async () => {
+    await Promise.all([member("e1"), member("e2")]);
+    const p = await createPost("e1", { body: "tpyo" });
+    expect(p).toMatchObject({ isFirst: true, edited: false });
+    expect(p.editableUntil).not.toBeNull();
+    expect((await onePost(p.id, "e2")).post.editableUntil).toBeNull();
+    expect(await status(editPost(p.id, "e2", "mine now"))).toBe(404);
+    expect(await status(editPost(p.id, "e1", "call me on 0771234567"))).toBe(400);
+    expect(await status(editPost(p.id, "e1", " "))).toBe(400);
+    expect(await editPost(p.id, "e1", "typo")).toMatchObject({ body: "typo", edited: true });
+    await db.update(friendPosts).set({ createdAt: new Date(Date.now() - 16 * 60_000) }).where(eq(friendPosts.id, p.id));
+    expect(await status(editPost(p.id, "e1", "too late"))).toBe(403);
+    expect((await createPost("e1", { body: "second" })).isFirst).toBe(false);
+  });
+  it("leaves a poll alone once someone has voted", async () => {
+    await Promise.all([member("e3"), member("e4")]);
+    const p = await createPost("e3", { body: "Tea or coffee?", poll: ["Tea", "Coffee"] });
+    await vote(p.id, "e4", 0);
+    expect(await status(editPost(p.id, "e3", "Who should win?"))).toBe(409);
+  });
+});
+
+describe("voice posts", () => {
+  const audio = { buffer: Buffer.from("not really audio"), mimetype: "audio/webm;codecs=opus" };
+  it("keeps 30 seconds of audio out of the public folder, and tidies the waveform", async () => {
+    const v = await storeVoice(audio, { durationMs: "4200", peaks: [5, 900, -3, "x"] });
+    expect(v).toMatchObject({ durationMs: 4200 });
+    expect(v.key).toMatch(/^dm-/);
+    expect(v.peaks).toHaveLength(40);
+    expect(v.peaks.slice(0, 4)).toEqual([5, 100, 0, 0]);
+    expect(await status(storeVoice(audio, { durationMs: 45_000 }))).toBe(400);
+    expect(await status(storeVoice(audio, { durationMs: 100 }))).toBe(400);
+    expect(await status(storeVoice({ ...audio, mimetype: "text/html" }, { durationMs: 4200 }))).toBe(415);
+    await member("vo1");
+    const p = await createPost("vo1", { voice: v });
+    expect(p.voice).toMatchObject({ durationMs: 4200, url: `/api/friends/posts/${p.id}/voice` });
+    expect(JSON.stringify(p)).not.toContain(v.key);
+    expect(await friendPhotoKeys("vo1")).toContain(v.key);
+    expect(await status(createPost("vo1", { voice: v, body: "x", poll: ["a", "b"] }))).toBe(400);
+    expect((await reportedVoice(p.id, "vo1"))?.id).toBe(p.id);
+    expect(await reportedVoice(p.id, "someone-else")).toBeNull();
+    expect(await deletePost(p.id, "vo1")).toBe(true);
+    await vi.waitFor(async () => expect(await getObjectBuffer(v.key)).toBeNull());
+  });
+});
+
+describe("today", () => {
+  it("has a photo theme on Fridays and Sundays only", () => {
+    expect(photoThemeFor("2026-12-25")?.key).toBe("friday:2026-12-25");
+    expect(photoThemeFor("2026-12-27")?.title).toBe("Roll Call");
+    expect(photoThemeFor("2026-12-24")).toBeNull();
+  });
+  it("collects the photos posted for today's theme, for those who may see them", async () => {
+    await Promise.all(["th1", "th2", "th3"].map((i) => member(i)));
+    const photo = { url: "/uploads/a-1080.webp", thumb: "/uploads/a-480.webp", width: 4, height: 3 };
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T10:00:00Z") });
+    try {
+      const theme = "friday:2027-01-01";
+      expect(await status(createPost("th1", { body: "no photo", theme }))).toBe(400);
+      expect(await status(createPost("th1", { photos: [photo], theme: "friday:2026-12-25" }))).toBe(409);
+      expect((await createPost("th1", { photos: [photo], theme })).theme).toBe("Friday photo");
+      await createPost("th2", { photos: [photo], theme, audience: "friends" });
+      expect((await today("th1")).theme).toMatchObject({ posted: true, photos: [{ thumb: photo.thumb }] });
+      expect((await today("th3")).theme).toMatchObject({ posted: false, photos: [{ thumb: photo.thumb }] });
+      expect((await today("th3", new Date("2027-01-02T10:00:00Z"))).theme).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("shows only what's true: my next plan, and my rooms with people talking", async () => {
+    await Promise.all(["d1", "d2", "d3", "d4"].map((i) => member(i)));
+    expect((await today("d1")).tiles).toEqual([]);
+    const [place] = await db.insert(places).values({ name: "Avondale Shops", addressLine: "King George Rd", suburb: "Avondale", city: "Harare" } as any).returning();
+    await db.insert(boardPlans).values([
+      { hostId: "d1", title: "Coffee", startsAt: new Date(Date.now() + DAY), placeId: place.id, seats: 2 },
+      { hostId: "d2", title: "Not mine", startsAt: new Date(Date.now() + 3600_000), placeId: place.id, seats: 2 },
+    ]);
+    const [room] = await db.insert(groups).values({ name: "Hikers", type: "community", ownerId: "d2" } as any).returning();
+    await db.insert(groupMembers).values(["d1", "d2", "d3"].map((userId) => ({ groupId: room.id, userId })));
+    const say = (userId: string) => db.insert(groupMessages).values({ groupId: room.id, userId, content: "hi" });
+    await say("d2");
+    expect((await today("d1")).tiles.map((t) => t.title)).toEqual(["Coffee"]);
+    await say("d3");
+    expect((await today("d1")).tiles.map((t) => [t.title, t.people])).toEqual([["Coffee", null], ["Hikers", 2]]);
+    expect((await today("d4")).tiles).toEqual([]);
+    await storage.blockUser("d1", "d3");
+    expect((await today("d1")).tiles.map((t) => t.title)).toEqual(["Coffee"]);
   });
 });

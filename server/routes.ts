@@ -37,6 +37,7 @@ import { registerFriendWaveRoutes } from "./friends/waves";
 import { registerFriendFeedRoutes } from "./friends/feed";
 import { registerFriendQuestionRoutes } from "./friends/question";
 import { registerFriendPageRoutes } from "./friends/pages";
+import { registerFriendTodayRoutes } from "./friends/today";
 import { registerTableRoutes, startTableSweeps } from "./friends/tables";
 import { registerCircleRoutes } from "./friends/circles";
 import { registerBoardRoutes } from "./friends/board";
@@ -144,6 +145,7 @@ export async function registerRoutes(
   registerFriendFeedRoutes(app, getUserId);
   registerFriendQuestionRoutes(app, getUserId);
   registerFriendPageRoutes(app, getUserId);
+  registerFriendTodayRoutes(app, getUserId);
   // The Sunday Table: six people, one lunch, every week (Part O2).
   registerTableRoutes(app, getUserId);
   startTableSweeps();

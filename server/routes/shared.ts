@@ -32,17 +32,22 @@ setInterval(() => {
 // Buffers in memory rather than writing to local disk — putObject() below
 // sends that buffer to Supabase Storage (or local disk as a dev fallback,
 // see server/storage/objectStorage.ts) instead of multer writing it itself.
-export const upload = multer({
+const photosOnly: NonNullable<multer.Options["fileFilter"]> = (_req, file, cb) => {
+  const allowed = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+  if (allowed.includes(file.mimetype)) {
+    cb(null, true);
+  } else {
+    cb(Object.assign(new Error("That photo's format doesn't work here. Try a JPEG or PNG, or a screenshot of it."), { status: 415 }));
+  }
+};
+const uploadLimits = { fileSize: 5 * 1024 * 1024 };
+export const upload = multer({ storage: multer.memoryStorage(), limits: uploadLimits, fileFilter: photosOnly });
+
+/** Photos, or one recording in a field called "voice" (its type is checked by the route). */
+export const uploadPost = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024 },
-  fileFilter: (_req, file, cb) => {
-    const allowed = ["image/jpeg", "image/png", "image/webp", "image/gif"];
-    if (allowed.includes(file.mimetype)) {
-      cb(null, true);
-    } else {
-      cb(Object.assign(new Error("That photo's format doesn't work here. Try a JPEG or PNG, or a screenshot of it."), { status: 415 }));
-    }
-  },
+  limits: uploadLimits,
+  fileFilter: (req, file, cb) => (file.fieldname === "voice" ? cb(null, true) : photosOnly(req, file, cb)),
 });
 
 // Separate instance for host-video: that route takes a `video` field

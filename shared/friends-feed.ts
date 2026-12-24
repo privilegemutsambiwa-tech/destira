@@ -12,6 +12,11 @@ export const POLL_OPTIONS_MIN = 2;
 export const POLL_OPTIONS_MAX = 4;
 export const POLL_OPTION_MAX = 60;
 export const POSTS_PER_DAY = 10;
+export const VOICE_POST_MAX_MS = 30_000;
+/** Bars in a voice post's waveform, each 0 to 100. */
+export const VOICE_BARS = 40;
+/** A post can be changed this long after it goes up. */
+export const POST_EDIT_MINUTES = 15;
 export const FEED_PAGE = 15;
 export const LINE_MAX = 80;
 /** This many different people reporting a post or reply hides it until the team looks. */
@@ -135,6 +140,16 @@ export interface FriendPostView {
   reactions: Record<Reaction, number>;
   myReaction: Reaction | null;
   comments: number;
+  /** One reply to show under it: the latest from a friend, or else the first. */
+  topReply: FriendCommentView | null;
+  voice: { url: string; durationMs: number; peaks: number[] } | null;
+  /** The photo theme it was posted for, as it's shown. */
+  theme: string | null;
+  /** Their first post, while it's new. */
+  isFirst: boolean;
+  edited: boolean;
+  /** Mine only: when it locks. */
+  editableUntil: string | null;
   createdAt: string;
   isMine: boolean;
   /** Only the writer is ever sent a hidden post: it's waiting for the team. */
@@ -145,6 +160,8 @@ export interface FriendCommentView {
   id: number;
   author: FriendPerson;
   body: string;
+  /** Who it answers, when that isn't simply the post. */
+  to: { userId: string; name: string } | null;
   createdAt: string;
   isMine: boolean;
   /** Mine, or on my post. */
@@ -155,6 +172,24 @@ export interface FeedPage {
   posts: FriendPostView[];
   /** Ask for posts before this id, or null when that's all of them. */
   next: number | null;
+}
+
+export interface ReactorView { person: FriendPerson; kind: Reaction }
+
+/** Something true right now, worth a tap. */
+export interface TodayTile {
+  key: string;
+  kind: "plan" | "event" | "room" | "game";
+  title: string;
+  /** Plans and events. */
+  startsAt: string | null;
+  /** Rooms: how many people wrote in the last hour. Games: how many are playing. */
+  people: number | null;
+  href: string;
+}
+export interface TodayView {
+  tiles: TodayTile[];
+  theme: { key: string; title: string; ask: string; posted: boolean; photos: { postId: number; thumb: string; name: string }[] } | null;
 }
 
 export interface QuestionView {
@@ -242,6 +277,15 @@ export function publicTextProblem(text: string): string | null {
   }
   if (MONEY_ASK.test(text)) return "Asking for money isn't allowed on Destira.";
   return null;
+}
+
+/** A voice post's waveform as sent by the phone, made safe to draw. */
+export function cleanPeaks(raw: unknown): number[] {
+  const list = Array.isArray(raw) ? raw.slice(0, VOICE_BARS) : [];
+  return Array.from({ length: VOICE_BARS }, (_, i) => {
+    const n = Math.round(Number(list[i]));
+    return Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : 0;
+  });
 }
 
 /** "12" or "34%": counts while a question is young, percentages after. */

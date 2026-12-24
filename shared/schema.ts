@@ -1346,6 +1346,10 @@ export const friendPosts = pgTable("friend_posts", {
   // The daily question it answers, in the words of that day.
   questionText: text("question_text"),
   questionAnswer: text("question_answer"),
+  // A voice post: where it's kept (served through /api/friends/posts/:id/voice, never /uploads).
+  voice: jsonb("voice").$type<{ key: string; durationMs: number; peaks: number[] } | null>(),
+  theme: text("theme"), // the photo theme it was posted for (shared/friend-questions.ts)
+  editedAt: timestamp("edited_at"),
   hiddenAt: timestamp("hidden_at"), // reported by several people, waiting for the team
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [index("friend_posts_author_idx").on(t.authorId, t.id)]);
@@ -1360,6 +1364,7 @@ export const friendPostComments = pgTable("friend_post_comments", {
   postId: integer("post_id").notNull().references(() => friendPosts.id, { onDelete: "cascade" }),
   authorId: varchar("author_id").notNull().references(() => users.id),
   body: text("body").notNull(),
+  toUserId: varchar("to_user_id"), // the person in the conversation it answers
   hiddenAt: timestamp("hidden_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [index("friend_post_comments_post_idx").on(t.postId, t.id)]);

@@ -111,8 +111,8 @@ export function canRecordVoice(): boolean {
 
 export type Recording = { blob: Blob; durationMs: number; mime: string };
 
-/** Records up to VOICE_MAX_MS, then stops by itself and hands the note over. */
-export function useVoiceRecorder(onDone: (r: Recording) => void) {
+/** Records up to `maxMs`, then stops by itself and hands the note over. */
+export function useVoiceRecorder(onDone: (r: Recording) => void, maxMs: number = VOICE_MAX_MS) {
   const [state, setState] = useState<"idle" | "starting" | "recording">("idle");
   const [elapsed, setElapsed] = useState(0);
   const rec = useRef<MediaRecorder | null>(null);
@@ -149,7 +149,7 @@ export function useVoiceRecorder(onDone: (r: Recording) => void) {
     discard.current = false;
     r.ondataavailable = (e) => { if (e.data.size) chunks.current.push(e.data); };
     r.onstop = () => {
-      const durationMs = Math.min(Date.now() - started.current, VOICE_MAX_MS);
+      const durationMs = Math.min(Date.now() - started.current, maxMs);
       const mime = (r.mimeType || mimeType || "audio/webm").split(";")[0];
       const blob = new Blob(chunks.current, { type: mime });
       const keep = !discard.current && durationMs >= 700 && blob.size > 0;
@@ -163,7 +163,7 @@ export function useVoiceRecorder(onDone: (r: Recording) => void) {
     timer.current = window.setInterval(() => {
       const ms = Date.now() - started.current;
       setElapsed(ms);
-      if (ms >= VOICE_MAX_MS && rec.current?.state === "recording") rec.current.stop();
+      if (ms >= maxMs && rec.current?.state === "recording") rec.current.stop();
     }, 200);
     return null;
   };
