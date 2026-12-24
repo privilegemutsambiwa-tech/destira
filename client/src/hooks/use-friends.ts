@@ -217,7 +217,7 @@ export function useForgetPerson() {
   const qc = useQueryClient();
   return (userId: string) => {
     patchPosts(qc, (p) => (p.author.userId === userId ? null : p));
-    for (const key of [FEED, QUESTION[0], PEOPLE, "/api/friends/pages", "/api/board"]) qc.invalidateQueries({ queryKey: [key] });
+    for (const key of [FEED, QUESTION[0], PEOPLE, "/api/friends/pages", "/api/friends/plans", "/api/friends/mine", "/api/board"]) qc.invalidateQueries({ queryKey: [key] });
   };
 }
 
@@ -233,7 +233,7 @@ export function useWave() {
       patchPosts(qc, (p) => (p.author.userId === userId ? { ...p, relation } : p));
       qc.setQueryData<FriendPageView>(["/api/friends/pages", userId], (p) => (p ? { ...p, relation, matchId: out.matchId ?? null } : p));
       qc.invalidateQueries({ queryKey: ["/api/activity/new"] });
-      if (out.status === "friends") qc.invalidateQueries({ queryKey: ["/api/chat/threads"] });
+      if (out.status === "friends") for (const key of ["/api/chat/threads", "/api/friends/mine", "/api/friends/plans"]) qc.invalidateQueries({ queryKey: [key] });
     },
   });
 }

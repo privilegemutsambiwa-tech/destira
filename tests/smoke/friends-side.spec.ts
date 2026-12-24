@@ -266,3 +266,72 @@ test("a voice post, heard before it goes up, then a second thought", async ({ br
     for (const c of [mine, hers]) { await c.request.delete("/api/account", { data: { confirmation: "DELETE" } }).catch(() => {}); await c.close(); }
   }
 });
+
+test("free at the same time, a plan together, and a plan from a post", async ({ browser, baseURL }) => {
+  const mine = await phone(browser, baseURL);
+  const his = await phone(browser, baseURL);
+  try {
+    const me = await join(mine.request, "Chipo", "friends");
+    const him = await join(his.request, "Tawanda", "friends");
+    await mine.request.post(`/api/friends/wave/${him}`, { data: { body: "Hey" } });
+    await his.request.post(`/api/friends/wave/${me}`, { data: { body: "Hey" } });
+    // Two days ahead, whatever the time of day.
+    const day = new Date(Date.now() + 50 * 3600_000).toISOString().slice(0, 10);
+    expect((await his.request.put("/api/friends/free", { data: { slots: [`${day}:pm`], audience: "friends" } })).ok()).toBe(true);
+
+    const page = await mine.newPage();
+    await page.goto("/friends/plans");
+    await page.getByTestId("button-free").click();
+    await page.getByTestId(`slot-${day}:pm`).click();
+    await page.getByTestId("free-up-coffee").click();
+    await page.getByTestId("button-save-free").click();
+    await expect(page.getByTestId(`free-match-${day}:pm`)).toContainText("Tawanda is free");
+
+    // What, and the rest is already filled in: when they're both free, and who.
+    await page.getByTestId(`free-plan-${day}:pm`).click();
+    await page.getByTestId("idea-Coffee").click();
+    await page.getByTestId("button-plan-next").click();
+    await expect(page.getByTestId(`ask-${him}`)).toHaveAttribute("aria-pressed", "true");
+    await page.getByTestId("button-plan-next").click();
+    await page.getByTestId("input-plan-place").fill("My place");
+    await page.getByTestId("place-typed").click();
+    await page.getByTestId("button-share-plan").click();
+    await expect(page).toHaveURL(/\/friends\/plan\/\d+$/);
+    const id = page.url().split("/").pop();
+    await expect(page.getByTestId(`going-${him}`)).toContainText("no answer yet");
+
+    const other = await his.newPage();
+    await other.goto("/friends/plans");
+    await expect(other.getByTestId(`plan-plan-${id}`)).toContainText("You're asked along");
+    await other.getByTestId(`join-plan-${id}`).click();
+    await expect(other.getByTestId(`state-plan-${id}`)).toHaveText("Going");
+    await other.getByTestId(`plan-plan-${id}`).getByRole("link").click();
+    await expect(other.getByTestId("button-plan-chat")).toBeVisible();
+    await page.reload();
+    await expect(page.getByTestId("button-plan-chat")).toBeVisible();
+
+    // A friend's post becomes a plan, and he joins from the post.
+    const post = await (await mine.request.post("/api/friends/posts", { multipart: { body: "Who's watching the match?" } })).json();
+    await page.goto(`/friends/post/${post.id}`);
+    await page.getByTestId(`post-more-${post.id}`).click();
+    await page.getByTestId("button-post-plan").click();
+    await page.getByTestId(`plan-day-${day}`).click();
+    await page.getByTestId("plan-time-15:00").click();
+    await page.getByTestId("button-plan-next").click();
+    await page.getByTestId("button-plan-next").click();
+    await page.getByTestId("button-share-plan").click();
+    await expect(page).toHaveURL(/\/friends\/plan\/\d+$/);
+    await other.goto(`/friends/post/${post.id}`);
+    await other.getByTestId(`post-plan-${post.id}`).getByRole("button").click();
+    await expect(other.getByTestId(`post-plan-${post.id}`)).toContainText("Going");
+
+    // Calling it off takes it off the post too.
+    await page.getByTestId("button-call-off").click();
+    await page.getByTestId("button-confirm-off").click();
+    await expect(page).toHaveURL(/\/friends\/plans$/);
+    await other.reload();
+    await expect(other.getByTestId(`post-plan-${post.id}`)).toHaveCount(0);
+  } finally {
+    for (const c of [mine, his]) { await c.request.delete("/api/account", { data: { confirmation: "DELETE" } }).catch(() => {}); await c.close(); }
+  }
+});

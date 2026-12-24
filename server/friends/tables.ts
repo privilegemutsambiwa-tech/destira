@@ -127,9 +127,8 @@ export function seatReserved(out: { tables: Seatable[][]; unseated: Seatable[] }
   return { tables: out.tables, unseated };
 }
 
-/** "A table of 6, aged 26 to 33, who love music and church." */
+/** "A table of 6, who love music and church." Ages seat people; they're never shown. */
 export function vibeFor(table: Seatable[]): string {
-  const ages = table.map((m) => m.age).filter((a): a is number => a != null);
   const counts = new Map<string, number>();
   for (const m of table) for (const i of new Set(m.interests.map((x) => x.trim()))) counts.set(i, (counts.get(i) ?? 0) + 1);
   const common = Array.from(counts.entries()).filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([i]) => i.toLowerCase());
@@ -137,11 +136,13 @@ export function vibeFor(table: Seatable[]): string {
   for (const m of table) if (m.area) areas.set(m.area, (areas.get(m.area) ?? 0) + 1);
   const [topArea, inArea] = Array.from(areas.entries()).sort((a, b) => b[1] - a[1])[0] ?? [null, 0];
   let s = `A table of ${table.length}`;
-  if (ages.length) s += Math.min(...ages) === Math.max(...ages) ? `, all ${ages[0]}` : `, aged ${Math.min(...ages)} to ${Math.max(...ages)}`;
   if (common.length) s += `, who love ${common.join(" and ")}`;
   else if (topArea && inArea >= Math.ceil(table.length / 2)) s += `, mostly from around ${topArea}`;
   return s + ".";
 }
+
+/** How tables formed before ages stopped being shown still read. */
+const AGES = /, (aged \d+ to \d+|all \d+)/;
 
 // ── places ─────────────────────────────────────────────────────────────
 
@@ -261,7 +262,7 @@ export async function tableView(table: SundayTable, viewerId: string, now = new 
   let people: TableView["people"] = null;
   let canLove: string[] = [];
   const ps = await db.select({
-    userId: profiles.userId, displayName: profiles.displayName, age: profiles.age, dateOfBirth: profiles.dateOfBirth,
+    userId: profiles.userId, displayName: profiles.displayName,
     isPublic: profiles.isPublic, coverPhotoUrl: profiles.coverPhotoUrl, lookingFor: profiles.lookingFor,
     gender: profiles.gender, seekingGenders: profiles.seekingGenders,
   }).from(profiles).where(inArray(profiles.userId, ids));
@@ -271,7 +272,6 @@ export async function tableView(table: SundayTable, viewerId: string, now = new 
     people = ps.filter((p) => p.userId !== viewerId).map((p) => ({
       userId: p.userId,
       name: (p.displayName || "Someone").split(/\s+/)[0],
-      age: ageOf(p as any),
       photoUrl: photos.get(p.userId) ?? p.coverPhotoUrl ?? null,
     }));
     // "More than friends" only between two people here for Love who'd each date the other.
@@ -288,9 +288,7 @@ export async function tableView(table: SundayTable, viewerId: string, now = new 
     weekend: table.weekend,
     startsAt: startsAt.toISOString(),
     size: ids.length,
-    ageMin: table.ageMin,
-    ageMax: table.ageMax,
-    vibe: table.vibe,
+    vibe: table.vibe.replace(AGES, ""),
     place: now >= placeAt ? { name: table.placeName, detail: table.placeDetail } : null,
     placeAt: placeAt.toISOString(),
     chatGroupId: now >= placeAt ? table.chatGroupId : null,

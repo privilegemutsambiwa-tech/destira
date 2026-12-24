@@ -79,7 +79,7 @@ export function fallbackUrl(type: string): string {
   if (type === "referral_reward") return "/invite";
   if (type === "table") return "/tables";
   if (type === "circle") return "/circles";
-  if (type === "board") return "/plans-board";
+  if (type === "board") return "/friends/plans";
   if (type === "vouch") return "/vouches";
   if (type === "wingman") return "/wingman";
   if (type === "friend_reply" || type === "friend_reaction") return "/friends";

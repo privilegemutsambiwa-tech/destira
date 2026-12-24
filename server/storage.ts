@@ -19,7 +19,7 @@ import {
   type Story, type StoryMedia, type StoryLike, type StoryComment, type StoryView, type Plan,
   type ChatRequest, type BlockedUser, type SupportTicket,
   type InviteRequest, type InsertInviteRequest,
-  friendPosts, friendPostReactions, friendPostComments, friendPollVotes, friendAnswers, friendPages, friendWaves, friendPasses,
+  friendPosts, friendPostReactions, friendPostComments, friendPollVotes, friendAnswers, friendPages, friendWaves, friendPasses, friendFree, boardPlans, boardPlanRequests,
   pushSubscriptions, deviceTokens, referrals, referralCodes, profileViewGrants, signupSources, shareEvents, dailyPicks, userActivityDaily,
 } from "@shared/schema";
 import { users } from "@shared/models/auth";
@@ -3049,6 +3049,10 @@ export class DatabaseStorage implements IStorage {
     await db.delete(friendPages).where(eq(friendPages.userId, userId));
     await db.delete(friendWaves).where(or(eq(friendWaves.fromId, userId), eq(friendWaves.toId, userId)));
     await db.delete(friendPasses).where(or(eq(friendPasses.userId, userId), eq(friendPasses.targetId, userId)));
+    await db.delete(friendFree).where(eq(friendFree.userId, userId));
+    await db.delete(boardPlanRequests).where(eq(boardPlanRequests.userId, userId));
+    await db.update(boardPlans).set({ cancelledAt: new Date() }).where(and(eq(boardPlans.hostId, userId), isNull(boardPlans.cancelledAt), gt(boardPlans.startsAt, new Date())));
+    await db.update(boardPlans).set({ placeText: null }).where(eq(boardPlans.hostId, userId));
     // Profile (last, FK anchor)
     await db.delete(profiles).where(eq(profiles.userId, userId));
 

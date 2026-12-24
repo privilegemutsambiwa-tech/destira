@@ -116,7 +116,7 @@ const FriendPage = screen(() => import("@/pages/FriendPage"));
 const Tables = screen(() => import("@/pages/Tables"));
 const Circles = screen(() => import("@/pages/Circles"));
 const Circle = screen(() => import("@/pages/Circle"));
-const PlansBoard = screen(() => import("@/pages/PlansBoard"));
+const FriendPlan = screen(() => import("@/pages/FriendPlan"));
 const Vouches = screen(() => import("@/pages/Vouches"));
 const Wingman = screen(() => import("@/pages/Wingman"));
 const Introductions = screen(() => import("@/pages/Introductions"));
@@ -380,8 +380,9 @@ function Router() {
       <Route path="/vouches">
         <ProtectedRoute component={Vouches} />
       </Route>
-      <Route path="/plans-board">
-        <ProtectedRoute component={PlansBoard} />
+      <Route path="/plans-board"><Redirect to="/friends/plans" replace /></Route>
+      <Route path="/friends/plan/:id">
+        <ProtectedRoute component={FriendPlan} />
       </Route>
       <Route path="/circles/:id">
         <ProtectedRoute component={Circle} />

@@ -9,8 +9,10 @@ import { db } from "../db";
 import { boardPlanRequests, boardPlans, eventAttendees, events, friendPosts, groupMembers, groupMessages, groups, roomGames } from "@shared/schema";
 import { harareDay, photoThemeFor } from "@shared/friend-questions";
 import type { TodayTile, TodayView } from "@shared/friends-feed";
+import { harareDayOf, namesList, slotName } from "@shared/plans";
 import { gameName } from "@shared/room-games";
 import { friendPeople, friendsMember, friendsRoute, viewer, visible, type Viewer } from "./feed";
+import { friendsFreeToday, hasSaidFree } from "./free";
 
 const DAYS_AHEAD = 3;
 const ROOMS_MAX = 2;
@@ -34,7 +36,7 @@ async function nextPlans(userId: string, now: Date): Promise<TodayTile[]> {
   ]);
   const tile = (kind: "plan" | "event", href: string) => (p: { id: number; title: string; startsAt: Date }): TodayTile =>
     ({ key: `${kind}-${p.id}`, kind, title: p.title, startsAt: p.startsAt.toISOString(), people: null, href: href.replace(":id", String(p.id)) });
-  return [...plans.map(tile("plan", "/plans-board")), ...going.map(tile("event", "/events/:id"))]
+  return [...plans.map(tile("plan", "/friends/plan/:id")), ...going.map(tile("event", "/events/:id"))]
     .sort((a, b) => a.startsAt!.localeCompare(b.startsAt!));
 }
 
@@ -63,6 +65,16 @@ async function liveRooms(v: Viewer, now: Date): Promise<TodayTile[]> {
   ].slice(0, ROOMS_MAX);
 }
 
+/** Friends free today, or on a Monday, the nudge to say when I am. */
+async function freeTile(v: Viewer, now: Date): Promise<TodayTile[]> {
+  const base = { key: "free", kind: "free" as const, startsAt: null, people: null };
+  const free = await friendsFreeToday(v, now.getTime());
+  if (free) return [{ ...base, title: namesList(free.names), note: `Free ${slotName(free.slot, now.getTime())}`, href: "/friends/plans" }];
+  const monday = new Date(`${harareDayOf(now)}T00:00:00Z`).getUTCDay() === 1;
+  if (!monday || await hasSaidFree(v.id, now.getTime())) return [];
+  return [{ ...base, title: "When are you free this week?", note: "See which friends are too", href: "/friends/plans?free=1" }];
+}
+
 async function themeToday(v: Viewer, now: Date): Promise<TodayView["theme"]> {
   const theme = photoThemeFor(harareDay(now));
   if (!theme) return null;
@@ -79,8 +91,8 @@ async function themeToday(v: Viewer, now: Date): Promise<TodayView["theme"]> {
 export async function today(userId: string, now = new Date()): Promise<TodayView> {
   await friendsMember(userId);
   const v = await viewer(userId);
-  const [plans, rooms, theme] = await Promise.all([nextPlans(userId, now), liveRooms(v, now), themeToday(v, now)]);
-  return { tiles: [...plans, ...rooms], theme };
+  const [plans, free, rooms, theme] = await Promise.all([nextPlans(userId, now), freeTile(v, now), liveRooms(v, now), themeToday(v, now)]);
+  return { tiles: [...plans, ...free, ...rooms], theme };
 }
 
 export function registerFriendTodayRoutes(app: Express, getUserId: (req: Request) => string | null | undefined) {

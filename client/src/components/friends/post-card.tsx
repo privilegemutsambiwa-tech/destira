@@ -1,14 +1,16 @@
 // One post on Friends: who, what, and the three ways to join in.
 import { useState } from "react";
 import { Link } from "wouter";
-import { Check, Equal, Laugh, Lock, MessageCircle, MoreHorizontal, ThumbsUp, type LucideIcon } from "lucide-react";
+import { CalendarDays, Check, Equal, Laugh, Lock, MessageCircle, MoreHorizontal, ThumbsUp, type LucideIcon } from "lucide-react";
 import { PhotoLightbox } from "@/components/photo-lightbox";
 import { VfAvatar } from "@/components/ui-vf";
 import { useReact, useVote } from "@/hooks/use-friends";
 import { REACTIONS, splitLabel, type FriendPostView, type Reaction } from "@shared/friends-feed";
 import { PersonName, WaveButton, ago } from "./bits";
 import { EditPost } from "./edit-post";
+import { MakePlan } from "./make-plan";
 import { MoreSheet } from "./more-sheet";
+import { JoinButton, planWhen } from "./plan-bits";
 import { ReactorsSheet } from "./reactors-sheet";
 import { ReplyBox } from "./reply-box";
 import { VoicePlayer } from "./voice";
@@ -53,6 +55,23 @@ function Photos({ post }: { post: FriendPostView }) {
       </div>
       {open != null && <PhotoLightbox photos={ps} initialIndex={open} onClose={() => setOpen(null)} />}
     </>
+  );
+}
+
+/** The plan someone made from it. */
+function Planned({ post }: { post: FriendPostView }) {
+  const p = post.plan!;
+  return (
+    <div className="mt-3 flex items-center gap-3 rounded-[16px] border border-vf-line pl-3.5 pr-3 py-2.5" data-testid={`post-plan-${post.id}`}>
+      <Link href={`/friends/plan/${p.id}`} className="flex-1 min-w-0 flex items-center gap-3 min-h-[44px]">
+        <CalendarDays className="w-5 h-5 text-vf-muted shrink-0" aria-hidden="true" />
+        <span className="min-w-0">
+          <span className="block truncate text-[15px] font-medium text-vf-text">{p.title}</span>
+          <span className="block truncate text-[13px] text-vf-muted">{planWhen(p.startsAt)} · {p.left ? `${p.left} ${p.left === 1 ? "seat" : "seats"} left` : "Full"}</span>
+        </span>
+      </Link>
+      <JoinButton item={{ ...p, kind: "plan" }} />
+    </div>
   );
 }
 
@@ -104,12 +123,16 @@ function Poll({ post }: { post: FriendPostView }) {
   );
 }
 
+/** Its words, when they're short enough to be a plan's name and already public to whoever would read it. */
+const planTitle = (post: FriendPostView) => (post.body.length <= 60 && (post.isMine || post.audience === "everyone") ? post.body.replace(/\s+/g, " ") : undefined);
+
 export function PostCard({ post, open = false, onTheirPage = false, onGone }: { post: FriendPostView; /** On its own page. */ open?: boolean; /** Their page has its own Wave button. */ onTheirPage?: boolean; onGone?: () => void }) {
   const react = useReact(post);
   const [more, setMore] = useState(false);
   const [editing, setEditing] = useState(false);
   const [replying, setReplying] = useState(false);
   const [who, setWho] = useState(false);
+  const [planning, setPlanning] = useState(false);
   const reacted = REACTIONS.filter((x) => post.reactions[x.value] > 0);
   const canEdit = !!post.editableUntil && new Date(post.editableUntil) > new Date();
   const href = `/friends/post/${post.id}`;
@@ -161,6 +184,7 @@ export function PostCard({ post, open = false, onTheirPage = false, onGone }: { 
         {post.poll && <Poll post={post} />}
         {post.voice && <div className={post.body ? "mt-3" : ""}><VoicePlayer url={post.voice.url} durationMs={post.voice.durationMs} peaks={post.voice.peaks} label={`${post.author.name}'s voice post`} /></div>}
         <Photos post={post} />
+        {post.plan && <Planned post={post} />}
       </div>
 
       {reacted.length > 0 && (
@@ -205,10 +229,11 @@ export function PostCard({ post, open = false, onTheirPage = false, onGone }: { 
       {replying && <ReplyBox postId={post.id} autoFocus onSent={() => setReplying(false)} />}
       <ReactorsSheet postId={post.id} open={who} onOpenChange={setWho} />
       {post.isMine && <EditPost post={post} open={editing} onOpenChange={setEditing} />}
+      {planning && <MakePlan open onOpenChange={setPlanning} start={{ postId: post.id, title: planTitle(post) }} />}
       <MoreSheet
         open={more}
         onOpenChange={setMore}
-        subject={{ type: "friend_post", id: post.id, isMine: post.isMine, person: post.author, onEdit: canEdit ? () => setEditing(true) : undefined }}
+        subject={{ type: "friend_post", id: post.id, isMine: post.isMine, person: post.author, onEdit: canEdit ? () => setEditing(true) : undefined, onPlan: post.canPlan ? () => setPlanning(true) : undefined }}
         onGone={onGone}
       />
     </article>

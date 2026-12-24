@@ -40,7 +40,9 @@ import { registerFriendPageRoutes } from "./friends/pages";
 import { registerFriendTodayRoutes } from "./friends/today";
 import { registerTableRoutes, startTableSweeps } from "./friends/tables";
 import { registerCircleRoutes } from "./friends/circles";
-import { registerBoardRoutes } from "./friends/board";
+import { registerBoardRoutes, startPlanReminders } from "./friends/board";
+import { registerFriendFreeRoutes } from "./friends/free";
+import { registerFriendPlansRoutes } from "./friends/plans";
 import { registerVouchRoutes } from "./friends/vouches";
 import { registerWingmanRoutes } from "./friends/wingman";
 import { registerLoungeDiscoveryRoutes } from "./lounge-discovery";
@@ -153,6 +155,8 @@ export async function registerRoutes(
   registerCircleRoutes(app, getUserId);
   // Plans board, "Who's in?": small plans for the week at public places (Part O4).
   registerBoardRoutes(app, getUserId);
+  registerFriendFreeRoutes(app, getUserId);
+  registerFriendPlansRoutes(app, getUserId);
   // Vouches from people you've met; you choose up to 3 for your profile (Part O5).
   registerVouchRoutes(app, getUserId);
   // Wingman: circle friends suggest someone from Discover, and say why (Part O6).
@@ -167,6 +171,7 @@ export async function registerRoutes(
   registerRoomGameRoutes(app, getUserId);
   registerHangoutRoutes(app, getUserId);
   startHangoutReminders();
+  startPlanReminders();
   startRoomDigest();
   registerRoomSafetyRoutes(app, getUserId);
   startGameNightSweep();
