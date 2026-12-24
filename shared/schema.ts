@@ -1280,6 +1280,57 @@ export const friendPasses = pgTable("friend_passes", {
   uniqueIndex("friend_passes_user_target_idx").on(t.userId, t.targetId),
 ]);
 
+// The Friends feed (server/friends/feed.ts): posts, reactions, replies and
+// poll votes; the question of the day; and a line on each Friends page.
+// Made at start-up by ensureFeedSchema.
+export const friendPosts = pgTable("friend_posts", {
+  id: serial("id").primaryKey(),
+  authorId: varchar("author_id").notNull().references(() => users.id),
+  body: text("body").notNull().default(""),
+  photos: jsonb("photos").$type<Array<{ url: string; thumb: string; width: number; height: number }>>().notNull().default([]),
+  audience: text("audience").notNull().default("everyone"), // everyone | friends
+  pollOptions: jsonb("poll_options").$type<string[] | null>(),
+  // The daily question it answers, in the words of that day.
+  questionText: text("question_text"),
+  questionAnswer: text("question_answer"),
+  hiddenAt: timestamp("hidden_at"), // reported by several people, waiting for the team
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("friend_posts_author_idx").on(t.authorId, t.id)]);
+export const friendPostReactions = pgTable("friend_post_reactions", {
+  postId: integer("post_id").notNull().references(() => friendPosts.id, { onDelete: "cascade" }),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  kind: text("kind").notNull(), // haha | same | bigup
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.postId, t.userId] })]);
+export const friendPostComments = pgTable("friend_post_comments", {
+  id: serial("id").primaryKey(),
+  postId: integer("post_id").notNull().references(() => friendPosts.id, { onDelete: "cascade" }),
+  authorId: varchar("author_id").notNull().references(() => users.id),
+  body: text("body").notNull(),
+  hiddenAt: timestamp("hidden_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("friend_post_comments_post_idx").on(t.postId, t.id)]);
+export const friendPollVotes = pgTable("friend_poll_votes", {
+  postId: integer("post_id").notNull().references(() => friendPosts.id, { onDelete: "cascade" }),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  choice: integer("choice").notNull(),
+}, (t) => [primaryKey({ columns: [t.postId, t.userId] })]);
+export const friendAnswers = pgTable("friend_answers", {
+  userId: varchar("user_id").notNull().references(() => users.id),
+  day: text("day").notNull(), // YYYY-MM-DD, Harare
+  choice: integer("choice").notNull(),
+  question: text("question").notNull(),
+  answer: text("answer").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.userId, t.day] }), index("friend_answers_day_idx").on(t.day, t.choice)]);
+export const friendPages = pgTable("friend_pages", {
+  userId: varchar("user_id").primaryKey().references(() => users.id),
+  line: text("line"),
+  taken: boolean("taken").notNull().default(false), // "In a relationship"
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+export type FriendPost = typeof friendPosts.$inferSelect;
+
 // The Sunday Table (Part O2). One sign-up per member per weekend (the
 // Sunday, YYYY-MM-DD Harare); the Friday run seats them at a table.
 export const tableSignups = pgTable("table_signups", {

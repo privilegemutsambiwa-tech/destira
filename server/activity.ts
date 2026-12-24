@@ -1,7 +1,7 @@
 // The bell and the "new since you last looked" markers (Part I).
 //   GET  /api/activity            every notification of the last 60 days, newest first
 //   POST /api/activity/read-all   mark them all read
-//   GET  /api/activity/new        { discover, lounge, events }: is there something new?
+//   GET  /api/activity/new        { discover, lounge, events, friends }: is there something new?
 //   POST /api/activity/seen/:surface
 import type { Express, Request } from "express";
 import { and, desc, eq, gt, ne, sql } from "drizzle-orm";
@@ -9,8 +9,9 @@ import { db } from "./db";
 import { events, groupMembers, groupMessages, profiles, surfaceSeen, twinNotifications } from "@shared/schema";
 import { fallbackUrl } from "@shared/notify";
 import { genderMatchesSeeking } from "./storage";
+import { newFriendPosts } from "./friends/feed";
 
-export const SURFACES = ["discover", "lounge", "events"] as const;
+export const SURFACES = ["discover", "lounge", "events", "friends"] as const;
 export type Surface = (typeof SURFACES)[number];
 
 export interface ActivityItem {
@@ -45,10 +46,11 @@ export async function activityFor(userId: string): Promise<ActivityItem[]> {
  *   discover: someone new joined who they'd want to see
  *   lounge:   a new message from someone else in a room they're in (not muted)
  *   events:   a new public event coming up
+ *   friends:  someone posted on Friends (only for members who are on it)
  */
 export async function newSince(userId: string): Promise<Record<Surface, boolean>> {
   const seen = new Map((await db.select().from(surfaceSeen).where(eq(surfaceSeen.userId, userId))).map((r) => [r.surface, r.seenAt]));
-  const out: Record<Surface, boolean> = { discover: false, lounge: false, events: false };
+  const out: Record<Surface, boolean> = { discover: false, lounge: false, events: false, friends: false };
 
   const d = seen.get("discover");
   if (d) {
@@ -81,6 +83,9 @@ export async function newSince(userId: string): Promise<Record<Surface, boolean>
     )).limit(1);
     out.events = !!hit;
   }
+
+  const f = seen.get("friends");
+  if (f) out.friends = await newFriendPosts(userId, f);
   return out;
 }
 
@@ -115,7 +120,7 @@ export function registerActivityRoutes(app: Express, getUserId: (req: Request) =
       res.json(await newSince(userId));
     } catch (e) {
       console.error("[activity] new-since failed:", e);
-      res.json({ discover: false, lounge: false, events: false });
+      res.json({ discover: false, lounge: false, events: false, friends: false });
     }
   });
 

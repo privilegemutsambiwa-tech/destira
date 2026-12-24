@@ -17,7 +17,7 @@ import * as safety from "../safety";
 const DECK_SIZE = 30;
 const POOL = 400;
 
-const firstName = (n: string | null | undefined) => (n || "Someone").trim().split(/\s+/)[0] || "Someone";
+export const firstName = (n: string | null | undefined) => (n || "Someone").trim().split(/\s+/)[0] || "Someone";
 
 function ageOf(p: { age: number | null; dateOfBirth?: string | null }): number | null {
   if (p.dateOfBirth) return ageFromDob(p.dateOfBirth) ?? p.age ?? null;
@@ -37,20 +37,20 @@ export async function loveBlockedReason(fromId: string, toId: string): Promise<s
   return null;
 }
 
-async function blockedIds(userId: string): Promise<Set<string>> {
+export async function blockedIds(userId: string): Promise<Set<string>> {
   const rows = await db.select({ a: blockedUsers.blockerId, b: blockedUsers.blockedId }).from(blockedUsers)
     .where(or(eq(blockedUsers.blockerId, userId), eq(blockedUsers.blockedId, userId)));
   return new Set(rows.map((r) => (r.a === userId ? r.b : r.a)));
 }
 
-async function interestsOf(ids: string[]): Promise<Map<string, string[]>> {
+export async function interestsOf(ids: string[]): Promise<Map<string, string[]>> {
   if (!ids.length) return new Map();
   const rows = await db.select({ userId: twinProfilesStructured.userId, interests: twinProfilesStructured.interests })
     .from(twinProfilesStructured).where(inArray(twinProfilesStructured.userId, ids));
   return new Map(rows.map((r) => [r.userId, (r.interests ?? []).filter((i) => typeof i === "string" && i.trim()).slice(0, 8)]));
 }
 
-const areaOf = (p: { locationName?: string | null; location?: string | null }) =>
+export const areaOf = (p: { locationName?: string | null; location?: string | null }) =>
   (p.locationName || p.location || "").split(",")[0].trim() || null;
 
 /**

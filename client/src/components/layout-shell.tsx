@@ -65,10 +65,11 @@ export function LayoutShell({ children }: LayoutShellProps) {
     // `dot`: something new since you last looked (Part I). No counts, no streaks.
     // Here for friends only: the first tab is their Friends deck (Part O).
     friendsOnly
-      ? { href: "/friends", icon: Hand, label: "Friends", badge: 0, dot: false }
+      ? { href: "/friends", icon: Hand, label: "Friends", badge: 0, dot: !!fresh?.friends }
       : { href: "/discover", icon: Search, label: "Discover", badge: 0, dot: !!fresh?.discover },
     { href: "/chats", icon: MessageCircle, label: "Chats", badge: 0, dot: false },
-    { href: "/matches", icon: Heart, label: "Likes", badge: likesBadge, dot: false },
+    // Likes are the dating side's: nobody here for friends only can get one.
+    ...(friendsOnly ? [] : [{ href: "/matches", icon: Heart, label: "Likes", badge: likesBadge, dot: false }]),
     { href: "/lounge", icon: Users, label: "Lounge", badge: 0, dot: !!fresh?.lounge },
     { href: "/events", icon: CalendarDays, label: "Events", badge: 0, dot: !!fresh?.events },
     { href: "/profile", icon: User, label: "Profile", badge: 0, dot: false },
@@ -93,7 +94,9 @@ export function LayoutShell({ children }: LayoutShellProps) {
   const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
   // A section counts as active on its own sub-pages too (an event, a room).
-  const isActive = (href: string) => location === href || location.startsWith(`${href}/`);
+  // Friends is the other side of Discover, so it keeps that tab lit.
+  const isActive = (href: string) => location === href || location.startsWith(`${href}/`)
+    || (href === "/discover" && !friendsOnly && (location === "/friends" || location.startsWith("/friends/")));
 
   // Rail: icons only on tablets (md, 768–1023), with labels from lg (1024),
   // a little wider from 1440 (brief section 9).

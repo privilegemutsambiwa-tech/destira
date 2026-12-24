@@ -5,7 +5,7 @@
 
 export const PUSH_CATEGORIES = [
   "matches", "messages", "unread", "events", "event_reminders", "event_likes",
-  "tables", "circles", "board", "vouches", "wingman", "lounge", "stories", "interviews", "twin", "plan", "account",
+  "friends", "tables", "circles", "board", "vouches", "wingman", "lounge", "stories", "interviews", "twin", "plan", "account",
 ] as const;
 export type NotificationCategory = (typeof PUSH_CATEGORIES)[number];
 
@@ -17,6 +17,7 @@ export const PUSH_CATEGORY_INFO: Record<NotificationCategory, { label: string; h
   events: { label: "Event updates", hint: "An event you're going to moves, needs a lead or is called off" },
   event_reminders: { label: "Event reminders", hint: "The day before, and 2 hours before" },
   event_likes: { label: "Someone you liked is going", hint: "When they join an event you're going to" },
+  friends: { label: "Friends posts", hint: "Replies to your posts, and to posts you replied to" },
   tables: { label: "Sunday Table", hint: "Your table, the place on Saturday, and who wants to meet again" },
   circles: { label: "Friend circles", hint: "Circle invitations and new plans" },
   board: { label: "Plans board", hint: "Someone wants in on your plan, or you're in on theirs" },
@@ -81,6 +82,7 @@ export function fallbackUrl(type: string): string {
   if (type === "board") return "/plans-board";
   if (type === "vouch") return "/vouches";
   if (type === "wingman") return "/wingman";
+  if (type === "friend_reply" || type === "friend_reaction") return "/friends";
   if (type === "friend") return "/chats?filter=friends";
   if (type === "disclosure") return "/twin-disclosure";
   return "/";

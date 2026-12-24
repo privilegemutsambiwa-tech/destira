@@ -20,6 +20,7 @@ import {
   type ReportStatus,
 } from "@shared/admin";
 import { scrubReply } from "../disclosure";
+import { removeReported, reportedContent, unhideReported } from "../friends/feed";
 
 async function subjectDisplay(userId: string) {
   const [p] = await db.select({ displayName: profiles.displayName }).from(profiles).where(eq(profiles.userId, userId));
@@ -135,6 +136,8 @@ export function registerAdminReportRoutes(app: Express) {
             } else if (item.type === "event") {
               const [ev] = await db.select().from(events).where(eq(events.id, Number(item.id)));
               if (ev) content = ev.title;
+            } else if (item.type === "friend_post" || item.type === "friend_comment") {
+              content = await reportedContent(item.type, Number(item.id));
             }
           } catch {
             content = null;
@@ -253,6 +256,10 @@ export function registerAdminReportRoutes(app: Express) {
             return res.status(400).json({ message: "That message doesn't belong to this report's subject" });
           }
           await storage.deleteGroupMessage(msgId);
+        } else if (ref!.type === "friend_post" || ref!.type === "friend_comment") {
+          if (!(await removeReported(ref!.type, msgId, r.subjectId))) {
+            return res.status(400).json({ message: "That post is already gone, or isn't this report's subject's" });
+          }
         } else {
           return res.status(400).json({ message: "Unknown message evidence type" });
         }
@@ -264,7 +271,11 @@ export function registerAdminReportRoutes(app: Express) {
         }
         await db.update(events).set({ status: "cancelled", cancelReason: trimmedReason, cancelledAt: new Date() }).where(eq(events.id, eventId));
       }
-      // warn / dismiss_report: logged only, nothing further to enforce.
+      // warn / dismiss_report: logged only, nothing further to enforce. A
+      // dismissed report puts back a Friends post its reports had hidden.
+      if (type === "dismiss_report") {
+        for (const ev of Array.isArray(r.evidence) ? r.evidence : []) await unhideReported(ev.type, Number(ev.id));
+      }
 
       await auditAdmin(req, admin.userId, "report.action", {
         targetType: "user",

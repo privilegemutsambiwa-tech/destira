@@ -2,6 +2,7 @@
 // Split out of server/routes.ts; registered in the same order as before.
 import type { Express } from "express";
 import { recordRoomReport } from "../room-safety";
+import { friendPhotoKeys, hideIfReported } from "../friends/feed";
 import { storage } from "../storage";
 import { authStorage, hashPassword, verifyPassword } from "../replit_integrations/auth";
 import { db } from "../db";
@@ -99,6 +100,9 @@ export function registerAccountRoutes(app: Express) {
       // A room message also goes to that room's own admins.
       for (const ev of evidence.filter((e: any) => e.type === "group_message")) {
         await recordRoomReport(reporterId, Number(ev.id), reason || null).catch((e) => console.error("[room-safety] report failed:", e));
+      }
+      for (const ev of evidence.filter((e: any) => e.type === "friend_post" || e.type === "friend_comment")) {
+        await hideIfReported(ev.type, Number(ev.id), targetUserId).catch((e) => console.error("[friends] report failed:", e));
       }
       res.json({ success: true });
     } catch (err) {
@@ -356,6 +360,7 @@ export function registerAccountRoutes(app: Express) {
         .flatMap((p) => [p.photoUrl, p.variants?.w800, p.variants?.w1600])
         .map(keyFromUploadUrl)
         .filter((k): k is string => k !== null);
+      photoKeys.push(...await friendPhotoKeys(userId));
       await storage.deleteAllUserData(userId);
       req.logout?.(() => {});
       res.json({ success: true });

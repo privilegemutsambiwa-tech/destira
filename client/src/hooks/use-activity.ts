@@ -11,7 +11,7 @@ export interface ActivityItem {
   read: boolean;
   createdAt: string;
 }
-export type Surface = "discover" | "lounge" | "events";
+export type Surface = "discover" | "lounge" | "events" | "friends";
 
 const json = async <T,>(url: string, fallback: T): Promise<T> => {
   const res = await fetch(url, { credentials: "include" });
@@ -41,7 +41,7 @@ export function useActivityUnread(enabled = true) {
 export function useNewSince(enabled = true) {
   return useQuery<Record<Surface, boolean>>({
     queryKey: ["/api/activity/new"],
-    queryFn: () => json("/api/activity/new", { discover: false, lounge: false, events: false }),
+    queryFn: () => json("/api/activity/new", { discover: false, lounge: false, events: false, friends: false }),
     enabled,
     staleTime: 60_000,
     refetchInterval: 5 * 60_000,

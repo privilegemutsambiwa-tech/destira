@@ -33,6 +33,9 @@ import { registerDmExtraRoutes } from "./dm-extras";
 import { registerDateRoutes, startDateSweeps } from "./dates";
 import { registerActivityRoutes } from "./activity";
 import { registerFriendRoutes } from "./friends";
+import { registerFriendFeedRoutes } from "./friends/feed";
+import { registerFriendQuestionRoutes } from "./friends/question";
+import { registerFriendPageRoutes } from "./friends/pages";
 import { registerTableRoutes, startTableSweeps } from "./friends/tables";
 import { registerCircleRoutes } from "./friends/circles";
 import { registerBoardRoutes } from "./friends/board";
@@ -134,6 +137,10 @@ export async function registerRoutes(
   push.startPushDigests();
   // Destira Friends: its own deck, waves, friendships (Part O).
   registerFriendRoutes(app, getUserId);
+  // The Friends feed, the question of the day and Friends pages.
+  registerFriendFeedRoutes(app, getUserId);
+  registerFriendQuestionRoutes(app, getUserId);
+  registerFriendPageRoutes(app, getUserId);
   // The Sunday Table: six people, one lunch, every week (Part O2).
   registerTableRoutes(app, getUserId);
   startTableSweeps();

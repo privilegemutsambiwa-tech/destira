@@ -36,6 +36,7 @@ const PUSH_ICON: Record<NotificationCategory, typeof Bell> = {
   events: CalendarDays,
   event_reminders: Bell,
   event_likes: Heart,
+  friends: Users,
   tables: Utensils,
   circles: CircleDot,
   board: ClipboardList,
