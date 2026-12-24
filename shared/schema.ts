@@ -3024,3 +3024,19 @@ export const backupChecks = pgTable(
   },
   (t) => [index("backup_checks_checked_at_idx").on(t.checkedAt)],
 );
+
+// ── Consent records (shared/legal.ts, server/legal-consent.ts) ─────────────
+// What each member agreed to, which version, and when. Rows are only ever
+// added: the newest row of a kind is the answer that counts.
+export const memberConsents = pgTable(
+  "member_consents",
+  {
+    id: serial("id").primaryKey(),
+    userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(), // terms | sensitive | ads
+    version: text("version").notNull(),
+    granted: boolean("granted").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("member_consents_user_idx").on(t.userId, t.kind, t.id)],
+);

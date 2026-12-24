@@ -4,6 +4,7 @@
 // to message a trusted contact. (The hour-in push itself is covered by
 // tests/db/date-safety.test.ts.)
 import { test, expect, type Browser } from "@playwright/test";
+import { agree } from "./agree";
 
 const stamp = Date.now();
 const PASSWORD = "Smoke-test-123!";
@@ -13,6 +14,7 @@ async function member(browser: Browser, baseURL: string, name: string, gender: s
   const api = ctx.request;
   const su = await api.post("/api/auth/signup", { data: { email: `safety-${name.toLowerCase()}-${stamp}@local.test`, password: PASSWORD, name } });
   expect(su.ok(), await su.text()).toBe(true);
+  await agree(api);
   const p = await api.post("/api/profiles", {
     data: { displayName: name, dateOfBirth: "1995-03-02", onboardingCompleted: true, isPublic: true, gender, seekingGenders: [seeking], location: "Harare", datingIntent: "relationship" },
   });

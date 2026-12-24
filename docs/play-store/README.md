@@ -95,6 +95,9 @@ Regenerate the icon and feature graphic with `node scripts/generate-brand-assets
 | Purchase history | Yes | No | Plans | No |
 | App interactions | Yes | No | Analytics | No |
 | Device or other IDs (push token) | Yes | No | Notifications | Yes |
+| Sensitive details (who they want to meet, faith, health, if shared) | Yes | No | App features, personalisation | Yes, except who they want to meet |
+
+The website (not the app) shares sign-ups and payments with Meta, only for people who said yes (`client/src/components/ads-choice.tsx`, `server/meta-capi.ts`). If a member who said yes on the website later pays in the app, that payment is reported too, so on Play's form mark **Purchase history** and **Email** as shared, for advertising, optional.
 
 - **Encrypted in transit:** yes (HTTPS everywhere).
 - **Users can request deletion:** yes, in the app (Settings, Data & Privacy) and at https://destira.date/delete-account.

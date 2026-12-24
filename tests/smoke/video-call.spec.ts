@@ -3,6 +3,7 @@
 // itself, they answer, both see each other through LiveKit, and hanging up
 // ends it on both. Fake camera and microphone (playwright.config.ts).
 // Needs LIVEKIT_* in .env.dev; skipped without them.
+import { agree } from "./agree";
 import { test, expect, type APIRequestContext, type Browser, type Page } from "@playwright/test";
 
 const stamp = Date.now();
@@ -14,6 +15,7 @@ async function member(browser: Browser, baseURL: string, name: string, gender: s
   const api = ctx.request;
   const su = await api.post("/api/auth/signup", { data: { email: `video-${name.toLowerCase()}-${stamp}@local.test`, password: PASSWORD, name } });
   expect(su.ok(), await su.text()).toBe(true);
+  await agree(api);
   const p = await api.post("/api/profiles", {
     data: { displayName: name, dateOfBirth: "1995-03-02", onboardingCompleted: true, isPublic: true, gender, seekingGenders: [seeking], location: "Harare", datingIntent: "relationship" },
   });

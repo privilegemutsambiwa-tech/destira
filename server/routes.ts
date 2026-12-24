@@ -7,6 +7,7 @@ import { registerVideoCallRoutes } from "./video-calls";
 import { registerDateSafetyRoutes } from "./date-safety";
 import { registerFirstSessionRoutes } from "./first-session";
 import { registerMemberLanguageRoutes } from "./member-language";
+import { registerLegalConsentRoutes } from "./legal-consent";
 import { registerCityPageRoutes } from "./city-pages";
 import { withClickReasons } from "./click-reasons";
 import * as payments from "./payments";
@@ -194,6 +195,8 @@ export async function registerRoutes(
   registerFirstSessionRoutes(app, getUserId);
   // A member's language (Part N, server/member-language.ts).
   registerMemberLanguageRoutes(app, getUserId);
+  // What a member agreed to, and when (server/legal-consent.ts).
+  registerLegalConsentRoutes(app, getUserId);
   // Shorter sign-up test (Part H3, server/signup-test.ts).
   registerSignupTestRoutes(app);
 

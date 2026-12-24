@@ -2,7 +2,7 @@ import { db } from "./db";
 import {
   profiles, matches, interviews, groups, groupMembers, directMessages, groupMessages,
   userPhotos, groupJoinRequests, groupInviteLinks, groupModerationLogs,
-  polls, pollOptions, pollVotes, roomGames, roomGameScores, dailyQuizPlays, messageReactions, starredMessages,
+  polls, pollOptions, pollVotes, roomGames, roomGameScores, messageReactions, starredMessages,
   twinMemory, twinNotifications, subscriptions, payments, entitlements,
   twinProfilesStructured, twinMemoryFacts, twinMemorySummary,
   questions, userAnswers, questionSchedule, auditLogs,
@@ -19,8 +19,6 @@ import {
   type Story, type StoryMedia, type StoryLike, type StoryComment, type StoryView, type Plan,
   type ChatRequest, type BlockedUser, type SupportTicket,
   type InviteRequest, type InsertInviteRequest,
-  friendPosts, friendPostReactions, friendPostComments, friendPollVotes, friendAnswers, friendPages, friendWaves, friendPasses, friendFree, boardPlans, boardPlanRequests,
-  pushSubscriptions, deviceTokens, referrals, referralCodes, profileViewGrants, signupSources, shareEvents, dailyPicks, userActivityDaily,
 } from "@shared/schema";
 import { users } from "@shared/models/auth";
 import { getStoryEventCard, type StoryEventCard } from "./event-seats";
@@ -366,8 +364,6 @@ export interface IStorage {
 
   incrementDailyLikes(userId: string): Promise<number>;
   getDailyLikeCount(userId: string): Promise<number>;
-
-  deleteAllUserData(userId: string): Promise<void>;
 
   seedDemoData(): Promise<void>;
 }
@@ -2973,109 +2969,6 @@ export class DatabaseStorage implements IStorage {
       and(eq(dailyLikeCounts.userId, userId), eq(dailyLikeCounts.date, today))
     );
     return row?.count ?? 0;
-  }
-
-  async deleteAllUserData(userId: string): Promise<void> {
-    // Twin data
-    await db.delete(twinMemory).where(eq(twinMemory.userId, userId));
-    await db.delete(twinMemoryFacts).where(eq(twinMemoryFacts.userId, userId));
-    await db.delete(twinMemorySummary).where(eq(twinMemorySummary.userId, userId));
-    await db.delete(twinProfilesStructured).where(eq(twinProfilesStructured.userId, userId));
-    await db.delete(twinNotifications).where(eq(twinNotifications.userId, userId));
-    // Messaging
-    await db.delete(starredMessages).where(eq(starredMessages.userId, userId));
-    await db.delete(messageReactions).where(eq(messageReactions.userId, userId));
-    // Polls and games
-    await db.delete(pollVotes).where(eq(pollVotes.userId, userId));
-    await db.delete(roomGameScores).where(eq(roomGameScores.userId, userId));
-    await db.delete(dailyQuizPlays).where(eq(dailyQuizPlays.userId, userId));
-    // Q&A
-    await db.delete(userAnswers).where(eq(userAnswers.userId, userId));
-    await db.delete(questionSchedule).where(eq(questionSchedule.userId, userId));
-    // Payments & entitlements
-    await db.delete(entitlements).where(eq(entitlements.userId, userId));
-    const userSubs = await db.select({ id: subscriptions.id }).from(subscriptions).where(eq(subscriptions.userId, userId));
-    for (const sub of userSubs) {
-      await db.delete(payments).where(eq(payments.subscriptionId, sub.id));
-    }
-    await db.delete(subscriptions).where(eq(subscriptions.userId, userId));
-    // Audit logs
-    await db.delete(auditLogs).where(eq(auditLogs.userId, userId));
-    // Support
-    await db.delete(supportTickets).where(eq(supportTickets.userId, userId));
-    // Block lists
-    await db.delete(blockedUsers).where(eq(blockedUsers.blockerId, userId));
-    await db.delete(blockedUsers).where(eq(blockedUsers.blockedId, userId));
-    // Daily counts
-    await db.delete(dailyLikeCounts).where(eq(dailyLikeCounts.userId, userId));
-    // Chat requests
-    await db.delete(chatRequests).where(or(eq(chatRequests.requesterId, userId), eq(chatRequests.targetId, userId)));
-    // Groups
-    await db.delete(groupJoinRequests).where(eq(groupJoinRequests.userId, userId));
-    await db.delete(groupModerationLogs).where(eq(groupModerationLogs.userId, userId));
-    const userGroupMemberships = await db.select().from(groupMembers).where(eq(groupMembers.userId, userId));
-    for (const gm of userGroupMemberships) {
-      await db.delete(groupMessages).where(and(eq(groupMessages.groupId, gm.groupId), eq(groupMessages.userId, userId)));
-    }
-    await db.delete(groupMembers).where(eq(groupMembers.userId, userId));
-    // Direct messages
-    const userMatches = await this.getMatches(userId);
-    for (const m of userMatches) {
-      await db.delete(directMessages).where(eq(directMessages.matchId, m.id));
-    }
-    await db.delete(matches).where(or(eq(matches.user1Id, userId), eq(matches.user2Id, userId)));
-    // Interviews
-    await db.delete(interviews).where(or(eq(interviews.requesterId, userId), eq(interviews.targetId, userId)));
-    // Photos
-    await db.delete(userPhotos).where(eq(userPhotos.userId, userId));
-    // Stories
-    const userStories = await db.select({ id: stories.id }).from(stories).where(eq(stories.userId, userId));
-    for (const s of userStories) {
-      await db.delete(storyMedia).where(eq(storyMedia.storyId, s.id));
-      await db.delete(storyLikes).where(eq(storyLikes.storyId, s.id));
-      await db.delete(storyComments).where(eq(storyComments.storyId, s.id));
-      await db.delete(storyViews).where(eq(storyViews.storyId, s.id));
-    }
-    await db.delete(storyLikes).where(eq(storyLikes.userId, userId));
-    await db.delete(storyComments).where(eq(storyComments.userId, userId));
-    await db.delete(storyViews).where(eq(storyViews.userId, userId));
-    await db.delete(stories).where(eq(stories.userId, userId));
-    // Friends: posts take their own reactions, replies and votes with them.
-    await db.delete(friendPostReactions).where(eq(friendPostReactions.userId, userId));
-    await db.delete(friendPostComments).where(eq(friendPostComments.authorId, userId));
-    await db.delete(friendPollVotes).where(eq(friendPollVotes.userId, userId));
-    await db.delete(friendPosts).where(eq(friendPosts.authorId, userId));
-    await db.delete(friendAnswers).where(eq(friendAnswers.userId, userId));
-    await db.delete(friendPages).where(eq(friendPages.userId, userId));
-    await db.delete(friendWaves).where(or(eq(friendWaves.fromId, userId), eq(friendWaves.toId, userId)));
-    await db.delete(friendPasses).where(or(eq(friendPasses.userId, userId), eq(friendPasses.targetId, userId)));
-    await db.delete(friendFree).where(eq(friendFree.userId, userId));
-    await db.delete(boardPlanRequests).where(eq(boardPlanRequests.userId, userId));
-    await db.update(boardPlans).set({ cancelledAt: new Date() }).where(and(eq(boardPlans.hostId, userId), isNull(boardPlans.cancelledAt), gt(boardPlans.startsAt, new Date())));
-    await db.update(boardPlans).set({ placeText: null }).where(eq(boardPlans.hostId, userId));
-    // Profile (last, FK anchor)
-    await db.delete(profiles).where(eq(profiles.userId, userId));
-
-    // What still identifies the person or reaches them: phones and browsers
-    // that get their notifications, invite and signup records, activity.
-    await db.delete(pushSubscriptions).where(eq(pushSubscriptions.userId, userId));
-    await db.delete(deviceTokens).where(eq(deviceTokens.userId, userId));
-    await db.delete(referrals).where(or(eq(referrals.referrerUserId, userId), eq(referrals.invitedUserId, userId)));
-    await db.delete(referralCodes).where(eq(referralCodes.userId, userId));
-    await db.delete(profileViewGrants).where(eq(profileViewGrants.userId, userId));
-    await db.delete(signupSources).where(eq(signupSources.userId, userId));
-    await db.delete(shareEvents).where(eq(shareEvents.userId, userId));
-    await db.delete(dailyPicks).where(eq(dailyPicks.userId, userId));
-    await db.delete(userActivityDaily).where(eq(userActivityDaily.userId, userId));
-
-    // The account itself. The row stays as an anonymous id because events,
-    // groups and other members' history still point at it, but nothing on it
-    // identifies the person and it can never sign in again; the email is
-    // free to sign up with afresh.
-    await db
-      .update(users)
-      .set({ email: null, passwordHash: null, firstName: null, lastName: null, profileImageUrl: null, updatedAt: new Date() })
-      .where(eq(users.id, userId));
   }
 }
 

@@ -3,6 +3,7 @@
 // search that finds nothing offers the busy rooms instead. The people shown
 // must be real ones from the deck, so the test compares with it.
 import { test, expect, type BrowserContext, type Page } from "@playwright/test";
+import { agree } from "./agree";
 
 const stamp = Date.now();
 
@@ -18,6 +19,7 @@ test.beforeAll(async ({ browser, baseURL }) => {
   page = await ctx.newPage();
   const su = await ctx.request.post("/api/auth/signup", { data: { email: `empty-${stamp}@local.test`, password: "Smoke-test-123!", name: "Tariro" } });
   expect(su.ok(), await su.text()).toBe(true);
+  await agree(ctx.request);
   const p = await ctx.request.post("/api/profiles", {
     data: { displayName: "Tariro", dateOfBirth: "1996-05-11", onboardingCompleted: true, isPublic: true, gender: "woman", seekingGenders: ["men"], location: "Harare", datingIntent: "relationship" },
   });

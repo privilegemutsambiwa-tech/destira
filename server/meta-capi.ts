@@ -12,11 +12,16 @@
 //   META_PIXEL_ID          optional; defaults to Destira's pixel
 //   META_TEST_EVENT_CODE   optional; shows events under Events Manager > Test events
 // Without a token (and always in local dev) nothing is sent.
+//
+// Only for people who said yes: the visitor's answer on the website is kept
+// with their account at sign-up, and they can change it in Settings, Your data.
 import crypto from "crypto";
 import type { Request } from "express";
 import { eq } from "drizzle-orm";
 import { db } from "./db";
 import { adMatchKeys, users } from "@shared/schema";
+import { ADS_COOKIE } from "@shared/legal";
+import { allowsAds, setAdsConsent } from "./legal-consent";
 
 const PIXEL_ID = process.env.META_PIXEL_ID?.trim() || "1741505700253566";
 const TOKEN = process.env.META_CAPI_TOKEN?.trim();
@@ -50,9 +55,12 @@ function clientIp(req: Request): string | null {
 }
 
 /** At sign-up: keep what Meta needs to match this member's later payment to
- *  the ad they came from. Never throws. */
+ *  the ad they came from, if they allowed it. Never throws. */
 export async function rememberAdMatchKeys(userId: string, req: Request): Promise<void> {
   try {
+    const answer = readCookie(req, ADS_COOKIE);
+    if (answer !== "yes") return;
+    await setAdsConsent(userId, true);
     const fbp = readCookie(req, "_fbp");
     const fbc = readCookie(req, "_fbc");
     await db
@@ -78,6 +86,7 @@ type MetaEvent = {
 export async function sendMetaEvent(ev: MetaEvent): Promise<void> {
   if (!metaCapiEnabled) return;
   try {
+    if (!(await allowsAds(ev.userId))) return;
     const [u] = await db.select({ email: users.email }).from(users).where(eq(users.id, ev.userId));
     const [k] = await db.select().from(adMatchKeys).where(eq(adMatchKeys.userId, ev.userId));
     const userData: Record<string, unknown> = { external_id: [sha(ev.userId)] };

@@ -1,6 +1,7 @@
 // Two things a member does without thinking: put a photo up, and press Back.
 import { readFileSync } from "node:fs";
 import { test, expect, type Page } from "@playwright/test";
+import { agree } from "./agree";
 
 const stamp = Date.now();
 const PHOTO = { name: "trail.jpg", mimeType: "image/jpeg", buffer: readFileSync("client/public/photos/group-sunday-trail.jpg") };
@@ -10,6 +11,7 @@ test.use({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true
 async function join(page: Page, name: string) {
   const su = await page.request.post("/api/auth/signup", { data: { email: `smoke-pb-${name.toLowerCase()}-${stamp}@local.test`, password: "Smoke-test-123!", name } });
   expect(su.ok(), await su.text()).toBe(true);
+  await agree(page.request);
   const p = await page.request.post("/api/profiles", {
     data: { displayName: name, dateOfBirth: "1995-04-11", location: "Harare", gender: "woman", seekingGenders: ["men"], onboardingCompleted: true, isPublic: true, lookingFor: "friends" },
   });

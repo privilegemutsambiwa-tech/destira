@@ -36,6 +36,7 @@ import { CommandPalette } from "@/components/command-palette";
 import { IncomingCallWatcher } from "@/components/incoming-call";
 import { firstSessionNext } from "@/lib/first-session";
 import { syncLanguage } from "@/lib/i18n";
+import { useLegalGate } from "@/lib/legal-consent";
 import { mayOpenBeforeEssentials, needsAgeGate } from "@shared/signup-test";
 // lazy(), plus a way to fetch the screen's code ahead of time. Once fetched,
 // the screen renders straight away instead of flashing the full-page loading
@@ -68,6 +69,10 @@ const Onboarding = screen(() => import("@/pages/Onboarding"));
 const FirstPeople = screen(() => import("@/pages/FirstPeople"));
 const MeetYourTwin = screen(() => import("@/pages/MeetYourTwin"));
 const Invite = screen(() => import("@/pages/Invite"));
+const Terms = screen(() => import("@/pages/Legal").then((m) => ({ default: m.Terms })));
+const RefundPolicy = screen(() => import("@/pages/Legal").then((m) => ({ default: m.RefundPolicy })));
+const CommunityRules = screen(() => import("@/pages/Legal").then((m) => ({ default: m.CommunityRules })));
+const LegalConsent = screen(() => import("@/pages/LegalConsent").then((m) => ({ default: m.LegalConsent })));
 const PrivacyPolicy = screen(() => import("@/pages/Legal").then((m) => ({ default: m.PrivacyPolicy })));
 const CityPage = screen(() => import("@/pages/CityPage"));
 const DeleteAccountInfo = screen(() => import("@/pages/Legal").then((m) => ({ default: m.DeleteAccountInfo })));
@@ -157,6 +162,7 @@ function ProtectedRoute({ component: Component, ...rest }: any) {
   // visitor hitting a protected URL directly fires a doomed /api/profiles/me
   // request before the !user redirect below even has a chance to run.
   const { data: profile, isLoading: profileLoading } = useProfile(undefined, { enabled: !!user });
+  const legal = useLegalGate(user?.id);
 
   // Gender + who they want to see are the two fields nothing else in the
   // product works without — matching, Discover, likes all assume both
@@ -180,11 +186,13 @@ function ProtectedRoute({ component: Component, ...rest }: any) {
     }
   }, [user, isLoading, profileLoading, essentialsDone, mayStay, setLocation]);
 
-  if (isLoading || (user && profileLoading)) {
+  if (isLoading || (user && (profileLoading || legal === "wait"))) {
     return <DestiraLoadingScreen />;
   }
 
   if (!user) return null;
+  // Before anything about them is asked or shown (pages/LegalConsent.tsx).
+  if (legal === "ask") return <LegalConsent />;
   // Render nothing while the redirect above is in flight, rather than a
   // frame of the real page underneath — same reasoning as the !user case.
   if (!essentialsDone && !mayStay) return null;
@@ -302,6 +310,9 @@ function Router() {
       <Route path="/" component={user ? AuthenticatedHome : isNativeApp() ? Login : Landing} />
       <Route path="/login" component={Login} />
       {/* Public: the store listings and the law link to these. */}
+      <Route path="/terms" component={Terms} />
+      <Route path="/refunds" component={RefundPolicy} />
+      <Route path="/rules" component={CommunityRules} />
       <Route path="/privacy" component={PrivacyPolicy} />
       {/* Public search pages: "Dating in Harare" (server/city-pages.ts). */}
       <Route path="/dating-in/:city">{(params) => <CityPage params={params as { city: string }} />}</Route>

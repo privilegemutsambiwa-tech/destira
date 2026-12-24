@@ -1,6 +1,7 @@
 // The Friends side, start to finish on a phone: turn it on, answer the
 // question, wave at someone who agreed, get waved back at, and chat. Then
 // post, react and reply.
+import { agree } from "./agree";
 import { test, expect, type APIRequestContext, type Browser } from "@playwright/test";
 
 const PASSWORD = "Smoke-test-123!";
@@ -12,6 +13,7 @@ const phone = (browser: Browser, baseURL?: string) =>
 async function join(api: APIRequestContext, name: string, lookingFor: string) {
   const su = await api.post("/api/auth/signup", { data: { email: `smoke-fs-${name.toLowerCase()}-${stamp}@local.test`, password: PASSWORD, name } });
   expect(su.ok(), await su.text()).toBe(true);
+  await agree(api);
   const p = await api.post("/api/profiles", {
     data: { displayName: name, dateOfBirth: "1995-04-11", location: "Harare", gender: "woman", seekingGenders: ["men"], onboardingCompleted: true, isPublic: true, lookingFor },
   });

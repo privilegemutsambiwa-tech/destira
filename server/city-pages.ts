@@ -191,6 +191,9 @@ export async function sitemapXml(origin: string, now = Date.now()): Promise<stri
     { loc: `${origin}/`, changefreq: "weekly", priority: "1.0" },
     { loc: `${origin}/signup`, changefreq: "monthly", priority: "0.8" },
     ...CITY_PAGES.map((c) => ({ loc: `${origin}${cityPath(c)}`, changefreq: "daily", priority: "0.9" })),
+    { loc: `${origin}/terms`, changefreq: "monthly", priority: "0.3" },
+    { loc: `${origin}/refunds`, changefreq: "monthly", priority: "0.3" },
+    { loc: `${origin}/rules`, changefreq: "monthly", priority: "0.3" },
     { loc: `${origin}/privacy`, changefreq: "monthly", priority: "0.3" },
     { loc: `${origin}/delete-account`, changefreq: "yearly", priority: "0.2" },
   ];

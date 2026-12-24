@@ -3,6 +3,7 @@
 // first thing in Essentials, with the same 18+ check; today's version is
 // unchanged. Someone who joined without giving a birthday (as Google
 // sign-ups used to) is asked once, then carries on.
+import { agreeOnScreen } from "./agree";
 import { test, expect, type Browser, type Page } from "@playwright/test";
 
 const PASSWORD = "Smoke-test-123!";
@@ -30,6 +31,7 @@ async function startSignup(page: Page, email: string) {
 }
 
 async function aboutYou(page: Page, name: string) {
+  await agreeOnScreen(page);
   await expect(page.getByTestId("essentials-you")).toBeVisible();
   // Under 18: refused, and nothing gets past.
   await page.getByTestId("input-you-name").fill(name);
@@ -108,6 +110,7 @@ test("classic: today's sign-up, unchanged", async ({ browser, baseURL }) => {
     await page.getByTestId("select-signup-city").selectOption("Bulawayo");
     await page.getByTestId("button-signup-next").click();
     await page.waitForURL(/\/essentials/);
+    await agreeOnScreen(page);
     // Already given: Essentials starts at gender, as before.
     await expect(page.getByTestId("essentials-gender-man")).toBeVisible();
     await expect(page.getByTestId("essentials-you")).toHaveCount(0);

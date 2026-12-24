@@ -2,6 +2,7 @@
 // before it leaves the screen (lib/back-button.ts), and the tab bar steps
 // aside while the keyboard is up (lib/keyboard-overlay.ts). Back is called
 // the way the app's listener calls it; the keyboard is a shorter viewport.
+import { agree } from "./agree";
 import { test, expect } from "@playwright/test";
 
 const stamp = Date.now();
@@ -11,6 +12,7 @@ test("back closes the overlay on top; tab bar hides while typing", async ({ brow
   const page = await ctx.newPage();
   const api = ctx.request;
   expect((await api.post("/api/auth/signup", { data: { email: `kb-${stamp}@local.test`, password: "Smoke-test-123!", name: "Emfour" } })).ok()).toBe(true);
+  await agree(api);
   await api.post("/api/profiles", { data: { displayName: "Emfour", dateOfBirth: "1995-03-02", onboardingCompleted: true, isPublic: true, gender: "woman", seekingGenders: ["man"], location: "Harare", datingIntent: "relationship" } });
   // The app's own module, served by the dev server (a path the browser loads, not one tsc resolves).
   const back = () => page.evaluate(async (src) => (await import(src)).closeTopOverlay() as boolean, "/src/lib/back-button.ts");

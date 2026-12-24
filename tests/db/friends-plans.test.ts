@@ -3,6 +3,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { db } from "../../server/db";
+import { deleteAccountData } from "../../server/account-data";
 import { storage } from "../../server/storage";
 import { boardPlanRequests, boardPlans, friendFree, groupMembers, matches, places } from "@shared/schema";
 import { cleanSlots, planDays, slotOpen } from "@shared/plans";
@@ -249,7 +250,7 @@ describe("around a plan", () => {
     const p = await make("r1", { audience: "friends", placeId: undefined, placeText: "My house" });
     await saveFree("r1", { slots: [`${planDays()[1]}:pm`] });
     await askToJoin(p.id, "r2");
-    await storage.deleteAllUserData("r1");
+    await deleteAccountData("r1");
     const [row] = await db.select().from(boardPlans).where(and(eq(boardPlans.id, p.id)));
     expect(row.cancelledAt).not.toBeNull();
     expect(row.placeText).toBeNull();

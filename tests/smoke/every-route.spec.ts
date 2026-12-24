@@ -4,6 +4,7 @@
 // every signed-in one as a throwaway member with a match (deleted at the end).
 // The K6 suite (a11y.spec.ts) goes deeper on the main screens: keyboard and
 // text at 200%.
+import { agree } from "./agree";
 import { test, expect, request, type APIRequestContext, type BrowserContext, type Page } from "@playwright/test";
 import { layoutShift, lowContrast, unnamedControls, watchLayoutShift, type Finding } from "./a11y-audit";
 
@@ -22,6 +23,7 @@ let crashes: string[] = [];
 async function member(api: APIRequestContext, name: string, gender: string, seeking: string) {
   const su = await api.post("/api/auth/signup", { data: { email: `routes-${name.toLowerCase()}-${stamp}@local.test`, password: PASSWORD, name } });
   expect(su.ok(), await su.text()).toBe(true);
+  await agree(api);
   const p = await api.post("/api/profiles", {
     data: { displayName: name, dateOfBirth: "1995-03-02", onboardingCompleted: true, isPublic: true, gender, seekingGenders: [seeking], location: "Harare", datingIntent: "relationship" },
   });
@@ -84,7 +86,7 @@ async function audit(path: string) {
 
 const results: { path: string; found: Finding[] }[] = [];
 
-const SIGNED_OUT = ["/", "/login", "/signup", "/forgot-password", "/reset-password", "/privacy", "/delete-account", "/redeem"];
+const SIGNED_OUT = ["/", "/login", "/signup", "/forgot-password", "/reset-password", "/terms", "/refunds", "/rules", "/privacy", "/delete-account", "/redeem"];
 for (const path of SIGNED_OUT) test(`signed out: ${path}`, () => audit(path));
 
 test("sign in a member with a match", async ({ baseURL }) => {

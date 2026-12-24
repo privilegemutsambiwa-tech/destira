@@ -3,6 +3,7 @@
 // twin questions; the "twin first" arm goes straight to the questions.
 // Arms are a coin toss, so this signs up new members until it has one of each.
 import { test, expect, request, type APIRequestContext, type BrowserContext } from "@playwright/test";
+import { agree } from "./agree";
 
 const PASSWORD = "Smoke-test-123!";
 const stamp = Date.now();
@@ -14,6 +15,7 @@ async function member(baseURL: string, name: string, profile: Record<string, unk
   const email = `smoke-fs-${name.toLowerCase()}-${stamp}-${made.length}@local.test`;
   const su = await api.post("/api/auth/signup", { data: { email, password: PASSWORD, name } });
   expect(su.ok(), await su.text()).toBe(true);
+  await agree(api);
   const p = await api.post("/api/profiles", { data: { displayName: name, dateOfBirth: "1996-04-12", location: "Harare", ...profile } });
   expect(p.ok(), await p.text()).toBe(true);
   return api;

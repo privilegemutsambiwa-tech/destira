@@ -9,9 +9,10 @@ import { boardPlans, friendPosts, groupMembers, groupMessages, groups, matches, 
 import { POSTS_PER_DAY, publicTextProblem, splitLabel } from "@shared/friends-feed";
 import { DAILY_QUESTIONS, dayBefore, harareDay, photoThemeFor, questionFor } from "@shared/friend-questions";
 import {
-  comment, createPost, deleteComment, deletePost, editPost, ensureFeedSchema, feed, friendPhotoKeys, hideIfReported, onePost, react, reactors, reportedVoice,
+  comment, createPost, deleteComment, deletePost, editPost, ensureFeedSchema, feed, hideIfReported, onePost, react, reactors, reportedVoice,
   storeVoice, unhideReported, vote,
 } from "../../server/friends/feed";
+import { memberFiles } from "../../server/account-data";
 import { answerToday, todaysQuestion } from "../../server/friends/question";
 import { friendPage, savePage } from "../../server/friends/pages";
 import { today } from "../../server/friends/today";
@@ -274,7 +275,7 @@ describe("voice posts", () => {
     const p = await createPost("vo1", { voice: v });
     expect(p.voice).toMatchObject({ durationMs: 4200, url: `/api/friends/posts/${p.id}/voice` });
     expect(JSON.stringify(p)).not.toContain(v.key);
-    expect(await friendPhotoKeys("vo1")).toContain(v.key);
+    expect(await memberFiles("vo1")).toContain(v.key);
     expect(await status(createPost("vo1", { voice: v, body: "x", poll: ["a", "b"] }))).toBe(400);
     expect((await reportedVoice(p.id, "vo1"))?.id).toBe(p.id);
     expect(await reportedVoice(p.id, "someone-else")).toBeNull();

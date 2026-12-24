@@ -109,7 +109,7 @@ export function PurchaseSheet({
             <VfButton fullWidth loading={busy} disabled={!refId || (askPhone && phone.replace(/\D/g, "").length < 9)} onClick={pay} data-testid="button-purchase-pay">
               Pay {money(cents)}
             </VfButton>
-            <p className="vf-small text-vf-faint text-center">Paid through Paynow. A one-off payment, nothing renews.</p>
+            <p className="vf-small text-vf-faint text-center">Paid through Paynow. A one-off payment, nothing renews. <a href="/refunds" className="underline underline-offset-2">Cancelling and refunds</a></p>
           </>
         ) : s === "paid" ? (
           <p className="text-[15px] text-vf-text" data-testid="purchase-paid">Paid. Thank you.</p>
