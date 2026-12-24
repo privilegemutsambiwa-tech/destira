@@ -1,6 +1,6 @@
 import { useLocation } from "wouter";
 import { motion, useReducedMotion } from "framer-motion";
-import { ArrowLeft, Ban, CalendarHeart, Flag, HeartOff, Loader2, MoreHorizontal, UserRound, Video } from "lucide-react";
+import { ArrowLeft, Ban, CalendarHeart, Flag, HeartOff, Loader2, MoreHorizontal, UserMinus, UserRound, Video } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { IconButton, VfAvatar } from "@/components/ui-vf";
 import { ease } from "@/lib/motion";
@@ -10,6 +10,7 @@ import { ease } from "@/lib/motion";
 export function ChatHeader({
   matchId,
   backRoute,
+  isFriends,
   otherUserId,
   otherName,
   otherFirst,
@@ -25,6 +26,8 @@ export function ChatHeader({
 }: {
   matchId: number;
   backRoute: string;
+  /** A friendship: their name opens their Friends page, never the dating one. */
+  isFriends: boolean;
   otherUserId?: string;
   otherName: string;
   otherFirst: string;
@@ -40,7 +43,7 @@ export function ChatHeader({
 }) {
   const [, setLocation] = useLocation();
   const reduce = useReducedMotion();
-  const openProfile = () => otherUserId && setLocation(`/u/${otherUserId}?from=/chat/${matchId}`);
+  const openProfile = () => otherUserId && setLocation(isFriends ? `/friends/u/${otherUserId}` : `/u/${otherUserId}?from=/chat/${matchId}`);
   return (
     <header className="border-b border-vf-line px-2 py-2 flex items-center gap-1 sticky top-0 z-10 bg-vf-ink/95 backdrop-blur-md">
       <IconButton label="Back" onClick={() => setLocation(backRoute)} data-testid="button-back">
@@ -71,9 +74,9 @@ export function ChatHeader({
           <span className="block vf-label text-vf-faint truncate mt-0.5">{subtitle}</span>
         </span>
       </button>
-      <IconButton label={`Plan a date with ${otherFirst}`} onClick={onPlan} disabled={!hasMatch} data-testid="button-lets-meet">
+      {!isFriends && <IconButton label={`Plan a date with ${otherFirst}`} onClick={onPlan} disabled={!hasMatch} data-testid="button-lets-meet">
         <CalendarHeart className="w-5 h-5" />
-      </IconButton>
+      </IconButton>}
       <IconButton
         label={`Video call ${otherName}`}
         onClick={onVideoCall}
@@ -100,7 +103,7 @@ export function ChatHeader({
             <Ban className="w-4 h-4 mr-2" /> Block
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => onConfirm("unmatch")} data-testid="menu-unmatch">
-            <HeartOff className="w-4 h-4 mr-2" /> Unmatch
+            {isFriends ? <><UserMinus className="w-4 h-4 mr-2" /> Remove friend</> : <><HeartOff className="w-4 h-4 mr-2" /> Unmatch</>}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

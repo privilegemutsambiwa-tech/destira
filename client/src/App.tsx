@@ -7,6 +7,8 @@ import { isNativeApp, syncNativePushToken } from "@/lib/native";
 import { offlinePersister, shouldKeepOffline, OFFLINE_MAX_AGE, OFFLINE_BUSTER } from "@/lib/offline-cache";
 import { LazyToaster } from "@/components/lazy-toaster";
 import { useAuth } from "@/hooks/use-auth";
+import { SideKeeper, useSide } from "@/lib/side";
+import { SIDE_HOME } from "@shared/sides";
 import { useProfile } from "@/hooks/use-profiles";
 import { DestiraLoadingScreen } from "@/components/brand/logo";
 import { ErrorBoundary } from "@/components/error-boundary";
@@ -106,6 +108,9 @@ const JoinGroup = screen(() => import("@/pages/JoinGroup"));
 const Settings = screen(() => import("@/pages/Settings"));
 const Notifications = screen(() => import("@/pages/Notifications"));
 const Friends = screen(() => import("@/pages/Friends"));
+const FriendsPeople = screen(() => import("@/pages/FriendsPeople"));
+const FriendsPlans = screen(() => import("@/pages/FriendsPlans"));
+const FriendsChats = screen(() => import("@/pages/FriendsChats"));
 const FriendPost = screen(() => import("@/pages/FriendPost"));
 const FriendPage = screen(() => import("@/pages/FriendPage"));
 const Tables = screen(() => import("@/pages/Tables"));
@@ -125,7 +130,7 @@ const DateSafetyCheck = screen(() => import("@/pages/DateSafetyCheck"));
 // is signed in and the app has had a moment to settle, so tapping a tab or a
 // chat opens it at once. Heaviest-used first.
 const EVERYDAY_SCREENS = [
-  Discover, Friends, Matches, Lounge, Events, Profile, DirectChat, GroupChatPage,
+  Discover, Friends, FriendsPeople, FriendsPlans, FriendsChats, Matches, Lounge, Events, Profile, DirectChat, GroupChatPage,
   EventDetail, ProfileView, Settings, TwinChat, Interviews, Plans, HostEvent,
 ];
 function usePreloadScreens(signedIn: boolean) {
@@ -222,6 +227,7 @@ function EventLinkGate({ params }: { params: { id?: string } }) {
 function AuthenticatedHome() {
   const { data: profile, isLoading } = useProfile();
   const [, setLocation] = useLocation();
+  const side = useSide();
 
   useEffect(() => {
     if (!isLoading) {
@@ -243,10 +249,11 @@ function AuthenticatedHome() {
         // first" arm, 3 people before them (server/first-session.ts).
         firstSessionNext().then(setLocation);
       } else {
-        setLocation("/discover");
+        // Back to the side they were last on.
+        setLocation(SIDE_HOME[side]);
       }
     }
-  }, [profile, isLoading, setLocation]);
+  }, [profile, isLoading, side, setLocation]);
 
   return <DestiraLoadingScreen />;
 }
@@ -276,6 +283,7 @@ function Router() {
   // same resetKey-on-route-change fix ProtectedRoute already has below.
   return (
     <ErrorBoundary resetKey={location}>
+    <SideKeeper />
     <Suspense fallback={<DestiraLoadingScreen />}>
     <Switch>
       {/* The app opens straight on sign-in: the marketing page is for the
@@ -372,6 +380,15 @@ function Router() {
       </Route>
       <Route path="/tables">
         <ProtectedRoute component={Tables} />
+      </Route>
+      <Route path="/friends/people">
+        <ProtectedRoute component={FriendsPeople} />
+      </Route>
+      <Route path="/friends/plans">
+        <ProtectedRoute component={FriendsPlans} />
+      </Route>
+      <Route path="/friends/chats">
+        <ProtectedRoute component={FriendsChats} />
       </Route>
       <Route path="/friends/post/:id">
         <ProtectedRoute component={FriendPost} />

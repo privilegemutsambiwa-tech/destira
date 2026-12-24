@@ -427,6 +427,8 @@ export function useMarkThreadRead() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/chat/threads"] });
+      // The dots on Chats and on the Love | Friends switch.
+      queryClient.invalidateQueries({ queryKey: ["/api/activity/new"] });
       queryClient.invalidateQueries({ queryKey: ["/api/notifications/unread-count"] });
       queryClient.invalidateQueries({ queryKey: ["/api/notifications"] });
     },

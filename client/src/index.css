@@ -72,7 +72,7 @@
     --vf-line: rgba(28, 20, 24, 0.14);
     --vf-text: 320 13% 9%;         /* #1A1418 */
     --vf-muted: #6B5F68;
-    --vf-faint: #72666E;
+    --vf-faint: #70646C;
     --vf-ember: 11 55% 45%;        /* #B34B34 — darker/lower-lightness, same hue; works as text (5:1 on ground) and as a filled-button background under white text (5.3:1) */
     --vf-ember-soft: #C25A3D;
     --vf-mint: 160 23% 36%;        /* #487264 — 5.1:1 on ground; the pale mint-tint fills elsewhere come for free from this at low opacity (bg-vf-mint/10 etc), not a separate token */
@@ -94,7 +94,7 @@
   --vf-line: rgba(28, 20, 24, 0.14);
   --vf-text: 320 13% 9%;
   --vf-muted: #6B5F68;
-  --vf-faint: #72666E;
+  --vf-faint: #70646C;
   --vf-ember: 11 55% 45%;
   --vf-ember-soft: #C25A3D;
   --vf-mint: 160 23% 36%;
@@ -265,6 +265,69 @@
   --shadow-card: 0 2px 12px rgba(28, 20, 24, 0.06), 0 1px 3px rgba(28, 20, 24, 0.08);
   --shadow-hover: 0 8px 28px rgba(28, 20, 24, 0.10), 0 2px 6px rgba(28, 20, 24, 0.08);
 }
+
+/* Headlines set inline (settings, room screens) follow the side too. */
+:root { --vf-headline: "Instrument Serif", "Instrument Serif Fallback", serif; --vf-headline-weight: 400; }
+
+/* ---- The Friends side (shared/sides.ts) ----
+   Same system, another place: a cool ground and cobalt where Love is warm
+   and ember, and headlines in plain sans where Love sets them in serif.
+   Set as data-side on <html>, so sheets, toasts and shared screens (rooms,
+   events, chats) all follow. Keep the grounds in step with GROUND in
+   hooks/use-theme.ts and the boot script in index.html. */
+:root[data-side="friends"],
+:root[data-side="friends"][data-theme="dark"] {
+  --vf-ink: 222 31% 6%;            /* #0B0E15 */
+  --vf-surface: #141822;
+  --vf-surface2: #171B27;
+  --vf-text: 220 30% 95%;
+  --vf-muted: #A0A8BA;
+  --vf-faint: #808A9F;
+  --vf-ember: 218 100% 74%;        /* the action colour: cobalt here, #7AABFF */
+  --vf-ember-soft: #93BAFF;
+  --vf-soft: #C6CDDB;
+}
+:root[data-side="friends"][data-theme="light"] {
+  --vf-ink: 225 29% 97%;           /* #F6F7FA */
+  --vf-surface: #FFFFFF;
+  --vf-surface2: #EFF1F6;
+  --vf-line: rgba(18, 26, 48, 0.13);
+  --vf-text: 222 30% 11%;
+  --vf-muted: #59627A;
+  --vf-faint: #5E677D;
+  --vf-ember: 220 72% 45%;         /* #2059C5 */
+  --vf-ember-soft: #3269D4;
+  --vf-soft: #3C455A;
+  --vf-elevated: rgba(18, 26, 48, 0.045);
+}
+@media (prefers-color-scheme: light) {
+  :root[data-side="friends"]:not([data-theme]) {
+    --vf-ink: 225 29% 97%;
+    --vf-surface: #FFFFFF;
+    --vf-surface2: #EFF1F6;
+    --vf-line: rgba(18, 26, 48, 0.13);
+    --vf-text: 222 30% 11%;
+    --vf-muted: #59627A;
+    --vf-faint: #5E677D;
+    --vf-ember: 220 72% 45%;
+    --vf-ember-soft: #3269D4;
+    --vf-soft: #3C455A;
+    --vf-elevated: rgba(18, 26, 48, 0.045);
+  }
+}
+:root[data-side="friends"] :is(.font-serif, .font-display, .vf-display, .vf-h1, .vf-h2) {
+  font-family: var(--font-sans);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+:root[data-side="friends"] { --vf-headline: var(--font-sans); --vf-headline-weight: 600; }
+:root[data-side="friends"] .vf-h1 { font-size: 28px; line-height: 34px; }
+:root[data-side="friends"] .vf-h2 { font-size: 20px; line-height: 26px; }
+/* Crossing from one side to the other. */
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-crossing] main { animation: vf-cross 320ms cubic-bezier(.2, .8, .2, 1) both; }
+}
+@keyframes vf-cross { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 
 /* ---- Design system v2 (docs/destira-upgrade-prompt.md §4) ----
    Elevation, state colours, focus and the photo scrim. Same three-way theme

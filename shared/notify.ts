@@ -83,7 +83,7 @@ export function fallbackUrl(type: string): string {
   if (type === "vouch") return "/vouches";
   if (type === "wingman") return "/wingman";
   if (type === "friend_reply" || type === "friend_reaction") return "/friends";
-  if (type === "friend") return "/chats?filter=friends";
+  if (type === "friend") return "/friends/chats";
   if (type === "disclosure") return "/twin-disclosure";
   return "/";
 }

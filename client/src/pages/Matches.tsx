@@ -8,7 +8,7 @@ import {
   useChatRequests,
   useRespondChatRequest,
 } from "@/hooks/use-interactions";
-import { Heart, Loader2, Star, X } from "lucide-react";
+import { Heart, HeartHandshake, Loader2, Star, X } from "lucide-react";
 import { CrownBadge, CrownPlaque, CROWN_GRADIENT, useIsCrown } from "@/components/crown-badge";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
@@ -24,6 +24,8 @@ import { haptic } from "@/lib/haptics";
 import { PurchaseSheet } from "@/components/purchase-sheet";
 import { SINGLE_LABEL, SINGLE_PRICE_CENTS, singlePrice } from "@shared/single-purchases";
 import { useT } from "@/lib/i18n";
+import { GoRow } from "@/components/friends/bits";
+import { wantsFriends } from "@shared/friends";
 
 type TabType = "waiting" | "asked";
 
@@ -304,6 +306,8 @@ export default function Matches() {
     photoUrl?: string | null;
   } | null>(null);
 
+  const { data: me } = useProfile();
+  const friendsToo = wantsFriends((me as any)?.lookingFor);
   const { data: incoming, isLoading: incomingLoading, isError: incomingError, refetch: refetchIncoming } = useIncomingLikes();
   const { data: outgoing, isLoading: outgoingLoading, isError: outgoingError, refetch: refetchOutgoing } = useOutgoingLikes();
   const { data: chatRequests, isLoading: crLoading } = useChatRequests();
@@ -405,6 +409,11 @@ export default function Matches() {
         }))}
       />
 
+      {friendsToo && (
+        <div className="-mt-3 mb-4 border-b border-vf-line">
+          <GoRow href="/wingman" icon={HeartHandshake} title="Wingman" note="People your circle friends think you'd like" testId="link-wingman" />
+        </div>
+      )}
       {activeTab === "waiting" && (
         waitingLoading ? (
           <div className="space-y-3 py-2" aria-busy="true" aria-label="Loading">

@@ -24,6 +24,7 @@ const SCREENS: Go[] = [
   { label: "Events", href: "/events", icon: CalendarDays, keys: "g e", words: "tickets seats host" },
   { label: "Profile", href: "/profile", icon: User, keys: "g p", words: "me photos prompts" },
   { label: "Talk to your twin", href: "/twin-chat", icon: Sparkles, keys: "g t", words: "twin ai" },
+  { label: "Friends", href: "/friends", icon: Users, keys: "g f", words: "feed question people wave plans social" },
   { label: "Settings", href: "/settings", icon: SettingsIcon, keys: "g s", words: "preferences account" },
   { label: "Plans", href: "/plans", icon: CreditCard, words: "upgrade spark flame ember billing" },
   { label: "Invite friends", href: "/invite", icon: Gift, words: "referral code" },

@@ -174,9 +174,10 @@ export function useWave() {
       qc.setQueryData<QuestionView>(QUESTION, (q) => (q ? { ...q, same: q.same.filter((s) => s.userId !== who.userId) } : q));
       qc.invalidateQueries({ queryKey: ["/api/friends/deck"] });
       qc.invalidateQueries({ queryKey: ["/api/friends/pages"] });
+      qc.invalidateQueries({ queryKey: ["/api/activity/new"] });
       if (out.status === "friends") {
         qc.invalidateQueries({ queryKey: ["/api/chat/threads"] });
-        toast({ title: `You and ${who.name} are friends`, description: "Your chat is open, under Friends in Chats." });
+        toast({ title: `You and ${who.name} are friends`, description: "Your chat is open." });
       } else {
         toast({ title: `You waved at ${who.name}`, description: "If they wave back, you can chat." });
       }

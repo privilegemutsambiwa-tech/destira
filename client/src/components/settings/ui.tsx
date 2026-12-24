@@ -34,7 +34,7 @@ export const INK = "hsl(var(--vf-ink))";       // knob on a mint track, text on 
 
 export const GOLD = "hsl(var(--vf-gold))";     // Ember premium / upsell only
 
-export const SERIF: React.CSSProperties = { fontFamily: '"Instrument Serif", serif', fontWeight: 400 };
+export const SERIF: React.CSSProperties = { fontFamily: "var(--vf-headline)", fontWeight: "var(--vf-headline-weight)" as any };
 
 export const MONO_EYEBROW: React.CSSProperties = {
   fontFamily: '"DM Mono", ui-monospace, monospace',

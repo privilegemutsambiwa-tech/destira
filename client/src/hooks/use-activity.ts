@@ -12,6 +12,9 @@ export interface ActivityItem {
   createdAt: string;
 }
 export type Surface = "discover" | "lounge" | "events" | "friends";
+/** Surfaces with something new, plus unread chats on each side and unanswered waves. */
+export type Fresh = Record<Surface | "loveChats" | "friendChats" | "waves", boolean>;
+const NOTHING: Fresh = { discover: false, lounge: false, events: false, friends: false, loveChats: false, friendChats: false, waves: false };
 
 const json = async <T,>(url: string, fallback: T): Promise<T> => {
   const res = await fetch(url, { credentials: "include" });
@@ -39,12 +42,12 @@ export function useActivityUnread(enabled = true) {
 }
 
 export function useNewSince(enabled = true) {
-  return useQuery<Record<Surface, boolean>>({
+  return useQuery<Fresh>({
     queryKey: ["/api/activity/new"],
-    queryFn: () => json("/api/activity/new", { discover: false, lounge: false, events: false, friends: false }),
+    queryFn: () => json("/api/activity/new", NOTHING),
     enabled,
     staleTime: 60_000,
-    refetchInterval: 5 * 60_000,
+    refetchInterval: 2 * 60_000,
     refetchOnWindowFocus: true,
   });
 }
@@ -53,7 +56,7 @@ export function useNewSince(enabled = true) {
 export function useMarkSeen(surface: Surface) {
   const qc = useQueryClient();
   useEffect(() => {
-    qc.setQueryData<Record<Surface, boolean>>(["/api/activity/new"], (old) => (old ? { ...old, [surface]: false } : old));
+    qc.setQueryData<Fresh>(["/api/activity/new"], (old) => (old ? { ...old, [surface]: false } : old));
     fetch(`/api/activity/seen/${surface}`, { method: "POST", credentials: "include" }).catch(() => {});
   }, [surface, qc]);
 }

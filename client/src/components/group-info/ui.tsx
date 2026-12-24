@@ -38,7 +38,7 @@ export const EMBER = "hsl(var(--vf-ember))";
 
 export const MINT = "hsl(var(--vf-mint))";
 
-export const SERIF: React.CSSProperties = { fontFamily: '"Instrument Serif", serif', fontWeight: 400 };
+export const SERIF: React.CSSProperties = { fontFamily: "var(--vf-headline)", fontWeight: "var(--vf-headline-weight)" as any };
 
 export const MONO: React.CSSProperties = {
   fontFamily: '"DM Mono", ui-monospace, monospace',

@@ -1,32 +1,10 @@
 // Small pieces the Friends screens share.
 import type { ReactNode } from "react";
-import { Link, useLocation } from "wouter";
+import { Link } from "wouter";
 import { BadgeCheck, ChevronRight, type LucideIcon } from "lucide-react";
-import { SegmentedControl, VfButton } from "@/components/ui-vf";
-import { useNewSince } from "@/hooks/use-activity";
+import { VfButton } from "@/components/ui-vf";
 import { useWave } from "@/hooks/use-friends";
-import { useT } from "@/lib/i18n";
 import type { FriendPerson, Relation } from "@shared/friends-feed";
-
-/** Love | Friends, at the top of Discover and of Friends. The way between Destira's two sides. */
-export function SideSwitch({ side }: { side: "love" | "friends" }) {
-  const [, go] = useLocation();
-  const { t } = useT();
-  const { data: fresh } = useNewSince();
-  return (
-    <SegmentedControl
-      fullWidth
-      className="max-w-[320px] mx-auto"
-      label={t("disc.side")}
-      value={side}
-      onChange={(v) => go(v === "friends" ? "/friends" : "/discover")}
-      options={[
-        { value: "love", label: t("opt.mode.love"), testId: "tab-love" },
-        { value: "friends", label: t("disc.friends"), testId: "tab-friends-side", dot: side === "love" && !!fresh?.friends },
-      ]}
-    />
-  );
-}
 
 export function PersonName({ person, className = "" }: { person: FriendPerson; className?: string }) {
   return (

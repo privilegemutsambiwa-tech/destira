@@ -61,7 +61,7 @@ export function PhotoSourceSheet({
             style={{ background: SURFACE, borderRadius: "26px 26px 0 0", border: `1px solid ${LINE}` }}
             onClick={(e) => e.stopPropagation()}
           >
-            <h2 className="text-center mb-4" style={{ fontFamily: '"Instrument Serif", serif', fontWeight: 400, color: TEXT, fontSize: "21px" }}>
+            <h2 className="text-center mb-4" style={{ fontFamily: "var(--vf-headline)", fontWeight: "var(--vf-headline-weight)" as any, color: TEXT, fontSize: "21px" }}>
               {title}
             </h2>
             <div className="grid grid-cols-2 gap-3 mb-4">

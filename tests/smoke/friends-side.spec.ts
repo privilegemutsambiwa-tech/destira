@@ -97,3 +97,61 @@ test("post, react, reply, report", async ({ browser, baseURL }) => {
     for (const c of [mine, hers]) { await c.request.delete("/api/account", { data: { confirmation: "DELETE" } }).catch(() => {}); await c.close(); }
   }
 });
+
+test("Friends and Love are separate sides", async ({ browser, baseURL }) => {
+  const mine = await phone(browser, baseURL);
+  const hers = await phone(browser, baseURL);
+  try {
+    const me = await join(mine.request, "Tino", "both");
+    const her = await join(hers.request, "Ruva", "both");
+    await mine.request.post(`/api/friends/wave/${her}`);
+    const { matchId } = await (await hers.request.post(`/api/friends/wave/${me}`)).json();
+    const page = await mine.newPage();
+    const side = (s: string) => expect(page.locator("html")).toHaveAttribute("data-side", s);
+    const tab = (name: string) => page.locator("nav.vf-tabbar").getByText(name, { exact: true });
+
+    await page.goto("/discover");
+    await side("love");
+    await expect(tab("Likes")).toBeVisible();
+    await expect(tab("People")).toHaveCount(0);
+
+    await page.getByTestId("tab-friends-side").click();
+    await expect(page).toHaveURL(/\/friends$/);
+    await side("friends");
+    await expect(tab("Likes")).toHaveCount(0);
+
+    // Every tab, and the way back, stays on Friends.
+    await tab("Lounge").click();
+    await expect(page).toHaveURL(/\/lounge$/);
+    await side("friends");
+    await tab("Home").click();
+    await expect(page.getByTestId("friends-question")).toBeVisible();
+    await tab("People").click();
+    await expect(page.getByTestId("page-friends-people")).toBeVisible();
+    await tab("Plans").click();
+    await expect(page.getByTestId("page-friends-plans")).toBeVisible();
+    await page.goto("/settings");
+    await side("friends");
+    await page.goto("/");
+    await expect(page).toHaveURL(/\/friends$/);
+
+    // Friends' chats are here, and only here.
+    await tab("Chats").click();
+    await page.getByTestId("page-friends-chats").getByText("Ruva").click();
+    await expect(page).toHaveURL(new RegExp(`/chat/${matchId}`));
+    await side("friends");
+    await page.goto("/friends");
+
+    await page.getByTestId("tab-love").click();
+    await expect(page).toHaveURL(/\/discover$/);
+    await side("love");
+    await tab("Lounge").click();
+    await side("love");
+    await tab("Chats").click();
+    await expect(page.getByTestId("input-search-chats").or(page.getByRole("heading", { name: "Chats" })).first()).toBeVisible();
+    await expect(page.locator(`[data-testid="label-friend-${matchId}"]`)).toHaveCount(0);
+    await expect(page.locator("main").getByText("Ruva")).toHaveCount(0);
+  } finally {
+    for (const c of [mine, hers]) { await c.request.delete("/api/account", { data: { confirmation: "DELETE" } }).catch(() => {}); await c.close(); }
+  }
+});

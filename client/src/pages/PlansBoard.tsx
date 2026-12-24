@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useLocation } from "wouter";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { BadgeCheck, Flag, Loader2, MapPin, MessageCircle, Minus, Plus, Search, X } from "lucide-react";
+import { BackButton } from "@/components/back-button";
 import { LayoutShell } from "@/components/layout-shell";
 import { VfAvatar } from "@/components/ui-vf";
 import { useToast } from "@/hooks/use-toast";
@@ -289,6 +290,7 @@ export default function PlansBoardPage() {
   return (
     <LayoutShell>
       <div className="max-w-[460px] mx-auto pb-10" data-testid="page-plans-board">
+        <BackButton fallback="/friends/plans" />
         <div className={EYEBROW}>Plans board</div>
         <h1 className="font-serif font-normal text-[30px] leading-[1.1] text-vf-text mt-2">Who's in?</h1>
         <p className="text-[14px] text-vf-muted mt-2 leading-[1.5]">

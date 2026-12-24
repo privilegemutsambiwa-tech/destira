@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Quote } from "lucide-react";
+import { BackButton } from "@/components/back-button";
 import { LayoutShell } from "@/components/layout-shell";
 import { VfAvatar } from "@/components/ui-vf";
 import { useToast } from "@/hooks/use-toast";
@@ -132,6 +133,7 @@ export default function VouchesPage() {
   return (
     <LayoutShell>
       <div className="max-w-[460px] mx-auto pb-10" data-testid="page-vouches">
+        <BackButton fallback="/friends/people" />
         <div className={EYEBROW}>Destira Friends</div>
         <h1 className="font-serif font-normal text-[30px] leading-[1.1] text-vf-text mt-2">Vouches</h1>
         <p className="text-[14px] text-vf-muted mt-2 leading-[1.5]">

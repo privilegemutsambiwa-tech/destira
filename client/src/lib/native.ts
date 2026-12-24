@@ -12,6 +12,7 @@ import { Capacitor, registerPlugin } from "@capacitor/core";
 import { PushNotifications } from "@capacitor/push-notifications";
 import { App } from "@capacitor/app";
 import { StatusBar, Style } from "@capacitor/status-bar";
+import { groundColor } from "@/hooks/use-theme";
 import { Browser } from "@capacitor/browser";
 import { Share } from "@capacitor/share";
 import { Filesystem, Directory } from "@capacitor/filesystem";
@@ -51,7 +52,8 @@ export async function setScreenSecure(enabled: boolean): Promise<void> {
 }
 
 // Leaving the app with Back only from a top-level screen.
-const HOME_PATHS = new Set(["/", "/discover", "/chats", "/interviews", "/matches", "/lounge", "/events", "/profile"]);
+const HOME_PATHS = new Set(["/", "/discover", "/chats", "/interviews", "/matches", "/lounge", "/events", "/profile",
+  "/friends", "/friends/people", "/friends/plans", "/friends/chats"]);
 
 export function isNativeApp(): boolean {
   try {
@@ -74,7 +76,7 @@ async function syncStatusBar() {
     // Style.Dark = light text, for a dark background.
     await StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light });
     if (Capacitor.getPlatform() === "android") {
-      await StatusBar.setBackgroundColor({ color: dark ? "#0C0910" : "#FBF8F5" });
+      await StatusBar.setBackgroundColor({ color: groundColor() });
     }
   } catch {
     /* plugin missing on an older app build */
@@ -101,7 +103,7 @@ export function initNative() {
   document.documentElement.classList.add("native-app");
 
   syncStatusBar();
-  new MutationObserver(syncStatusBar).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class"] });
+  new MutationObserver(syncStatusBar).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-side", "class"] });
   window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change", syncStatusBar);
 
   App.addListener("backButton", ({ canGoBack }) => {
