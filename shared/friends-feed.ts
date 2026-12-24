@@ -3,6 +3,7 @@
 // (server/friends/feed.ts, question.ts, pages.ts) and the screens.
 //
 // Friends is never romantic: no hearts, no ages, no dating details here.
+import type { PostPlan } from "./plans";
 import { PHONE_NUMBER } from "./safety";
 
 export const POST_MAX = 500;
@@ -145,6 +146,10 @@ export interface FriendPostView {
   voice: { url: string; durationMs: number; peaks: number[] } | null;
   /** The photo theme it was posted for, as it's shown. */
   theme: string | null;
+  /** The plan someone made from it, if you can see that plan. */
+  plan: PostPlan | null;
+  /** Mine or a friend's, with no plan yet: "Make it a plan". */
+  canPlan: boolean;
   /** Their first post, while it's new. */
   isFirst: boolean;
   edited: boolean;
@@ -179,12 +184,14 @@ export interface ReactorView { person: FriendPerson; kind: Reaction }
 /** Something true right now, worth a tap. */
 export interface TodayTile {
   key: string;
-  kind: "plan" | "event" | "room" | "game";
+  kind: "plan" | "event" | "room" | "game" | "free";
   title: string;
   /** Plans and events. */
   startsAt: string | null;
   /** Rooms: how many people wrote in the last hour. Games: how many are playing. */
   people: number | null;
+  /** Words of its own, when the time or a count wouldn't say it. */
+  note?: string;
   href: string;
 }
 export interface TodayView {

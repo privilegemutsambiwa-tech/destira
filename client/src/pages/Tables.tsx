@@ -81,7 +81,6 @@ function TableCard({ t }: { t: TableView }) {
                 <div key={p.userId} className="flex flex-col items-center w-[64px]" data-testid={`table-person-${p.userId}`}>
                   <VfAvatar size={52} src={p.photoUrl ?? undefined} name={p.name} seed={p.userId} />
                   <span className="text-[12.5px] text-vf-text mt-1 truncate max-w-full">{p.name}</span>
-                  {p.age != null && <span className="text-[11.5px] text-vf-faint">{p.age}</span>}
                 </div>
               ))}
             </div>
@@ -150,7 +149,6 @@ function Picks({ t }: { t: TableView }) {
               <VfAvatar size={44} src={p.photoUrl ?? undefined} name={p.name} seed={p.userId} />
               <div className="flex-1 min-w-0 text-[14.5px] text-vf-text truncate">
                 {p.name}
-                {p.age != null && <span className="text-vf-faint">, {p.age}</span>}
               </div>
               <button
                 onClick={() => choose(p.userId, p.name, "friends")}

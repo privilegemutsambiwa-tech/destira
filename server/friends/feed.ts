@@ -21,7 +21,7 @@ import sharp from "sharp";
 import { and, asc, count, desc, eq, exists, gt, inArray, isNull, lt, min, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { db } from "../db";
 import {
-  friendAnswers, friendPollVotes, friendPostComments, friendPages, friendPostReactions, friendPosts, friendWaves,
+  boardPlans, friendAnswers, friendPollVotes, friendPostComments, friendPages, friendPostReactions, friendPosts, friendWaves,
   matches, profiles, reports, twinNotifications, type FriendPost, type Profile,
 } from "@shared/schema";
 import {
@@ -36,6 +36,7 @@ import { storage } from "../storage";
 import { notify } from "../push";
 import * as safety from "../safety";
 import { deleteObject, generateFilename, getObjectBuffer, keyFromUploadUrl, putObject } from "../storage/objectStorage";
+import { cancelPlan, plansFromPosts } from "./board";
 import { VOICE_TYPES, voiceType } from "./voice";
 import { uploadPost } from "../routes/shared";
 import { areaOf, blockedIds, firstName, relationsTo } from "./index";
@@ -212,7 +213,7 @@ async function views(posts: FriendPost[], v: Viewer): Promise<FriendPostView[]> 
   const ids = posts.map((p) => p.id);
   const authors = Array.from(new Set(posts.map((p) => p.authorId)));
   const top = await topReplies(ids, v);
-  const [people, reacts, mine, comments, votes, myVotes, relations, firsts] = await Promise.all([
+  const [people, reacts, mine, comments, votes, myVotes, relations, firsts, planned] = await Promise.all([
     friendPeople([...authors, ...named(Array.from(top.values()), v)]),
     db.select({ postId: friendPostReactions.postId, kind: friendPostReactions.kind, n: count() }).from(friendPostReactions)
       .where(inArray(friendPostReactions.postId, ids)).groupBy(friendPostReactions.postId, friendPostReactions.kind),
@@ -224,6 +225,7 @@ async function views(posts: FriendPost[], v: Viewer): Promise<FriendPostView[]> 
     db.select().from(friendPollVotes).where(and(inArray(friendPollVotes.postId, ids), eq(friendPollVotes.userId, v.id))),
     relationsTo(v.id, authors, v.friends),
     db.select({ id: min(friendPosts.id) }).from(friendPosts).where(inArray(friendPosts.authorId, authors)).groupBy(friendPosts.authorId),
+    plansFromPosts(ids, v),
   ]);
   const firstIds = new Set(firsts.map((r) => r.id));
   return posts.map((p) => {
@@ -253,6 +255,8 @@ async function views(posts: FriendPost[], v: Viewer): Promise<FriendPostView[]> 
       topReply: top.has(p.id) ? commentView(top.get(p.id)!, p.authorId, v.id, people) : null,
       voice: p.voice ? { url: `/api/friends/posts/${p.id}/voice`, durationMs: p.voice.durationMs, peaks: p.voice.peaks } : null,
       theme: p.theme ? photoThemeFor(p.theme.split(":")[1])?.title ?? null : null,
+      plan: planned.plans.get(p.id) ?? null,
+      canPlan: !p.hiddenAt && !planned.taken.has(p.id) && (isMine || v.friends.has(p.authorId)),
       isFirst: firstIds.has(p.id) && Date.now() - p.createdAt.getTime() < NEW_MS,
       edited: !!p.editedAt,
       editableUntil: isMine && !p.hiddenAt && lockTime(p) > new Date() ? lockTime(p).toISOString() : null,
@@ -589,8 +593,8 @@ export async function unhideReported(type: string, id: number): Promise<void> {
   if (table && Number.isInteger(id)) await db.update(table).set({ hiddenAt: null }).where(eq(table.id, id));
 }
 
-/** The four kinds of thing on Friends a report can point at. */
-export const FRIEND_EVIDENCE = ["friend_post", "friend_comment", "friend_wave", "friend_page"] as const;
+/** The kinds of thing on Friends a report can point at. */
+export const FRIEND_EVIDENCE = ["friend_post", "friend_comment", "friend_wave", "friend_page", "board_plan"] as const;
 export const isFriendEvidence = (type: string) => (FRIEND_EVIDENCE as readonly string[]).includes(type);
 type Report = { subjectId: string; reporterId: string };
 
@@ -607,6 +611,10 @@ export async function reportedContent(type: string, id: string, r: Report): Prom
   if (type === "friend_wave") {
     const [w] = await db.select({ body: friendWaves.body }).from(friendWaves).where(citedWave(id, r));
     return w?.body ?? null;
+  }
+  if (type === "board_plan") {
+    const [p] = await db.select().from(boardPlans).where(and(eq(boardPlans.id, Number(id)), eq(boardPlans.hostId, r.subjectId)));
+    return p ? [p.title, p.placeText].filter(Boolean).join("\n") : null;
   }
   if (type === "friend_post") {
     const [p] = await db.select().from(friendPosts).where(eq(friendPosts.id, Number(id)));
@@ -637,6 +645,7 @@ export async function removeReported(type: string, id: string, r: Report): Promi
   if (type === "friend_wave") {
     return (await db.update(friendWaves).set({ body: null }).where(citedWave(id, r)).returning({ id: friendWaves.id })).length > 0;
   }
+  if (type === "board_plan") return cancelPlan(Number(id), r.subjectId);
   if (type === "friend_post") return deletePost(Number(id), r.subjectId);
   const gone = await db.delete(friendPostComments)
     .where(and(eq(friendPostComments.id, Number(id)), eq(friendPostComments.authorId, r.subjectId))).returning({ id: friendPostComments.id });

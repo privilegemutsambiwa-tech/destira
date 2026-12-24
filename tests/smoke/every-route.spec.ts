@@ -102,6 +102,8 @@ test("sign in a member with a match", async ({ baseURL }) => {
   await other.put(`/api/profiles/${them}`, { data: { lookingFor: "both" } });
   const post = await (await other.post("/api/friends/posts", { multipart: { body: "Sadza or rice?", poll: JSON.stringify(["Sadza", "Rice"]) } })).json();
   if (post.id) ids.post = String(post.id);
+  const [place] = await (await ctx.request.get("/api/board/places")).json().catch(() => []);
+  if (place) ids.plan = String((await (await ctx.request.post("/api/board", { data: { title: "Coffee", startsAt: new Date(Date.now() + 86_400_000).toISOString(), placeId: place.id, seats: 2 } })).json()).id);
   // Ids for the screens that need one, from whatever the local data has.
   const groups = await (await ctx.request.get("/api/groups")).json().catch(() => []);
   if (Array.isArray(groups) && groups[0]) ids.group = String(groups[0].id);
@@ -120,7 +122,7 @@ const SIGNED_IN = [
   "/lounge", "/lounge/group/:group", "/lounge/group/:group/info", "/lounge/group/:group/games", "/lounge/group/:group/games/daily",
   "/events", "/events/:event", "/events/host", "/hosts/:host", "/settings/events", "/settings/filters",
   "/wingman", "/introductions", "/vouches", "/plans-board", "/circles", "/tables",
-  "/friends", "/friends/people", "/friends/plans", "/friends/chats", "/friends/u/me", "/friends/u/:them", "/friends/post/:post",
+  "/friends", "/friends/people", "/friends/plans", "/friends/chats", "/friends/u/me", "/friends/u/:them", "/friends/post/:post", "/friends/plan/:plan",
   "/notifications", "/twin-chat", "/twin-disclosure",
   "/plans", "/crown", "/billing", "/upgrade", "/settings",
 ];

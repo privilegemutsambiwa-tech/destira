@@ -57,7 +57,6 @@ export type TablePickKind = "friends" | "love";
 export interface TablePerson {
   userId: string;
   name: string;
-  age: number | null;
   photoUrl: string | null;
 }
 
@@ -66,8 +65,6 @@ export interface TableView {
   weekend: string;
   startsAt: string;
   size: number;
-  ageMin: number | null;
-  ageMax: number | null;
   vibe: string;
   /** From Saturday 08:00. */
   place: { name: string; detail: string | null } | null;

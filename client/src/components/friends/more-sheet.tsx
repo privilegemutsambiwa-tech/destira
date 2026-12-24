@@ -6,7 +6,7 @@ import { friendsApi, useDeletePost, useForgetPerson } from "@/hooks/use-friends"
 import { POST_REPORT_REASONS, type FriendPerson } from "@shared/friends-feed";
 
 export interface MoreSubject {
-  type: "friend_post" | "friend_comment" | "friend_wave" | "friend_page";
+  type: "friend_post" | "friend_comment" | "friend_wave" | "friend_page" | "board_plan";
   /** The post, reply or wave; for a page, whose it is. */
   id: number | string;
   isMine: boolean;
@@ -15,9 +15,11 @@ export interface MoreSubject {
   onRemove?: () => void;
   /** My own post, while it can still change. */
   onEdit?: () => void;
+  /** A post that can become a plan: mine, or a friend's. */
+  onPlan?: () => void;
 }
 
-const NOUN = { friend_post: "post", friend_comment: "reply", friend_wave: "wave", friend_page: "page" } as const;
+const NOUN = { friend_post: "post", friend_comment: "reply", friend_wave: "wave", friend_page: "page", board_plan: "plan" } as const;
 
 export function MoreSheet({ open, onOpenChange, subject, onGone }: { open: boolean; onOpenChange: (o: boolean) => void; subject: MoreSubject; onGone?: () => void }) {
   const { toast } = useToast();
@@ -25,7 +27,7 @@ export function MoreSheet({ open, onOpenChange, subject, onGone }: { open: boole
   const del = useDeletePost();
   const [step, setStep] = useState<"menu" | "report" | "block">("menu");
   const [busy, setBusy] = useState(false);
-  const { person, type, onRemove, onEdit } = subject;
+  const { person, type, onRemove, onEdit, onPlan } = subject;
   const change = (o: boolean) => { onOpenChange(o); if (!o) setTimeout(() => setStep("menu"), 250); };
 
   const act = async (fn: () => Promise<unknown>, title: string, description?: string) => {
@@ -56,8 +58,9 @@ export function MoreSheet({ open, onOpenChange, subject, onGone }: { open: boole
         <VfButton variant="destructive" fullWidth onClick={() => { change(false); onRemove(); }} data-testid="button-delete-reply">Delete reply</VfButton>
       ) : subject.isMine ? (
         <>
-          {onEdit && <VfButton variant="secondary" fullWidth className="mb-5" onClick={() => { change(false); onEdit(); }} data-testid="button-edit-post">Edit post</VfButton>}
-          <p className="vf-small text-vf-muted mb-4">Deleting it removes everything in it, and its replies. It can't be undone.</p>
+          {onPlan && <VfButton variant="secondary" fullWidth className="mb-2.5" onClick={() => { change(false); onPlan(); }} data-testid="button-post-plan">Make it a plan</VfButton>}
+          {onEdit && <VfButton variant="secondary" fullWidth className="mb-2.5" onClick={() => { change(false); onEdit(); }} data-testid="button-edit-post">Edit post</VfButton>}
+          <p className="vf-small text-vf-muted mt-3 mb-4">Deleting it removes everything in it, and its replies. It can't be undone.</p>
           <VfButton variant="destructive" fullWidth loading={del.isPending} data-testid="button-delete-post"
             onClick={() => del.mutate(Number(subject.id), { onSuccess: () => { change(false); onGone?.(); } })}>
             Delete post
@@ -65,6 +68,7 @@ export function MoreSheet({ open, onOpenChange, subject, onGone }: { open: boole
         </>
       ) : step === "menu" ? (
         <div>
+          {onPlan && <button type="button" className={row} onClick={() => { change(false); onPlan(); }} data-testid="button-post-plan">Make it a plan</button>}
           {onRemove && (
             <button type="button" className={row} onClick={() => { change(false); onRemove(); }} data-testid="button-remove-reply">Remove from my post</button>
           )}

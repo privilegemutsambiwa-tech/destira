@@ -1392,6 +1392,15 @@ export const friendPages = pgTable("friend_pages", {
 });
 export type FriendPost = typeof friendPosts.$inferSelect;
 
+// "I'm free" (server/friends/free.ts): parts of days, as "2026-12-26:pm".
+// Days that have passed are ignored when read and dropped on the next save.
+export const friendFree = pgTable("friend_free", {
+  userId: varchar("user_id").primaryKey().references(() => users.id),
+  slots: jsonb("slots").$type<string[]>().notNull().default([]),
+  audience: text("audience").notNull().default("friends"), // friends | everyone
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
 // The Sunday Table (Part O2). One sign-up per member per weekend (the
 // Sunday, YYYY-MM-DD Harare); the Friday run seats them at a table.
 export const tableSignups = pgTable("table_signups", {
@@ -1490,21 +1499,29 @@ export const boardPlans = pgTable("board_plans", {
   hostId: varchar("host_id").notNull().references(() => users.id),
   title: text("title").notNull(),
   startsAt: timestamp("starts_at").notNull(),
-  placeId: integer("place_id").notNull().references(() => places.id),
+  // A public place, or words the host typed. Typed only when everyone who can see it is a friend.
+  placeId: integer("place_id").references(() => places.id),
+  placeText: text("place_text"),
   seats: integer("seats").notNull(),
   who: text("who").notNull().default("anyone"), // anyone | women | men
+  audience: text("audience").notNull().default("everyone"), // everyone | friends | invited
+  postId: integer("post_id"), // the Friends post it came from
+  onWay: jsonb("on_way").$type<string[]>().notNull().default([]), // who tapped "On my way"
+  dayBeforeAt: timestamp("day_before_at"), // the two reminders, sent once each
+  soonAt: timestamp("soon_at"),
   chatGroupId: integer("chat_group_id"),
   cancelledAt: timestamp("cancelled_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [
   index("board_plans_starts_idx").on(t.startsAt),
   index("board_plans_host_idx").on(t.hostId),
+  index("board_plans_post_idx").on(t.postId),
 ]);
 export const boardPlanRequests = pgTable("board_plan_requests", {
   id: serial("id").primaryKey(),
   planId: integer("plan_id").notNull().references(() => boardPlans.id),
   userId: varchar("user_id").notNull().references(() => users.id),
-  status: text("status").notNull().default("pending"), // pending | approved | declined
+  status: text("status").notNull().default("pending"), // pending | approved | declined | invited | passed
   createdAt: timestamp("created_at").notNull().defaultNow(),
   decidedAt: timestamp("decided_at"),
 }, (t) => [

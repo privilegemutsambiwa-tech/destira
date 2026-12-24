@@ -1,12 +1,12 @@
 // What's on right now, and the photo theme some days have. Both are only
 // there when there's something true to show.
-import { CalendarDays, Dices, MessagesSquare, type LucideIcon } from "lucide-react";
+import { CalendarDays, Clock, Dices, MessagesSquare, type LucideIcon } from "lucide-react";
 import { Link } from "wouter";
 import { VfButton } from "@/components/ui-vf";
 import type { TodayTile, TodayView } from "@shared/friends-feed";
 import { harareDay } from "@shared/friend-questions";
 
-const ICON: Record<TodayTile["kind"], LucideIcon> = { plan: CalendarDays, event: CalendarDays, room: MessagesSquare, game: Dices };
+const ICON: Record<TodayTile["kind"], LucideIcon> = { free: Clock, plan: CalendarDays, event: CalendarDays, room: MessagesSquare, game: Dices };
 const SCROLL = "-mx-4 px-4 flex gap-2.5 overflow-x-auto snap-x scroll-px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden";
 
 function when(iso: string): string {
@@ -17,7 +17,7 @@ function when(iso: string): string {
   if (day === harareDay(new Date(Date.now() + 86_400_000))) return `Tomorrow, ${time}`;
   return `${at.toLocaleDateString("en-GB", { weekday: "long", timeZone: "Africa/Harare" })}, ${time}`;
 }
-const note = (t: TodayTile) => (t.startsAt ? when(t.startsAt) : t.kind === "game" ? `${t.people} playing now` : `${t.people} people talking`);
+const note = (t: TodayTile) => t.note ?? (t.startsAt ? when(t.startsAt) : t.kind === "game" ? `${t.people} playing now` : `${t.people} people talking`);
 
 export function TodayStrip({ tiles }: { tiles: TodayTile[] }) {
   if (!tiles.length) return null;

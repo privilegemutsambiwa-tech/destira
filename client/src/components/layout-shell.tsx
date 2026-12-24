@@ -78,7 +78,7 @@ export function LayoutShell({ children }: LayoutShellProps) {
         { href: "/friends", icon: Home, label: "Home", badge: 0, dot: !!fresh?.friends, exact: true, also: ["/friends/post"] },
         { href: "/friends/people", icon: UserRoundPlus, label: "People", badge: 0, dot: !!fresh?.waves, also: ["/vouches"] },
         { href: "/lounge", icon: Users, label: "Lounge", badge: 0, dot: !!fresh?.lounge },
-        { href: "/friends/plans", icon: ClipboardList, label: "Plans", badge: 0, dot: false, also: ["/plans-board", "/tables", "/circles", "/events"] },
+        { href: "/friends/plans", icon: ClipboardList, label: "Plans", badge: 0, dot: false, also: ["/friends/plan", "/tables", "/circles", "/events"] },
         { href: "/friends/chats", icon: MessageCircle, label: "Chats", badge: 0, dot: !!fresh?.friendChats },
       ]
     : [
