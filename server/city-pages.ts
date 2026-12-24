@@ -165,8 +165,18 @@ export const PRIVATE_PATHS = [
   "/join/", "/date-check/", "/call/", "/dev/", "/forgot-password", "/reset-password", "/login",
 ];
 
+/** Crawlers that collect pages to train AI. Search engines, and the bots that
+ *  draw a link's preview in WhatsApp or Facebook, aren't here. */
+export const AI_CRAWLERS = [
+  "GPTBot", "ClaudeBot", "anthropic-ai", "CCBot", "Google-Extended", "Applebot-Extended", "Bytespider",
+  "Meta-ExternalAgent", "PerplexityBot", "Amazonbot", "cohere-ai", "Diffbot", "Omgilibot", "ImagesiftBot",
+];
+
 export function robotsTxt(origin: string): string {
   return [
+    ...AI_CRAWLERS.map((b) => `User-agent: ${b}`),
+    "Disallow: /",
+    "",
     "User-agent: *",
     "Allow: /",
     ...PRIVATE_PATHS.map((p) => `Disallow: ${p}`),

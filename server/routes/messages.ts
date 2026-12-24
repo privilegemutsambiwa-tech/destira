@@ -4,11 +4,13 @@ import type { Express } from "express";
 import { storage } from "../storage";
 import { and } from "drizzle-orm";
 import * as push from "../push";
+import { denyIfBlocked } from "../member-access";
 import * as safety from "../safety";
 import { presentDirectMessages, findByClientId, cleanClientId, stoppedTyping } from "../dm-extras";
 import { DM_TEXT_MAX } from "@shared/dm";
 import { getUserId } from "./shared";
 import { tFor } from "../member-language";
+import { chatMuted } from "../friends/chats";
 
 export function registerMessagesRoutes(app: Express) {
   app.get("/api/notifications", async (req, res) => {
@@ -95,6 +97,7 @@ export function registerMessagesRoutes(app: Express) {
       if (!match) return res.status(404).json({ message: "Match not found" });
       if (match.user1Id !== userId && match.user2Id !== userId) return res.sendStatus(403);
       if (match.status !== "matched") return res.status(400).json({ message: "Not matched yet" });
+      if (await denyIfBlocked(res, match)) return;
       if (await safety.blockIfHeld(res, userId)) return;
       const dup = await findByClientId(matchId, clientId);
       if (dup) return res.status(200).json((await presentDirectMessages([dup], userId))[0]);
@@ -117,6 +120,7 @@ export function registerMessagesRoutes(app: Express) {
       res.status(201).json((await presentDirectMessages([msg], userId))[0]);
       const recipientId = match.user1Id === userId ? match.user2Id : match.user1Id;
       safety.scanText({ senderId: userId, text: content, source: "dm", refId: msg.id, recipientId }).catch(() => {});
+      if (await chatMuted(recipientId, matchId)) return;
       const senderProfile = await storage.getProfile(userId);
       const senderName = senderProfile?.displayName || "Someone";
       push.sendCategorizedPush(recipientId, "messages", {

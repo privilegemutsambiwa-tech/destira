@@ -337,3 +337,142 @@ test("free at the same time, a plan together, and a plan from a post", async ({ 
     for (const c of [mine, his]) { await c.request.delete("/api/account", { data: { confirmation: "DELETE" } }).catch(() => {}); await c.close(); }
   }
 });
+
+test("one inbox: ask, play, plan, mute and archive", async ({ browser, baseURL }) => {
+  const mine = await phone(browser, baseURL);
+  const his = await phone(browser, baseURL);
+  const hers = await phone(browser, baseURL);
+  try {
+    const me = await join(mine.request, "Chenai", "friends");
+    const him = await join(his.request, "Tafara", "friends");
+    const her = await join(hers.request, "Vimbai", "friends");
+    await mine.request.post(`/api/friends/wave/${him}`);
+    const { matchId } = await (await his.request.post(`/api/friends/wave/${me}`)).json();
+    await hers.request.post(`/api/friends/wave/${me}`);
+    await mine.request.post("/api/circles", { data: { name: "Sunday crew", inviteIds: [him] } });
+
+    const page = await mine.newPage();
+    await page.goto("/friends/chats");
+    await expect(page.getByTestId("waves-waiting")).toContainText("Vimbai waved at you");
+    const row = page.getByTestId(`chat-dm-${matchId}`);
+    await page.getByRole("tab", { name: "Groups" }).or(page.getByRole("radio", { name: "Groups" })).click();
+    await expect(page.getByText("Sunday crew")).toBeVisible();
+    await expect(row).toHaveCount(0);
+    await page.getByRole("tab", { name: "All" }).or(page.getByRole("radio", { name: "All" })).click();
+
+    // An empty chat has something to ask; a tap puts it in the box, not in the chat.
+    await row.getByRole("link").click();
+    const question = await page.getByTestId("starter-0").innerText();
+    await page.getByTestId("starter-0").click();
+    await expect(page.getByRole("textbox")).toHaveValue(question);
+    await page.getByRole("textbox").fill("");
+
+    // Five questions: neither sees the other's answers until both are in.
+    await page.getByTestId("button-chat-plus").click();
+    await page.getByTestId("plus-game").click();
+    const card = page.locator('[data-testid^="game-"]').filter({ hasText: "Five questions for two" }).first();
+    await card.getByRole("button", { name: "Answer" }).click();
+    for (let i = 1; i <= 5; i++) {
+      await expect(page.getByRole("img", { name: `Question ${i} of 5` })).toBeVisible();
+      await page.getByTestId("game-choice-0").click();
+    }
+    await expect(card).toContainText("Waiting for Tafara");
+
+    const other = await his.newPage();
+    await other.goto("/friends/chats");
+    await expect(other.getByTestId(`unread-dm-${matchId}`)).toBeVisible();
+    await other.getByTestId(`chat-dm-${matchId}`).getByRole("link").click();
+    await expect(other.getByText("Chenai has answered. Your turn.")).toBeVisible();
+    await other.getByRole("button", { name: "Answer", exact: true }).click();
+    for (let i = 1; i <= 5; i++) {
+      await expect(other.getByRole("img", { name: `Question ${i} of 5` })).toBeVisible();
+      await other.getByTestId("game-choice-0").click();
+    }
+    await expect(other.getByTestId("game-results")).toContainText("Both:");
+    await other.keyboard.press("Escape");
+    await expect(other.getByText("5 of 5")).toBeVisible();
+
+    // A plan made here stays here, and the friend answers it from the chat.
+    await page.getByTestId("button-chat-plus").click();
+    await page.getByTestId("plus-plan").click();
+    await page.getByTestId("idea-Coffee").click();
+    const day = new Date(Date.now() + 50 * 3600_000).toISOString().slice(0, 10);
+    await page.getByTestId(`plan-day-${day}`).click();
+    await page.getByTestId("plan-time-15:00").click();
+    await page.getByTestId("button-plan-next").click();
+    await expect(page.getByTestId(`ask-${him}`)).toHaveAttribute("aria-pressed", "true");
+    await page.getByTestId("button-plan-next").click();
+    await page.getByTestId("input-plan-place").fill("My place");
+    await page.getByTestId("place-typed").click();
+    await page.getByTestId("button-share-plan").click();
+    await expect(page.locator('[data-testid^="chat-plan-"]')).toContainText("Coffee");
+    await expect(page).toHaveURL(new RegExp(`/chat/${matchId}`));
+    await other.reload();
+    const plan = other.locator('[data-testid^="chat-plan-"]');
+    await plan.getByRole("button").click();
+    await expect(plan).toContainText("Going");
+
+    // Muted, then archived, then back.
+    await page.goto("/friends/chats");
+    await page.getByTestId(`mute-dm-${matchId}`).focus();
+    await page.keyboard.press("Enter");
+    await expect(row.getByLabel("Muted", { exact: true })).toBeVisible();
+    await page.getByTestId(`archive-dm-${matchId}`).focus();
+    await page.keyboard.press("Enter");
+    await expect(row).toHaveCount(0);
+    await page.reload();
+    await page.getByTestId("button-archived").click();
+    await expect(row).toBeVisible();
+    await page.getByTestId(`archive-dm-${matchId}`).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("heading", { name: "Chats", exact: true })).toBeVisible();
+    await expect(row).toBeVisible();
+  } finally {
+    for (const c of [mine, his, hers]) { await c.request.delete("/api/account", { data: { confirmation: "DELETE" } }).catch(() => {}); await c.close(); }
+  }
+});
+
+test("the Lounge on Friends puts a room that's alive first", async ({ browser, baseURL }) => {
+  const mine = await phone(browser, baseURL);
+  const hers = await phone(browser, baseURL);
+  const third = await phone(browser, baseURL);
+  try {
+    const me = await join(mine.request, "Anesu", "both");
+    const her = await join(hers.request, "Kudzai", "friends");
+    await join(third.request, "Simba", "friends");
+    await mine.request.post(`/api/friends/wave/${her}`);
+    await hers.request.post(`/api/friends/wave/${me}`);
+    const name = `Porch ${stamp}`;
+    const room = await (await hers.request.post("/api/groups", { data: { name, type: "custom", privacyMode: "open" } })).json();
+    await third.request.post(`/api/groups/${room.id}/join`);
+    for (const c of [hers, third]) expect((await c.request.post(`/api/groups/${room.id}/presence`)).ok()).toBe(true);
+    expect((await hers.request.post(`/api/groups/${room.id}/messages`, { data: { content: "Evening all" } })).ok()).toBe(true);
+    const hangout = await hers.request.post(`/api/groups/${room.id}/hangouts`, { data: { note: "Braai at mine", place: "Greenwood Park", startsAt: new Date(Date.now() + 4 * 3600_000).toISOString() } });
+    expect(hangout.ok(), await hangout.text()).toBe(true);
+
+    const page = await mine.newPage();
+    await page.goto("/friends");
+    await page.locator("nav.vf-tabbar").getByText("Lounge", { exact: true }).click();
+    await expect(page.getByTestId("page-friends-lounge")).toBeVisible();
+    await expect(page.getByTestId(`live-room-${room.id}`)).toContainText("2");
+    await expect(page.getByTestId(`friends-room-${room.id}`)).toContainText("Kudzai is in this room");
+    await page.getByTestId("input-search-groups").fill(name);
+    await expect(page.getByTestId(`find-${room.id}`)).toBeVisible();
+    await page.getByTestId(`friends-room-${room.id}`).getByTestId(`button-join-${room.id}`).click();
+    await expect(page.getByTestId(`my-room-${room.id}`)).toBeVisible();
+    await page.reload();
+    await expect(page.getByTestId("lounge-later")).toContainText("Braai at mine");
+    await page.getByTestId(`live-room-${room.id}`).click();
+    await expect(page).toHaveURL(new RegExp(`/lounge/group/${room.id}`));
+    await page.getByTestId("button-back-lounge").click();
+    await expect(page.getByTestId("page-friends-lounge")).toBeVisible();
+
+    // The other side keeps its own page.
+    await page.getByTestId("tab-love").click();
+    await page.locator("nav.vf-tabbar").getByText("Lounge", { exact: true }).click();
+    await expect(page.getByTestId("text-lounge-title")).toBeVisible();
+    await expect(page.getByTestId("page-friends-lounge")).toHaveCount(0);
+  } finally {
+    for (const c of [mine, hers, third]) { await c.request.delete("/api/account", { data: { confirmation: "DELETE" } }).catch(() => {}); await c.close(); }
+  }
+});

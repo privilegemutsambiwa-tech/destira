@@ -77,6 +77,10 @@ export function setAdminLockoutHook(fn: typeof onAdminLockout) {
   onAdminLockout = fn;
 }
 
+/** A new session id at sign-in, so one planted beforehand is worth nothing. */
+const freshSession = (req: Request) =>
+  new Promise<void>((resolve, reject) => req.session.regenerate((err) => (err ? reject(err) : resolve())));
+
 async function loadActiveAdmin(userId: string) {
   const [row] = await db
     .select()
@@ -181,6 +185,7 @@ export function registerAdminAuthRoutes(app: Express) {
       if (!admin) return fail();
 
       clearFailures(key);
+      await freshSession(req);
       req.session.adminUserId = user.id;
       req.session.adminLoginAt = Date.now();
       req.session.totpVerifiedAt = undefined; // TOTP is a separate step, every login
@@ -226,6 +231,10 @@ export function registerAdminAuthRoutes(app: Express) {
     if (!/^\d{6}$/.test(raw) && !isRecoveryShape) {
       return res.status(400).json({ message: "Enter the 6-digit code, or a recovery code" });
     }
+    // Six digits are only safe if they can't be tried in bulk. Counted per
+    // admin, not per session, so signing in again doesn't start a new count.
+    const key = `totp:${adminUserId}`;
+    if (isLockedOut(key)) return res.status(429).json({ message: "Too many wrong codes. Try again in 15 minutes." });
     try {
       const admin = await loadActiveAdmin(adminUserId);
       if (!admin?.totpSecret) return res.status(400).json({ message: "2FA isn't set up yet" });
@@ -248,8 +257,14 @@ export function registerAdminAuthRoutes(app: Express) {
       }
       if (!valid) {
         await auditAdmin(req, adminUserId, "admin.totp_verify_failed");
+        const n = recordFailure(key);
+        if (n === MAX_ATTEMPTS) {
+          const [u] = await db.select({ email: users.email }).from(users).where(eq(users.id, adminUserId));
+          onAdminLockout(`${u?.email ?? adminUserId} (2FA codes)`, n);
+        }
         return res.status(401).json({ message: isRecoveryShape ? "That recovery code isn't valid or was already used" : "Wrong code" });
       }
+      clearFailures(key);
       req.session.totpVerifiedAt = Date.now();
       touchSessionMeta(req);
 
@@ -271,11 +286,17 @@ export function registerAdminAuthRoutes(app: Express) {
   // ahead of a destructive action.
   app.post("/api/admin/auth/step-up", requireAdmin("read_only"), async (req, res) => {
     const password = typeof req.body?.password === "string" ? req.body.password : "";
+    const key = `stepup:${req.session.adminUserId}`;
+    if (isLockedOut(key)) return res.status(429).json({ message: "Too many attempts. Try again later." });
     try {
       const { authStorage } = await import("../replit_integrations/auth/storage");
       const user = await authStorage.getUser(req.session.adminUserId!);
       const ok = await verifyPassword(password, user?.passwordHash);
-      if (!ok) return res.status(401).json({ message: "Wrong password" });
+      if (!ok) {
+        recordFailure(key);
+        return res.status(401).json({ message: "Wrong password" });
+      }
+      clearFailures(key);
       req.session.stepUpVerifiedAt = Date.now();
       res.json({ ok: true });
     } catch (e) {
@@ -335,6 +356,7 @@ export function registerAdminAuthRoutes(app: Express) {
       const [adminRow] = await db.insert(adminUsers).values({ userId: user.id, role: invite.role, grantedBy: invite.invitedBy }).returning();
       await db.update(adminInvites).set({ acceptedAt: new Date() }).where(eq(adminInvites.id, invite.id));
 
+      await freshSession(req);
       req.session.adminUserId = user.id;
       req.session.adminLoginAt = Date.now();
       req.session.totpVerifiedAt = undefined; // straight into forced enrollment, same as any first login

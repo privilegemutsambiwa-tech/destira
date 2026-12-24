@@ -4,12 +4,15 @@
 //   GET  /api/activity/new        what's new, by surface, and whether anyone's waiting on a reply
 //   POST /api/activity/seen/:surface
 import type { Express, Request } from "express";
-import { and, desc, eq, gt, ne, sql } from "drizzle-orm";
+import { and, desc, eq, gt, ne, notInArray, sql } from "drizzle-orm";
 import { db } from "./db";
-import { events, friendPasses, friendWaves, groupMembers, groupMessages, profiles, surfaceSeen, twinNotifications } from "@shared/schema";
+import { events, groupMembers, groupMessages, groups, profiles, surfaceSeen, twinNotifications } from "@shared/schema";
 import { fallbackUrl } from "@shared/notify";
 import { genderMatchesSeeking } from "./storage";
+import { SMALL_ROOMS } from "@shared/chats";
+import { smallRoomsUnread } from "./friends/chats";
 import { newFriendPosts } from "./friends/feed";
+import { wavesWaiting } from "./friends/waves";
 
 export const SURFACES = ["discover", "lounge", "events", "friends"] as const;
 export type Surface = (typeof SURFACES)[number];
@@ -44,26 +47,18 @@ export async function activityFor(userId: string): Promise<ActivityItem[]> {
 export interface Waiting { loveChats: boolean; friendChats: boolean; waves: boolean }
 
 export async function waitingFor(userId: string): Promise<Waiting> {
-  const [unread, waves] = await Promise.all([
+  const [unread, rooms, waves] = await Promise.all([
     db.execute(sql`
       SELECT DISTINCT coalesce(m.kind, 'love') AS kind FROM matches m
       WHERE m.status = 'matched' AND (m.user1_id = ${userId} OR m.user2_id = ${userId})
+        AND NOT EXISTS (SELECT 1 FROM chat_prefs c WHERE c.user_id = ${userId} AND c.chat_key = 'dm-' || m.id AND c.muted)
         AND EXISTS (SELECT 1 FROM direct_messages d WHERE d.match_id = m.id AND d.sender_id <> ${userId}
           AND d.created_at > coalesce(CASE WHEN m.user1_id = ${userId} THEN m.user1_last_read_at ELSE m.user2_last_read_at END, 'epoch'::timestamp))`),
-    db.execute(sql`
-      SELECT 1 FROM ${friendWaves} w JOIN ${profiles} p ON p.user_id = w.from_id
-      WHERE w.to_id = ${userId} AND w.answered_at IS NULL
-        AND p.moderation_status = 'active' AND p.is_public AND p.onboarding_completed AND p.looking_for IN ('friends', 'both')
-        AND EXISTS (SELECT 1 FROM ${profiles} me WHERE me.user_id = ${userId} AND me.looking_for IN ('friends', 'both'))
-        AND NOT EXISTS (SELECT 1 FROM ${friendPasses} x WHERE x.user_id = ${userId} AND x.target_id = w.from_id)
-        AND NOT EXISTS (SELECT 1 FROM matches m WHERE m.status = 'matched'
-          AND ((m.user1_id = ${userId} AND m.user2_id = w.from_id) OR (m.user2_id = ${userId} AND m.user1_id = w.from_id)))
-        AND NOT EXISTS (SELECT 1 FROM blocked_users k
-          WHERE (k.blocker_id = ${userId} AND k.blocked_id = w.from_id) OR (k.blocked_id = ${userId} AND k.blocker_id = w.from_id))
-      LIMIT 1`),
+    smallRoomsUnread(userId),
+    wavesWaiting(userId, 1),
   ]);
   const kinds = (unread.rows as { kind: string }[]).map((r) => r.kind);
-  return { loveChats: kinds.includes("love"), friendChats: kinds.includes("friends"), waves: waves.rows.length > 0 };
+  return { loveChats: kinds.includes("love"), friendChats: kinds.includes("friends") || rooms, waves: waves.length > 0 };
 }
 
 /**
@@ -92,6 +87,8 @@ export async function newSince(userId: string): Promise<Record<Surface, boolean>
   if (l) {
     const [hit] = await db.select({ id: groupMessages.id }).from(groupMessages)
       .innerJoin(groupMembers, and(eq(groupMembers.groupId, groupMessages.groupId), eq(groupMembers.userId, userId)))
+      // Circles and plans have their own dot, on Chats.
+      .innerJoin(groups, and(eq(groups.id, groupMessages.groupId), notInArray(groups.type, [...SMALL_ROOMS])))
       .where(and(
         ne(groupMessages.userId, userId), gt(groupMessages.createdAt, l),
         sql`coalesce(${groupMembers.isMuted}, false) = false`,

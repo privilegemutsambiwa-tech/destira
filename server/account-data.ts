@@ -41,7 +41,7 @@ export const DELETE_ROWS: readonly (readonly [table: string, ...columns: string[
   // Friends
   ["friend_post_reactions", "user_id"], ["friend_post_comments", "author_id"], ["friend_poll_votes", "user_id"],
   ["friend_posts", "author_id"], ["friend_answers", "user_id"], ["friend_pages", "user_id"], ["friend_free", "user_id"],
-  ["friend_waves", "from_id", "to_id"], ["friend_passes", "user_id", "target_id"], ["board_plan_requests", "user_id"],
+  ["friend_waves", "from_id", "to_id"], ["friend_hi", "user_id", "friend_id"], ["chat_prefs", "user_id"], ["friend_passes", "user_id", "target_id"], ["board_plan_requests", "user_id"],
   ["circle_plan_ins", "user_id"], ["circle_invites", "from_id", "to_id"], ["table_picks", "from_id", "to_id"],
   ["table_signups", "user_id"], ["vouches", "from_id", "to_id"], ["wingman_suggestions", "from_id", "to_id", "candidate_id"],
   // Events
@@ -57,7 +57,7 @@ export const DELETE_ROWS: readonly (readonly [table: string, ...columns: string[
   ["referrals", "referrer_user_id", "invited_user_id"], ["referral_codes", "user_id"], ["profile_view_grants", "user_id"],
   ["signup_sources", "user_id"], ["ad_match_keys", "user_id"], ["share_events", "user_id"], ["user_activity_daily", "user_id"],
   ["reminder_dismissals", "user_id"], ["first_day_rewards", "user_id"], ["billing_notices", "user_id"],
-  ["member_email_log", "user_id"], ["member_languages", "user_id"], ["experiment_arms", "user_id"],
+  ["member_email_proofs", "user_id"], ["member_email_log", "user_id"], ["member_languages", "user_id"], ["experiment_arms", "user_id"],
   ["password_reset_tokens", "user_id"], ["account_devices", "user_id"], ["member_sign_ins", "user_id"],
   ["verification_requests", "user_id"], ["photo_hashes", "user_id"], ["risk_flags", "user_id"], ["user_photos", "user_id"],
 ];
@@ -112,6 +112,7 @@ export async function deleteAccountData(userId: string): Promise<{ fileKeys: str
     const paidPlans = sql`(select plan_id from date_vouchers)`;
     await run(sql`delete from dm_reactions where message_id in (select id from direct_messages where match_id in ${myMatches})`);
     await run(sql`delete from direct_messages where match_id in ${myMatches}`);
+    await run(sql`delete from chat_games where match_id in ${myMatches}`);
     await run(sql`delete from video_calls where match_id in ${myMatches}`);
     await run(sql`delete from date_checkins where plan_id in (select id from date_plans where match_id in ${myMatches})`);
     await run(sql`delete from date_safety_checks where plan_id in (select id from date_plans where match_id in ${myMatches})`);
@@ -260,5 +261,9 @@ export async function exportAccountData(userId: string): Promise<Record<string, 
     const rows = await take(table, ...columns);
     if (rows.length) out[table] = rows;
   }
+  // Five questions for two: their own answers, not the friend's.
+  const games = await rowsOf(q, sql`select id, match_id, questions, answers -> ${userId}::text as answers, created_at from chat_games
+    where match_id in (select id from matches where user1_id = ${userId} or user2_id = ${userId}) and answers -> ${userId}::text is not null`);
+  if (games.length) out.chat_games = games;
   return out;
 }

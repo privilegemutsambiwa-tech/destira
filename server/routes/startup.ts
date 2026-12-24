@@ -19,6 +19,8 @@ import { startOfficialStoriesSweep } from "../official-stories";
 import { runNightlyRollup, backfillRecentMetrics } from "../admin/metrics-rollup";
 import { sendDailyDigest, sendWeeklyDigest } from "../email/digest";
 import { ensureSignupTestTables } from "../signup-test";
+import { ensureEmailProofTable } from "../email-proof";
+import { lockTables } from "../lock-tables";
 
 export async function startBackgroundWork() {
   // No guest login: a dating app can't have one shared account that any
@@ -123,6 +125,12 @@ export async function startBackgroundWork() {
   // real traffic behind them for 10s+. Spacing them out gives early
   // requests a clear run at the pool; the jobs themselves don't care when
   // in the first minute they run.
+  // A little after the tables above are made, so it covers them all.
+  setTimeout(() => {
+    lockTables()
+      .then(({ locked }) => locked && console.log(`[lock-tables] closed ${locked} table(s) to Supabase's public address`))
+      .catch((e) => console.error("[lock-tables] couldn't close the tables to Supabase's public address:", e));
+  }, 45_000);
   sweep();
   setInterval(sweep, 10 * 60 * 1000);
   setTimeout(sweepPayments, 5_000);
@@ -149,6 +157,8 @@ export async function startBackgroundWork() {
     .catch((e) => console.error("[date-safety] couldn't create date_safety_checks:", e));
   // A/B test arms (Part H4): the table on first boot.
   ensureExperimentArmsTable().catch((e) => console.error("[first-session] couldn't create experiment_arms:", e));
+  // Before anyone can sign in by email link: it reads this table.
+  ensureEmailProofTable().catch((e) => console.error("[email-proof] couldn't create its table:", e));
   ensureMemberLanguageTable().catch((e) => console.error("[language] couldn't create member_languages:", e));
   ensureConsentTable().catch((e) => console.error("[legal] couldn't create member_consents:", e));
   ensureSignupTestTables().catch((e) => console.error("[signup-test] couldn't create its tables:", e));

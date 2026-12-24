@@ -1,7 +1,7 @@
 import { useLocation } from "wouter";
 import { goBack } from "@/lib/back";
 import { motion, useReducedMotion } from "framer-motion";
-import { ArrowLeft, Ban, CalendarHeart, Flag, HeartOff, Loader2, MoreHorizontal, UserMinus, UserRound, Video } from "lucide-react";
+import { ArrowLeft, Ban, Bell, BellOff, CalendarHeart, Flag, HeartOff, Loader2, MoreHorizontal, UserMinus, UserRound, Video } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { IconButton, VfAvatar } from "@/components/ui-vf";
 import { ease } from "@/lib/motion";
@@ -24,6 +24,8 @@ export function ChatHeader({
   onPlan,
   onReport,
   onConfirm,
+  muted,
+  onMute,
 }: {
   matchId: number;
   backRoute: string;
@@ -41,6 +43,9 @@ export function ChatHeader({
   onPlan: () => void;
   onReport: () => void;
   onConfirm: (what: "block" | "unmatch") => void;
+  /** Only where a chat can be muted: friends'. */
+  muted?: boolean;
+  onMute?: () => void;
 }) {
   const [, setLocation] = useLocation();
   const reduce = useReducedMotion();
@@ -72,7 +77,7 @@ export function ChatHeader({
               />
             )}
           </span>
-          <span className="block vf-label text-vf-faint truncate mt-0.5">{subtitle}</span>
+          <span className={`block truncate mt-0.5 ${isFriends ? "text-[13.5px] text-vf-muted" : "vf-label text-vf-faint"}`}>{subtitle}</span>
         </span>
       </button>
       {!isFriends && <IconButton label={`Plan a date with ${otherFirst}`} onClick={onPlan} disabled={!hasMatch} data-testid="button-lets-meet">
@@ -96,6 +101,11 @@ export function ChatHeader({
           <DropdownMenuItem onSelect={openProfile}>
             <UserRound className="w-4 h-4 mr-2" /> View profile
           </DropdownMenuItem>
+          {onMute && (
+            <DropdownMenuItem onSelect={onMute} data-testid="menu-mute">
+              {muted ? <><Bell className="w-4 h-4 mr-2" /> Unmute</> : <><BellOff className="w-4 h-4 mr-2" /> Mute</>}
+            </DropdownMenuItem>
+          )}
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={onReport} data-testid="menu-report">
             <Flag className="w-4 h-4 mr-2" /> Report {otherFirst}

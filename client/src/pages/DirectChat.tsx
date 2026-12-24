@@ -32,6 +32,9 @@ import { firstReplySeen, markFirstReplySeen, useSuggestions } from "@/components
 import { ChatHeader } from "@/components/direct-chat/chat-header";
 import { MessageRow } from "@/components/direct-chat/message-row";
 import { ReplySuggestions } from "@/components/direct-chat/reply-suggestions";
+import { EmptyStarters, HiStarters, PlusMenu } from "@/components/friends/chat-extras";
+import { MakePlan } from "@/components/friends/make-plan";
+import { markChatRead, useChats, useSetChat, useStartGame } from "@/hooks/use-chats";
 import { ConfirmChatAction, ReportDialog } from "@/components/direct-chat/chat-dialogs";
 
 export default function DirectChat({ params }: { params: { matchId: string } }) {
@@ -116,11 +119,19 @@ export default function DirectChat({ params }: { params: { matchId: string } }) 
   // Opening the thread is what counts as "read".
   useEffect(() => {
     markThreadRead.mutate(matchId);
+    markChatRead(queryClient, `dm-${matchId}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [matchId]);
 
   const match = matches?.find((m: any) => m.id === matchId);
   const isFriends = match?.kind === "friends";
+  const chatKey = `dm-${matchId}`;
+  const muted = !!useChats(isFriends).data?.chats.find((c) => c.key === chatKey)?.muted;
+  const setChat = useSetChat();
+  const startGame = useStartGame(matchId);
+  const [makingPlan, setMakingPlan] = useState(false);
+  // Arrived from "say hi again": a few things to ask, until something's typed.
+  const [sayingHi, setSayingHi] = useState(() => new URLSearchParams(window.location.search).get("hi") === "1");
 
   // Each linker passes its own route as ?from so back returns there.
   const backRoute = useMemo(() => {
@@ -136,6 +147,7 @@ export default function DirectChat({ params }: { params: { matchId: string } }) 
   useEffect(() => {
     return () => {
       queryClient.invalidateQueries({ queryKey: ["/api/chat/threads"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/friends/chats"], exact: true });
     };
   }, [queryClient]);
 
@@ -288,6 +300,7 @@ export default function DirectChat({ params }: { params: { matchId: string } }) 
     const replyToMessageId = replyingTo?.id;
     setInput("");
     setReplyingTo(null);
+    setSayingHi(false);
     suggestions.clear();
     typing.sent();
     haptic.send();
@@ -343,6 +356,7 @@ export default function DirectChat({ params }: { params: { matchId: string } }) 
     });
   };
 
+  const lastGameId = [...list].reverse().find((m) => m.game && !m.unsentAt)?.id;
   const myLastId = [...list].reverse().find((m) => m.senderId === user?.id)?.id;
 
   return (
@@ -355,7 +369,7 @@ export default function DirectChat({ params }: { params: { matchId: string } }) 
         otherName={otherName}
         otherFirst={otherFirst}
         otherPhoto={otherPhoto}
-        subtitle={typing.theyType ? "typing…" : firstReply ? `${otherFirst} replied` : isFriends ? ["Friends", friendMeta].filter(Boolean).join(" · ") : otherMeta || "Matched"}
+        subtitle={typing.theyType ? "typing…" : firstReply ? `${otherFirst} replied` : isFriends ? friendMeta || "Friend" : otherMeta || "Matched"}
         firstReply={firstReply}
         hasMatch={!!match}
         calling={calling}
@@ -363,10 +377,12 @@ export default function DirectChat({ params }: { params: { matchId: string } }) 
         onPlan={() => setPlanning(true)}
         onReport={() => other?.userId && setReportTarget({ userId: other.userId })}
         onConfirm={setConfirm}
+        muted={muted}
+        onMute={isFriends ? () => setChat.mutate({ key: chatKey, muted: !muted }) : undefined}
       />
       {paywall.sheet}
 
-      <SharedLoungeStrip otherUserId={other?.userId} otherName={otherFirst} />
+      {match && !isFriends && <SharedLoungeStrip otherUserId={other?.userId} otherName={otherFirst} />}
 
       <div className="flex-1 overflow-y-auto px-4 pt-4 pb-2" data-testid="messages-container">
         <div className="max-w-[720px] mx-auto flex flex-col">
@@ -381,6 +397,7 @@ export default function DirectChat({ params }: { params: { matchId: string } }) 
                 next={list[i + 1]}
                 myId={user?.id}
                 isMyLast={msg.id === myLastId && !msg.pending}
+                isNewestGame={msg.id === lastGameId}
                 otherLastReadAt={otherLastReadAt}
                 showActions={shownTimeId === msg.id}
                 editingThis={editing?.id === msg.id}
@@ -406,8 +423,9 @@ export default function DirectChat({ params }: { params: { matchId: string } }) 
               </div>
               <p className="vf-h2 text-vf-text">Say hello to {otherFirst}.</p>
               <p className="vf-small text-vf-muted mt-1.5 max-w-[34ch] mx-auto">
-                {(match as any)?.originNote ? `${(match as any).originNote}. ` : isFriends ? "You both waved. " : "You both said yes. "}{isFriends ? "Start with what you have in common." : "Keep the first message short and about them."}
+                {(match as any)?.originNote ? `${(match as any).originNote}. ` : isFriends ? "You both waved." : "You both said yes. "}{!isFriends && "Keep the first message short and about them."}
               </p>
+              {isFriends && <EmptyStarters matchId={matchId} onPick={pickSuggestion} />}
               {!isFriends && !suggestions.options && (
                 <VfButton
                   variant="twin"
@@ -464,6 +482,9 @@ export default function DirectChat({ params }: { params: { matchId: string } }) 
             onPick={pickSuggestion}
           />
 
+          {isFriends && sayingHi && !input && !editing && list.length > 0 && (
+            <HiStarters matchId={matchId} other={otherFirst} onPick={pickSuggestion} onClose={() => setSayingHi(false)} />
+          )}
           {editing && (
             <div className="mb-2 flex items-center gap-2 rounded-[14px] border border-vf-line bg-vf-surface px-3 py-2" data-testid="editing-banner">
               <PencilIcon className="w-3.5 h-3.5 text-vf-ember shrink-0" />
@@ -487,7 +508,12 @@ export default function DirectChat({ params }: { params: { matchId: string } }) 
             className="flex items-end gap-2"
             onSubmit={(e) => { e.preventDefault(); handleSend(); }}
           >
-            {!editing && <PhotoButton matchId={matchId} otherFirst={otherFirst} disabled={!match} />}
+            {!editing && (
+              <PhotoButton matchId={matchId} otherFirst={otherFirst} disabled={!match}
+                trigger={isFriends ? (pick) => (
+                  <PlusMenu onPhoto={pick} onVoice={voice.available ? voice.start : undefined} onPlan={() => setMakingPlan(true)} onGame={() => startGame.mutate()} disabled={startGame.isPending} />
+                ) : undefined} />
+            )}
             {list.length > 0 && !editing && !isFriends && (
               <IconButton
                 label="Help me reply"
@@ -544,6 +570,9 @@ export default function DirectChat({ params }: { params: { matchId: string } }) 
         onSubmit={submitReport}
       />
 
+      {isFriends && other?.userId && (
+        <MakePlan open={makingPlan} onOpenChange={setMakingPlan} start={{ matchId, invite: [{ userId: other.userId, name: otherFirst, photoUrl: otherPhoto }] }} />
+      )}
       <LetsMeetSheet matchId={matchId} otherFirst={otherFirst} open={planning} onOpenChange={setPlanning} />
 
       <ConfirmChatAction

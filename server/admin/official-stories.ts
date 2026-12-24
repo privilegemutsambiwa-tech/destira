@@ -3,6 +3,7 @@
 // an optional button, and either schedule it for a day or leave it evergreen.
 import type { Express } from "express";
 import multer from "multer";
+import crypto from "crypto";
 import path from "path";
 import { desc, eq } from "drizzle-orm";
 import { adminRoute } from "./auth";
@@ -114,7 +115,7 @@ export function registerAdminOfficialStoryRoutes(app: Express) {
     if (typeof fields === "string") return res.status(400).json({ message: fields });
     try {
       const ext = isVideo ? (file.mimetype === "video/webm" ? ".webm" : ".mp4") : file.mimetype === "image/png" ? ".png" : file.mimetype === "image/webp" ? ".webp" : ".jpg";
-      const key = `official-${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`;
+      const key = `official-${Date.now()}-${crypto.randomBytes(12).toString("hex")}${ext}`;
       await putObject(key, file.buffer, file.mimetype);
       const adminUserId = (req as any).admin.userId;
       const [item] = await db

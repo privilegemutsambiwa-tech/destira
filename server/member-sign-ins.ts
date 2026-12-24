@@ -4,12 +4,13 @@
 import type { Request } from "express";
 import { lt } from "drizzle-orm";
 import { db } from "./db";
+import { clientIp } from "./client-ip";
 import { memberSignIns } from "@shared/schema";
 
 const KEEP_DAYS = 90;
 
 export function networkOf(req: Request): string | null {
-  const raw = ((req.headers["x-forwarded-for"] as string) || "").split(",")[0]?.trim() || req.socket?.remoteAddress || "";
+  const raw = clientIp(req);
   const ip = raw.replace(/^::ffff:/, "");
   if (ip === "::1" || ip === "127.0.0.1") return "this computer";
   const v4 = ip.match(/^(\d+)\.(\d+)\.(\d+)\.\d+$/);

@@ -278,7 +278,7 @@ export const directMessages = pgTable("direct_messages", {
   // label ("Photo", "Voice note") so previews and pushes read naturally.
   contentType: text("content_type").notNull().default("text"),
   mediaKey: text("media_key"),
-  mediaMeta: jsonb("media_meta").$type<{ mime?: string; durationMs?: number; viewOnce?: boolean; width?: number; height?: number }>(),
+  mediaMeta: jsonb("media_meta").$type<{ mime?: string; durationMs?: number; viewOnce?: boolean; width?: number; height?: number; /** A plan or game this message is the card for. */ planId?: number; gameId?: number }>(),
   // A view-once photo, opened by the recipient: never served again.
   viewedAt: timestamp("viewed_at"),
   editedAt: timestamp("edited_at"),
@@ -1400,6 +1400,34 @@ export const friendFree = pgTable("friend_free", {
   audience: text("audience").notNull().default("friends"), // friends | everyone
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
+
+// A member's own switches for one chat on Friends (server/friends/chats.ts).
+// chatKey is "dm-<matchId>" or "room-<groupId>"; a room's mute stays on
+// group_members, where the Lounge keeps it too.
+export const chatPrefs = pgTable("chat_prefs", {
+  userId: varchar("user_id").notNull().references(() => users.id),
+  chatKey: text("chat_key").notNull(),
+  muted: boolean("muted").notNull().default(false),
+  archivedAt: timestamp("archived_at"),
+}, (t) => [primaryKey({ columns: [t.userId, t.chatKey] })]);
+
+// "Say hi again": who was suggested to whom, so it's one a week and "not now" sticks.
+export const friendHi = pgTable("friend_hi", {
+  userId: varchar("user_id").notNull().references(() => users.id),
+  friendId: varchar("friend_id").notNull().references(() => users.id),
+  shownAt: timestamp("shown_at").notNull(),
+  dismissedAt: timestamp("dismissed_at"),
+}, (t) => [primaryKey({ columns: [t.userId, t.friendId] })]);
+
+// Five questions for two, in a friends' chat (server/friends/chat-game.ts).
+// answers: { [userId]: number[] }, one choice per question.
+export const chatGames = pgTable("chat_games", {
+  id: serial("id").primaryKey(),
+  matchId: integer("match_id").notNull().references(() => matches.id, { onDelete: "cascade" }),
+  questions: jsonb("questions").$type<{ text: string; choices: string[] }[]>().notNull(),
+  answers: jsonb("answers").$type<Record<string, number[]>>().notNull().default({}),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("chat_games_match_idx").on(t.matchId, t.id)]);
 
 // The Sunday Table (Part O2). One sign-up per member per weekend (the
 // Sunday, YYYY-MM-DD Harare); the Friday run seats them at a table.
@@ -2831,6 +2859,13 @@ export const emailSignInTokens = pgTable("email_sign_in_tokens", {
   expiresAt: timestamp("expires_at").notNull(),
   usedAt: timestamp("used_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+// Members who have shown their email address is theirs (server/email-proof.ts).
+export const memberEmailProofs = pgTable("member_email_proofs", {
+  userId: varchar("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  email: text("email").notNull(),
+  provenAt: timestamp("proven_at").notNull().defaultNow(),
 });
 
 // How many people opened each version of sign-up, per day.

@@ -89,4 +89,10 @@ export function applyTraitSignals(current: BigFiveTraits, signals: unknown): Big
   return changed ? next : null;
 }
 
+/** A profile as other members get it. The personality scores show on it; the
+ *  answers behind them (older profiles kept those in the same place) and what
+ *  the twin was told about its owner don't. */
+export function forOthers<T extends { personalityProfile?: unknown; twinPersona?: unknown }>(profile: T): T {
+  return { ...profile, personalityProfile: coerceTraits(profile.personalityProfile), twinPersona: null };
+}
 export { coerceTraits, TRAIT_KEYS };

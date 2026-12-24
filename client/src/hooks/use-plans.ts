@@ -12,7 +12,7 @@ const onePlan = (id: number) => ["/api/board", "one", id];
 
 /** Everywhere a plan can show: the timeline, its page, the post it came from, Home. */
 function refreshPlans(qc: QueryClient) {
-  for (const key of [PLANS[0], "/api/board", "/api/friends/posts", "/api/friends/today"]) void qc.invalidateQueries({ queryKey: [key] });
+  for (const key of [PLANS[0], "/api/board", "/api/friends/posts", "/api/friends/today", "/api/messages", "/api/friends/chats"]) void qc.invalidateQueries({ queryKey: [key] });
 }
 
 export function usePlans() {
@@ -75,6 +75,7 @@ export interface NewPlan {
   who: BoardWho;
   invite: string[];
   postId?: number;
+  matchId?: number;
 }
 export function useMakePlan() {
   const qc = useQueryClient();

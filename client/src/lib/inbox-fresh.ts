@@ -15,6 +15,7 @@ import { isNativeApp } from "./native";
 
 const INBOX_KEYS: unknown[][] = [
   ["/api/chat/threads"],
+  ["/api/friends/chats"],
   ["/api/lounge/groups"],
   ["/api/activity/new"],
   ["/api/notifications/unread-count"],

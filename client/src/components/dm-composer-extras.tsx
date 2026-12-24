@@ -1,6 +1,6 @@
 // The chat composer's photo and voice-note controls (Part E). Both hand a
 // file to the outbox (lib/outbox.ts), so they work the same offline.
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { EyeOff, ImagePlus, Mic, Send, Trash2 } from "lucide-react";
 import { IconButton, VfButton, VfSheet } from "@/components/ui-vf";
 import { useToast } from "@/hooks/use-toast";
@@ -9,7 +9,7 @@ import { enqueueDirectMedia } from "@/lib/outbox";
 import { VOICE_MAX_MS } from "@shared/dm";
 import { haptic } from "@/lib/haptics";
 
-export function PhotoButton({ matchId, otherFirst, disabled }: { matchId: number; otherFirst: string; disabled?: boolean }) {
+export function PhotoButton({ matchId, otherFirst, disabled, trigger }: { matchId: number; otherFirst: string; disabled?: boolean; /** Something else that opens the picker, in place of the button. */ trigger?: (pick: () => void) => ReactNode }) {
   const input = useRef<HTMLInputElement>(null);
   const [picked, setPicked] = useState<{ blob: Blob; url: string } | null>(null);
   const [viewOnce, setViewOnce] = useState(false);
@@ -46,9 +46,11 @@ export function PhotoButton({ matchId, otherFirst, disabled }: { matchId: number
 
   return (
     <>
-      <IconButton label="Send a photo" onClick={() => input.current?.click()} disabled={disabled} data-testid="button-photo">
-        <ImagePlus className="w-5 h-5" />
-      </IconButton>
+      {trigger ? trigger(() => input.current?.click()) : (
+        <IconButton label="Send a photo" onClick={() => input.current?.click()} disabled={disabled} data-testid="button-photo">
+          <ImagePlus className="w-5 h-5" />
+        </IconButton>
+      )}
       <input
         ref={input}
         type="file"

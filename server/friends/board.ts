@@ -2,7 +2,7 @@
 //   GET    /api/board                         mine, the ones I asked to join, and the week's open plans
 //   GET    /api/board/places?q=               public places a plan can be at
 //   GET    /api/board/:id                     one plan
-//   POST   /api/board                         { title, startsAt, placeId | placeText, seats, who, audience, invite, postId }
+//   POST   /api/board                         { title, startsAt, placeId | placeText, seats, who, audience, invite, postId, matchId }
 //   DELETE /api/board/:id                     the host calls it off
 //   POST   /api/board/:id/in                  join, or ask to
 //   DELETE /api/board/:id/in                  never mind
@@ -26,6 +26,7 @@ import { publicTextProblem } from "@shared/friends-feed";
 import type { PlanState, PostPlan } from "@shared/plans";
 import { storage } from "../storage";
 import { notify } from "../push";
+import { friendChat } from "./chats";
 import { friendPeople, onFriends, viewer, visiblePost, type Viewer } from "./feed";
 
 type Fail = { error: number; message: string };
@@ -211,11 +212,25 @@ export async function plansFromPosts(postIds: number[], v: Viewer): Promise<{ pl
   const seen = await planViews(rows.filter((r) => canSee(r.plan, v, gender, r.status)).map((r) => r.plan), v);
   return {
     taken: new Set(rows.map((r) => r.plan.postId!)),
-    plans: new Map(seen.map((p) => [rows.find((r) => r.plan.id === p.id)!.plan.postId!, {
-      id: p.id, title: p.title, startsAt: p.startsAt, place: p.place.name, left: Math.max(0, p.seats - p.taken), state: planState(p), join: planJoin(p),
-    }])),
+    plans: new Map(seen.map((p) => [rows.find((r) => r.plan.id === p.id)!.plan.postId!, onCard(p)])),
   };
 }
+
+/** Coming plans by id, where this member may see them: the card in a chat. */
+export async function plansByIds(ids: number[], userId: string): Promise<Map<number, PostPlan>> {
+  if (!ids.length) return new Map();
+  const v = await viewer(userId);
+  const rows = await db.select({ plan: boardPlans, status: boardPlanRequests.status }).from(boardPlans)
+    .leftJoin(boardPlanRequests, and(eq(boardPlanRequests.planId, boardPlans.id), eq(boardPlanRequests.userId, userId)))
+    .where(and(inArray(boardPlans.id, ids), upcoming()));
+  const gender = await genderOf(userId);
+  const seen = await planViews(rows.filter((r) => canSee(r.plan, v, gender, r.status)).map((r) => r.plan), v);
+  return new Map(seen.map((p) => [p.id, onCard(p)]));
+}
+/** A plan, small: on a post or in a chat. */
+const onCard = (p: BoardPlanView): PostPlan => ({
+  id: p.id, title: p.title, startsAt: p.startsAt, place: p.place.name, left: Math.max(0, p.seats - p.taken), state: planState(p), join: planJoin(p),
+});
 
 /** Plans this member was at in the past week, with the people who came. */
 export async function pastPlans(v: Viewer, now = new Date()): Promise<BoardPlanView[]> {
@@ -299,6 +314,11 @@ export async function postPlan(userId: string, body: Record<string, unknown>): P
     if (invited.length) await tx.insert(boardPlanRequests).values(invited.map((i) => ({ planId: p.id, userId: i.id, status: "invited" })));
     return p;
   });
+  // Made inside a friend's chat: it shows there too.
+  const chatWith = body.matchId != null && await friendChat(Number(body.matchId), userId);
+  if (chatWith && invited.some((i) => i.id === chatWith.otherId)) {
+    await storage.sendDirectMessage(chatWith.matchId, userId, `${title}, ${when(startsAt)}`, { contentType: "invite", mediaMeta: { planId: plan.id } });
+  }
   const name = await firstName(userId);
   for (const i of invited) void tell(i.id, plan.id, `${name} asked you along: ${title}`, `${when(startsAt)}. Are you in?`);
   if (post && post.authorId !== userId && !invited.some((i) => i.id === post!.authorId) && audience !== "invited") {

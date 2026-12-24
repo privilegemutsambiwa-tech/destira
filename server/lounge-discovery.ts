@@ -12,7 +12,9 @@ import {
   MENTION_NOTIFY_MAX, TRENDING_DAYS, TRENDING_MIN, mentionHandle, mentionedHandles, roomTopics,
   type LoungeDiscover, type LoungeMatchRoom, type LoungeTopic,
 } from "@shared/lounge";
-import { notify } from "./push";
+import { isSmallRoom } from "@shared/chats";
+import { roomLine } from "./friends/chats";
+import { notify, sendCategorizedPush } from "./push";
 
 const firstName = (n: string | null | undefined) => (n || "Someone").trim().split(/\s+/)[0] || "Someone";
 const hiddenRoom = (privacyMode: string | null) => privacyMode === "invite-only" || privacyMode === "private";
@@ -125,12 +127,36 @@ export async function notifyRoomMessage(
   senderId: string,
   msg: { id: number; content: string | null; contentType?: string | null; replyToMessageId?: number | null },
 ): Promise<void> {
+  const told = await tellMentioned(groupId, senderId, msg);
+  await tellSmallRoom(groupId, senderId, msg, told);
+}
+
+/** A circle or a plan is a few friends: its messages reach the phone the way a friend's do. */
+async function tellSmallRoom(groupId: number, senderId: string, msg: { content: string | null; contentType?: string | null }, told: Set<string>): Promise<void> {
+  const [group] = await db.select({ name: groups.name, type: groups.type }).from(groups).where(eq(groups.id, groupId));
+  if (!isSmallRoom(group?.type) || msg.contentType === "system" || msg.contentType === "prompt") return;
+  const [members, blocked] = await Promise.all([
+    db.select({ userId: groupMembers.userId, nickname: groupMembers.nickname, isMuted: groupMembers.isMuted }).from(groupMembers).where(eq(groupMembers.groupId, groupId)),
+    blockedWith(senderId),
+  ]);
+  const who = members.find((m) => m.userId === senderId)?.nickname || "Someone";
+  await Promise.all(members.filter((m) => m.userId !== senderId && !m.isMuted && !told.has(m.userId) && !blocked.has(m.userId)).map((m) =>
+    sendCategorizedPush(m.userId, "messages", {
+      title: `${who} in ${group.name}`, body: roomLine(msg.contentType, msg.content).slice(0, 140), url: `/lounge/group/${groupId}`, tag: `lounge-${groupId}`,
+    }).catch((e) => console.error("[lounge] notify failed:", e))));
+}
+
+async function tellMentioned(
+  groupId: number,
+  senderId: string,
+  msg: { id: number; content: string | null; contentType?: string | null; replyToMessageId?: number | null },
+): Promise<Set<string>> {
   const text = msg.content ?? "";
   const handles = text.includes("@") ? mentionedHandles(text) : new Set<string>();
-  if (!handles.size && !msg.replyToMessageId) return;
+  if (!handles.size && !msg.replyToMessageId) return new Set();
 
   const [group] = await db.select({ name: groups.name }).from(groups).where(eq(groups.id, groupId));
-  if (!group) return;
+  if (!group) return new Set();
   const members = await db.select({ userId: groupMembers.userId, nickname: groupMembers.nickname, isMuted: groupMembers.isMuted })
     .from(groupMembers).where(eq(groupMembers.groupId, groupId));
   const sender = members.find((m) => m.userId === senderId);
@@ -163,6 +189,7 @@ export async function notifyRoomMessage(
       tag: `lounge-${groupId}`,
     }).catch((e) => console.error("[lounge] notify failed:", e)),
   ));
+  return new Set(told.keys());
 }
 
 /** The room-messages index (shared/schema.ts), on databases made before it existed. */

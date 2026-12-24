@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useLayoutEffect, useMemo } from "react";
 import { useLocation } from "wouter";
-import { backTo } from "@/lib/back";
+import { backTo, goBack } from "@/lib/back";
+import { isSmallRoom } from "@shared/chats";
 import { Button } from "@/components/ui/button";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription
@@ -56,6 +57,8 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
   })();
 
   const { data: group, isLoading: groupLoading } = useGroup(groupId);
+  // A circle or a plan: it lives in Chats, not the Lounge.
+  const small = isSmallRoom(group?.type);
   const { data: messages, isLoading: msgsLoading } = useEnrichedGroupMessages(groupId);
   // Screen readers hear new messages from others as they arrive (K6).
   const announcement = useNewMessageAnnouncement(messages as any[] | undefined, {
@@ -490,7 +493,7 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
           borderBottom: `1px solid ${LINE}`,
         }}
       >
-        <IconButton label="Back to the Lounge" onClick={() => backTo("/lounge")} className="-ml-2" data-testid="button-back-lounge">
+        <IconButton label={small ? "Back" : "Back to the Lounge"} onClick={() => (small ? goBack("/friends/chats") : backTo("/lounge"))} className="-ml-2" data-testid="button-back-lounge">
           <ArrowLeft className="w-5 h-5" />
         </IconButton>
         <button

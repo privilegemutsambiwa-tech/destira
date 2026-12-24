@@ -45,7 +45,14 @@ describe("deleting an account", () => {
     eventId = Number(e.id);
     await rows(sql`insert into event_roll_photos (event_id, user_id, url) values (${eventId}, 'ann', '/uploads/roll-1600.webp')`);
     await rows(sql`insert into express_sessions (sid, sess, expire) values ('s1', '{"passport":{"user":{"claims":{"sub":"ann"}}}}', now() + interval '1 day'), ('s2', '{"passport":{"user":{"claims":{"sub":"ben"}}}}', now() + interval '1 day')`);
+    await rows(sql`insert into member_email_proofs (user_id, email) values ('ann', 'ann@example.test')`);
+    await rows(sql`insert into chat_prefs (user_id, chat_key, muted) values ('ann', 'm:1', true)`);
+    await rows(sql`insert into friend_hi (user_id, friend_id, shown_at) values ('ben', 'ann', now())`);
+    await rows(sql`insert into chat_games (match_id, questions, answers) values (1, '[]', '{"ann": [1, 0], "ben": [0, 1]}')`);
     await agreeToLegal("ann");
+    const before = await exportAccountData("ann");
+    expect(before.member_email_proofs).toHaveLength(1);
+    expect((before.chat_games as any[])[0].answers).toEqual([1, 0]);
     ({ fileKeys: files, cancelledEventIds: cancelled } = await deleteAccountData("ann"));
   }, 180_000);
 
@@ -53,7 +60,7 @@ describe("deleting an account", () => {
     for (const [table, ...columns] of DELETE_ROWS) {
       for (const c of columns) expect(await count(table, sql`${sql.identifier(c)} = 'ann'`), `${table}.${c}`).toBe(0);
     }
-    for (const t of ["matches", "date_plans", "direct_messages"]) expect(await count(t, sql`true`), t).toBe(0);
+    for (const t of ["matches", "date_plans", "direct_messages", "chat_games"]) expect(await count(t, sql`true`), t).toBe(0);
     expect(await count("profiles", sql`user_id = 'ann'`)).toBe(0);
   });
 

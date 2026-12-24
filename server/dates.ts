@@ -10,6 +10,7 @@ import { and, asc, desc, eq, gt, inArray, isNull, lt, sql } from "drizzle-orm";
 import { db } from "./db";
 import { storage } from "./storage";
 import * as safety from "./safety";
+import { blockedEitherWay } from "./member-access";
 import * as push from "./push";
 import { harareDay } from "./matching";
 import { dateCheckins, datePlans, directMessages, events, matches, places, profiles, type DirectMessage } from "@shared/schema";
@@ -115,6 +116,7 @@ async function upcomingEvents(limit = 6) {
 async function inMatch(matchId: number, userId: string) {
   const m = await storage.getMatch(matchId);
   if (!m || m.status !== "matched" || (m.user1Id !== userId && m.user2Id !== userId)) return null;
+  if (await blockedEitherWay(m.user1Id, m.user2Id)) return null;
   return { match: m, otherId: m.user1Id === userId ? m.user2Id : m.user1Id };
 }
 

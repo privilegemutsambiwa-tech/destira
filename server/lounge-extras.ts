@@ -90,7 +90,7 @@ export async function loungeRoomRows<T extends { id: number; createdAt: Date | n
     ? await Promise.all([
         db.selectDistinctOn([groupMessages.groupId], {
           groupId: groupMessages.groupId, userId: groupMessages.userId, nickname: groupMessages.nickname,
-          content: groupMessages.content, createdAt: groupMessages.createdAt,
+          content: groupMessages.content, contentType: groupMessages.contentType, createdAt: groupMessages.createdAt,
         })
           .from(groupMessages)
           .innerJoin(groupMembers, visibleToMe)
@@ -151,6 +151,8 @@ export async function loungeRoomRows<T extends { id: number; createdAt: Date | n
       isMuted: m?.isMuted ?? false,
       lastMessage: msg?.content || null,
       lastMessageNickname: (msg && (nick.get(`${g.id}:${msg.userId}`) || msg.nickname)) || null,
+      lastMessageType: msg?.contentType ?? null,
+      lastMessageUserId: msg?.userId ?? null,
       lastMessageAt: msg?.createdAt || g.createdAt,
       unreadCount: m ? unreadBy.get(g.id) ?? 0 : 0,
       mentionsUnread: m ? forMeBy.get(g.id) ?? 0 : 0,

@@ -1,6 +1,8 @@
 // Direct-message extras shared by the server (server/dm-extras.ts) and the
 // chat screen: reactions, edit and unsend, photos and voice notes.
+import type { ChatGameView } from "./chats";
 import type { DatePlanView } from "./date-plan";
+import type { PostPlan } from "./plans";
 
 /** Edit or unsend: only the sender, only this long after sending. */
 export const DM_EDIT_WINDOW_MS = 10 * 60 * 1000;
@@ -18,7 +20,7 @@ export const PHOTO_MAX_BYTES = 8 * 1024 * 1024;
 
 export const DM_TEXT_MAX = 4000;
 
-export type DmContentType = "text" | "photo" | "voice" | "date";
+export type DmContentType = "text" | "photo" | "voice" | "date" | "invite" | "game";
 
 /** What the chat gets for each message (never the stored key or original). */
 export interface DmMessageView {
@@ -41,6 +43,10 @@ export interface DmMessageView {
   reactions: { userId: string; emoji: string }[];
   /** A "Let's meet" card (contentType date). */
   plan: DatePlanView | null;
+  /** A plan they made together (contentType invite); null once it's over or called off. */
+  invite: PostPlan | null;
+  /** Five questions for two (contentType game). */
+  game: ChatGameView | null;
   /** The message this one answers, as a short quote. */
   replyTo: DmReplyQuote | null;
 }

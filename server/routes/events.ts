@@ -7,6 +7,7 @@ import { and } from "drizzle-orm";
 import { updateEventSchema } from "@shared/schema";
 import path from "path";
 import sharp from "sharp";
+import { storePicture } from "../uploads";
 import { putObject, deleteObject, generateFilename, keyFromUploadUrl } from "../storage/objectStorage";
 import * as eventsService from "../events";
 import * as officialEvents from "../official-events";
@@ -644,8 +645,7 @@ export function registerEventsRoutes(app: Express) {
         await putObject(videoFilename, video.buffer, video.mimetype);
         let posterFilename = "";
         if (poster) {
-          posterFilename = generateFilename(poster.originalname);
-          await putObject(posterFilename, poster.buffer, poster.mimetype);
+          posterFilename = (await storePicture(userId, poster.buffer)).filename;
         }
         const updated = await eventsService.setHostVideo(eventId, userId, {
           url: `/uploads/${videoFilename}`,
