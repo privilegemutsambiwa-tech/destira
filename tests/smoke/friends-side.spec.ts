@@ -41,13 +41,28 @@ test("from the question of the day to a chat", async ({ browser, baseURL }) => {
     await page.getByTestId(`same-${her}`).click();
     await expect(page.getByTestId("friend-same-answers")).toBeVisible();
     await page.getByTestId(`button-wave-${her}`).click();
+    await page.getByTestId("input-wave").fill("call me on 0771234567");
+    await page.getByTestId("button-send-wave").click();
+    await expect(page.getByTestId("text-wave-error")).toBeVisible();
+    await page.getByTestId("quick-reply").first().click();
+    const words = await page.getByTestId("input-wave").inputValue();
+    await page.getByTestId("button-send-wave").click();
     await expect(page.getByTestId(`button-wave-${her}`)).toBeDisabled();
 
-    const back = await (await hers.request.post(`/api/friends/wave/${me}`)).json();
-    expect(back.status).toBe("friends");
+    // She reads the words on People, answers, and the chat opens with both.
+    const other = await hers.newPage();
+    await other.goto("/friends/people");
+    await expect(other.getByTestId(`waved-${me}`)).toContainText(words);
+    await other.getByTestId(`waved-${me}`).getByTestId(`button-wave-${me}`).click();
+    await other.getByTestId("input-wave").fill("Ha, let's talk then");
+    await other.getByTestId("button-send-wave").click();
+    await other.getByTestId("button-open-new-chat").click();
+    await expect(other).toHaveURL(/\/chat\/\d+/);
+    await expect(other.getByText(words).last()).toBeVisible();
+    await expect(other.getByText("Ha, let's talk then").last()).toBeVisible();
     await page.reload();
     await page.getByTestId("button-friend-chat").click();
-    await expect(page).toHaveURL(new RegExp(`/chat/${back.matchId}`));
+    await expect(page).toHaveURL(other.url());
   } finally {
     for (const c of [mine, hers]) { await c.request.delete("/api/account", { data: { confirmation: "DELETE" } }).catch(() => {}); await c.close(); }
   }
@@ -151,6 +166,50 @@ test("Friends and Love are separate sides", async ({ browser, baseURL }) => {
     await expect(page.getByTestId("input-search-chats").or(page.getByRole("heading", { name: "Chats" })).first()).toBeVisible();
     await expect(page.locator(`[data-testid="label-friend-${matchId}"]`)).toHaveCount(0);
     await expect(page.locator("main").getByText("Ruva")).toHaveCount(0);
+  } finally {
+    for (const c of [mine, hers]) { await c.request.delete("/api/account", { data: { confirmation: "DELETE" } }).catch(() => {}); await c.close(); }
+  }
+});
+
+test("a Friends page of your own", async ({ browser, baseURL }) => {
+  const mine = await phone(browser, baseURL);
+  const hers = await phone(browser, baseURL);
+  try {
+    const me = await join(mine.request, "Rumbi", "friends");
+    const her = await join(hers.request, "Tsitsi", "friends");
+    const page = await mine.newPage();
+    await page.goto("/friends/u/me");
+    await page.getByTestId("button-edit-friend-page").click();
+    await page.getByTestId("input-friend-line").fill("Always early, never quiet");
+    await page.getByTestId("button-save-friend-page").click();
+    await page.getByTestId("button-add-prompt").click();
+    await page.getByTestId("pick-prompt-ask").click();
+    await page.getByTestId("input-prompt").fill("The time I got lost in Nyanga");
+    await page.getByTestId("button-save-prompt").click();
+    await expect(page.getByTestId("prompt-ask")).toContainText("lost in Nyanga");
+    await page.getByTestId("button-edit-up-for").click();
+    await page.getByTestId("up-for-braai").click();
+    await page.getByTestId("button-save-up-for").click();
+    await expect(page.getByTestId("friend-up-for")).toContainText("A braai");
+    await page.getByTestId("button-preview-page").click();
+    await expect(page.getByTestId("button-edit-friend-page")).toHaveCount(0);
+    await expect(page.getByText("Always early, never quiet")).toBeVisible();
+
+    // Found by what they're up for, and answered from the page itself.
+    const other = await hers.newPage();
+    await other.goto("/friends/people");
+    await other.getByTestId("button-people-filters").click();
+    await other.getByTestId("filter-up-for-braai").click();
+    await other.getByTestId("button-show-people").click();
+    await other.getByTestId(`person-${me}`).getByRole("link").click();
+    await other.getByTestId("prompt-ask").click();
+    await expect(other.getByTestId("wave-about")).toContainText("lost in Nyanga");
+    await other.getByTestId("input-wave").fill("How lost are we talking?");
+    await other.getByTestId("button-send-wave").click();
+    await page.goto("/friends/people");
+    await expect(page.getByTestId(`waved-${her}`)).toContainText("Ask me about: The time I got lost in Nyanga");
+    await page.getByTestId(`button-pass-${her}`).click();
+    await expect(page.getByTestId(`waved-${her}`)).toHaveCount(0);
   } finally {
     for (const c of [mine, hers]) { await c.request.delete("/api/account", { data: { confirmation: "DELETE" } }).catch(() => {}); await c.close(); }
   }

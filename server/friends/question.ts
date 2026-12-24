@@ -3,12 +3,12 @@
 //   GET  /api/friends/question
 //   POST /api/friends/question   { day, choice }   change it until midnight
 import type { Express, Request } from "express";
-import { and, count, desc, eq, notInArray, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, notInArray, sql } from "drizzle-orm";
 import { db } from "../db";
-import { friendAnswers, friendWaves, matches, profiles } from "@shared/schema";
+import { friendAnswers, profiles } from "@shared/schema";
 import { dayBefore, harareDay, questionFor } from "@shared/friend-questions";
 import type { FriendPerson, QuestionView } from "@shared/friends-feed";
-import { areaOf, blockedIds } from "./index";
+import { areaOf, notForMe } from "./index";
 import { FriendsError, friendPeople, friendsMember, friendsRoute, onFriends } from "./feed";
 
 const SAME_SHOWN = 6;
@@ -20,13 +20,7 @@ async function splitOf(day: string): Promise<Map<number, number>> {
 
 /** People who gave the same answer and could become friends: near me first. */
 async function sameAnswer(userId: string, day: string, choice: number, myArea: string | null): Promise<FriendPerson[]> {
-  const [blocked, waved, connected] = await Promise.all([
-    blockedIds(userId),
-    db.select({ id: friendWaves.toId }).from(friendWaves).where(eq(friendWaves.fromId, userId)),
-    db.select({ a: matches.user1Id, b: matches.user2Id }).from(matches)
-      .where(and(eq(matches.status, "matched"), or(eq(matches.user1Id, userId), eq(matches.user2Id, userId)))),
-  ]);
-  const skip = [userId, ...Array.from(blocked), ...waved.map((w) => w.id), ...connected.map((m) => (m.a === userId ? m.b : m.a))];
+  const skip = Array.from(await notForMe(userId));
   const rows = await db.select({ id: friendAnswers.userId, location: profiles.location, locationName: profiles.locationName }).from(friendAnswers)
     .innerJoin(profiles, eq(profiles.userId, friendAnswers.userId))
     .where(and(eq(friendAnswers.day, day), eq(friendAnswers.choice, choice), onFriends, eq(profiles.isPublic, true), notInArray(friendAnswers.userId, skip)))

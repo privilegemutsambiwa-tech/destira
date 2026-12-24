@@ -6,15 +6,16 @@ import { friendsApi, useDeletePost, useForgetPerson } from "@/hooks/use-friends"
 import { POST_REPORT_REASONS, type FriendPerson } from "@shared/friends-feed";
 
 export interface MoreSubject {
-  type: "friend_post" | "friend_comment" | "page";
-  id: number | null;
+  type: "friend_post" | "friend_comment" | "friend_wave" | "friend_page";
+  /** The post, reply or wave; for a page, whose it is. */
+  id: number | string;
   isMine: boolean;
   person: Pick<FriendPerson, "userId" | "name">;
   /** Replies only: take it off the post (it's mine, or it's on my post). */
   onRemove?: () => void;
 }
 
-const NOUN = { friend_post: "post", friend_comment: "reply", page: "person" } as const;
+const NOUN = { friend_post: "post", friend_comment: "reply", friend_wave: "wave", friend_page: "page" } as const;
 
 export function MoreSheet({ open, onOpenChange, subject, onGone }: { open: boolean; onOpenChange: (o: boolean) => void; subject: MoreSubject; onGone?: () => void }) {
   const { toast } = useToast();
@@ -41,7 +42,7 @@ export function MoreSheet({ open, onOpenChange, subject, onGone }: { open: boole
   };
   const report = (r: (typeof POST_REPORT_REASONS)[number]) =>
     act(() => friendsApi("POST", `/api/users/${person.userId}/report`, {
-      category: r.value, reason: `Friends ${NOUN[type]}: ${r.label}`, evidence: subject.id != null ? [{ type, id: subject.id }] : [],
+      category: r.value, reason: `Friends ${NOUN[type]}: ${r.label}`, evidence: [{ type, id: subject.id }],
     }), "Reported. Thank you.", `Our team will look. You won't see ${person.name} any more.`);
   const block = () => act(() => friendsApi("POST", `/api/users/block/${person.userId}`), `${person.name} is blocked`, "You won't see each other. Undo it any time in Settings.");
 
@@ -55,7 +56,7 @@ export function MoreSheet({ open, onOpenChange, subject, onGone }: { open: boole
         <>
           <p className="vf-small text-vf-muted mb-4">Deleting it removes its photos and replies too. It can't be undone.</p>
           <VfButton variant="destructive" fullWidth loading={del.isPending} data-testid="button-delete-post"
-            onClick={() => subject.id != null && del.mutate(subject.id, { onSuccess: () => { change(false); onGone?.(); } })}>
+            onClick={() => del.mutate(Number(subject.id), { onSuccess: () => { change(false); onGone?.(); } })}>
             Delete post
           </VfButton>
         </>
@@ -65,7 +66,7 @@ export function MoreSheet({ open, onOpenChange, subject, onGone }: { open: boole
             <button type="button" className={row} onClick={() => { change(false); onRemove(); }} data-testid="button-remove-reply">Remove from my post</button>
           )}
           <button type="button" className={row} onClick={() => setStep("report")} data-testid="button-report">
-            {type === "page" ? `Report ${person.name}` : `Report this ${NOUN[type]}`}
+            {type === "friend_page" ? `Report ${person.name}` : `Report this ${NOUN[type]}`}
           </button>
           <button type="button" className={row} onClick={() => setStep("block")} data-testid="button-block">Block {person.name}</button>
         </div>

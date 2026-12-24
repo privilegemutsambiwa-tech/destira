@@ -2,8 +2,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { haptic } from "@/lib/haptics";
-import type { FeedPage, FriendCommentView, FriendPageView, FriendPostView, QuestionView, Reaction, Relation } from "@shared/friends-feed";
-import type { FriendCard } from "@shared/friends";
+import type { FeedPage, FriendCommentView, FriendPageView, FriendPostView, PeopleView, QuestionView, Reaction, Relation, WaveAbout } from "@shared/friends-feed";
 
 export async function friendsApi<T = any>(method: string, url: string, data?: unknown): Promise<T> {
   const form = data instanceof FormData;
@@ -60,12 +59,55 @@ export function useFriendPost(id: number) {
   return useQuery<OnePost>({ queryKey: [FEED, "one", id], queryFn: () => friendsApi("GET", `${FEED}/${id}`), staleTime: 0, retry: false });
 }
 
-export function useFriendPage(userId: string) {
-  return useQuery<FriendPageView>({ queryKey: ["/api/friends/pages", userId], queryFn: () => friendsApi("GET", `/api/friends/pages/${userId}`), staleTime: 0, enabled: !!userId, retry: false });
+export function useFriendPage(userId: string, enabled = true) {
+  return useQuery<FriendPageView>({ queryKey: ["/api/friends/pages", userId], queryFn: () => friendsApi("GET", `/api/friends/pages/${userId}`), staleTime: 0, enabled: enabled && !!userId, retry: false });
 }
 
-export function useFriendsDeck() {
-  return useQuery<{ on: boolean; cards: FriendCard[] }>({ queryKey: ["/api/friends/deck"], staleTime: 0 });
+/** Change parts of my own page; anything left out stays as it is. */
+export function useSavePage() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (part: { line?: string; taken?: boolean; prompts?: { key: string; text: string }[]; upFor?: string[]; cover?: File | null }) => {
+      if (part.cover === undefined) return friendsApi<FriendPageView>("PUT", "/api/friends/page", part);
+      if (part.cover === null) return friendsApi<FriendPageView>("DELETE", "/api/friends/page/cover");
+      const form = new FormData();
+      form.append("photo", part.cover);
+      return friendsApi<FriendPageView>("PUT", "/api/friends/page/cover", form);
+    },
+    onSuccess: (next) => {
+      qc.setQueryData(["/api/friends/pages", next.person.userId], next);
+      qc.invalidateQueries({ queryKey: [PEOPLE] });
+    },
+  });
+}
+
+const PEOPLE = "/api/friends/people";
+export interface PeopleFilter { area: string | null; upFor: string | null }
+
+export function usePeople(filter: PeopleFilter) {
+  const q = new URLSearchParams();
+  if (filter.area) q.set("area", filter.area);
+  if (filter.upFor) q.set("upFor", filter.upFor);
+  const qs = q.toString();
+  return useQuery<PeopleView>({ queryKey: [PEOPLE, qs], queryFn: () => friendsApi("GET", qs ? `${PEOPLE}?${qs}` : PEOPLE), staleTime: 0, placeholderData: (prev) => prev });
+}
+
+/** Take someone off People at once, wherever they're showing. */
+function dropPerson(qc: QueryClient, userId: string) {
+  qc.setQueriesData<PeopleView>({ queryKey: [PEOPLE] }, (old) => old && {
+    ...old, rows: old.rows.map((r) => ({ ...r, people: r.people.filter((p) => p.userId !== userId) })).filter((r) => r.people.length),
+  });
+}
+
+/** "Not now" to someone who waved. */
+export function usePass() {
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  return useMutation({
+    mutationFn: (userId: string) => friendsApi("POST", `/api/friends/pass/${userId}`),
+    onSuccess: (_r, userId) => { dropPerson(qc, userId); qc.invalidateQueries({ queryKey: ["/api/activity/new"] }); },
+    onError: (e: Error) => toast({ title: e.message }),
+  });
 }
 
 /** Change (or, with null, drop) posts wherever they're showing: every feed and the open post. */
@@ -157,31 +199,32 @@ export function useForgetPerson() {
   const qc = useQueryClient();
   return (userId: string) => {
     patchPosts(qc, (p) => (p.author.userId === userId ? null : p));
-    for (const key of [FEED, QUESTION[0], "/api/friends/deck", "/api/friends/pages", "/api/board"]) qc.invalidateQueries({ queryKey: [key] });
+    for (const key of [FEED, QUESTION[0], PEOPLE, "/api/friends/pages", "/api/board"]) qc.invalidateQueries({ queryKey: [key] });
   };
 }
 
-/** Wave at someone. Two waves make friends, and then there's a chat. */
+/** Wave at someone, with words or without. Two waves make friends, and then there's a chat. */
 export function useWave() {
   const qc = useQueryClient();
-  const { toast } = useToast();
   return useMutation({
-    mutationFn: (who: { userId: string; name: string }) => friendsApi<{ status: "waved" | "friends"; matchId?: number }>("POST", `/api/friends/wave/${who.userId}`),
-    onSuccess: (out, who) => {
+    mutationFn: ({ userId, body, about }: { userId: string; body?: string; about?: WaveAbout }) =>
+      friendsApi<{ status: "waved" | "friends"; matchId?: number }>("POST", `/api/friends/wave/${userId}`, { body, about: about && { kind: about.kind, id: about.id } }),
+    onSuccess: (out, { userId }) => {
       haptic.tick();
       const relation: Relation = out.status === "friends" ? "friends" : "waved";
-      patchPosts(qc, (p) => (p.author.userId === who.userId ? { ...p, relation } : p));
-      qc.setQueryData<QuestionView>(QUESTION, (q) => (q ? { ...q, same: q.same.filter((s) => s.userId !== who.userId) } : q));
-      qc.invalidateQueries({ queryKey: ["/api/friends/deck"] });
-      qc.invalidateQueries({ queryKey: ["/api/friends/pages"] });
+      patchPosts(qc, (p) => (p.author.userId === userId ? { ...p, relation } : p));
+      qc.setQueryData<FriendPageView>(["/api/friends/pages", userId], (p) => (p ? { ...p, relation, matchId: out.matchId ?? null } : p));
       qc.invalidateQueries({ queryKey: ["/api/activity/new"] });
-      if (out.status === "friends") {
-        qc.invalidateQueries({ queryKey: ["/api/chat/threads"] });
-        toast({ title: `You and ${who.name} are friends`, description: "Your chat is open." });
-      } else {
-        toast({ title: `You waved at ${who.name}`, description: "If they wave back, you can chat." });
-      }
+      if (out.status === "friends") qc.invalidateQueries({ queryKey: ["/api/chat/threads"] });
     },
-    onError: (e: Error) => toast({ title: e.message }),
   });
+}
+
+/** Once the wave sheet has closed: they no longer need suggesting. */
+export function useWaved() {
+  const qc = useQueryClient();
+  return (userId: string) => {
+    dropPerson(qc, userId);
+    qc.setQueryData<QuestionView>(QUESTION, (q) => (q ? { ...q, same: q.same.filter((s) => s.userId !== userId) } : q));
+  };
 }

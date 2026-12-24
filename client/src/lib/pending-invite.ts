@@ -38,6 +38,11 @@ export function stashPendingEvent(eventId: string | number) {
   stashPendingInvite(`event:${eventId}`);
 }
 
+/** And for a Friends page someone shared (`/friends/u/:userId`). */
+export function stashPendingFriend(userId: string) {
+  stashPendingInvite(`friend:${userId}`);
+}
+
 /** Turns a consumed pending-invite value into the route to land on —
  *  every checkpoint that used to hardcode `/join/${pendingInvite}` should
  *  call this instead, so a group token and an `event:<id>` value each land
@@ -45,5 +50,7 @@ export function stashPendingEvent(eventId: string | number) {
 export function resolvePendingInviteRoute(rawValue: string): string {
   const eventMatch = rawValue.match(/^event:(\d+)$/);
   if (eventMatch) return `/events/${eventMatch[1]}`;
+  const friendMatch = rawValue.match(/^friend:([\w-]+)$/);
+  if (friendMatch) return `/friends/u/${friendMatch[1]}`;
   return `/join/${rawValue}`;
 }

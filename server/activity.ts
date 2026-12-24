@@ -52,10 +52,9 @@ export async function waitingFor(userId: string): Promise<Waiting> {
           AND d.created_at > coalesce(CASE WHEN m.user1_id = ${userId} THEN m.user1_last_read_at ELSE m.user2_last_read_at END, 'epoch'::timestamp))`),
     db.execute(sql`
       SELECT 1 FROM ${friendWaves} w JOIN ${profiles} p ON p.user_id = w.from_id
-      WHERE w.to_id = ${userId}
+      WHERE w.to_id = ${userId} AND w.answered_at IS NULL
         AND p.moderation_status = 'active' AND p.is_public AND p.onboarding_completed AND p.looking_for IN ('friends', 'both')
         AND EXISTS (SELECT 1 FROM ${profiles} me WHERE me.user_id = ${userId} AND me.looking_for IN ('friends', 'both'))
-        AND NOT EXISTS (SELECT 1 FROM ${friendWaves} b WHERE b.from_id = ${userId} AND b.to_id = w.from_id)
         AND NOT EXISTS (SELECT 1 FROM ${friendPasses} x WHERE x.user_id = ${userId} AND x.target_id = w.from_id)
         AND NOT EXISTS (SELECT 1 FROM matches m WHERE m.status = 'matched'
           AND ((m.user1_id = ${userId} AND m.user2_id = w.from_id) OR (m.user2_id = ${userId} AND m.user1_id = w.from_id)))

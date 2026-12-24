@@ -20,7 +20,7 @@ import {
   type ReportStatus,
 } from "@shared/admin";
 import { scrubReply } from "../disclosure";
-import { removeReported, reportedContent, unhideReported } from "../friends/feed";
+import { isFriendEvidence, removeReported, reportedContent, unhideReported } from "../friends/feed";
 
 async function subjectDisplay(userId: string) {
   const [p] = await db.select({ displayName: profiles.displayName }).from(profiles).where(eq(profiles.userId, userId));
@@ -136,8 +136,8 @@ export function registerAdminReportRoutes(app: Express) {
             } else if (item.type === "event") {
               const [ev] = await db.select().from(events).where(eq(events.id, Number(item.id)));
               if (ev) content = ev.title;
-            } else if (item.type === "friend_post" || item.type === "friend_comment") {
-              content = await reportedContent(item.type, Number(item.id));
+            } else if (isFriendEvidence(item.type)) {
+              content = await reportedContent(item.type, item.id, r);
             }
           } catch {
             content = null;
@@ -256,9 +256,9 @@ export function registerAdminReportRoutes(app: Express) {
             return res.status(400).json({ message: "That message doesn't belong to this report's subject" });
           }
           await storage.deleteGroupMessage(msgId);
-        } else if (ref!.type === "friend_post" || ref!.type === "friend_comment") {
-          if (!(await removeReported(ref!.type, msgId, r.subjectId))) {
-            return res.status(400).json({ message: "That post is already gone, or isn't this report's subject's" });
+        } else if (isFriendEvidence(ref!.type)) {
+          if (!(await removeReported(ref!.type, String(ref!.id), r))) {
+            return res.status(400).json({ message: "That is already gone, or isn't this report's subject's" });
           }
         } else {
           return res.status(400).json({ message: "Unknown message evidence type" });

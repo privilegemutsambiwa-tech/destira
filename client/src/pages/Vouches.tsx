@@ -1,5 +1,5 @@
 // Vouches (docs/destira-3-upgrade-prompt.md Part O5): read what people who
-// met you wrote and choose up to 3 for your dating profile; vouch for people
+// met you wrote and choose up to 3 to show; vouch for people
 // you've met through a Sunday Table, an event or a circle.
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -70,7 +70,7 @@ function Received({ v, shownCount }: { v: VouchView; shownCount: number }) {
         {v.status !== "shown" && (
           <button onClick={() => set("shown")} disabled={busy || full}
             className="h-9 px-3.5 rounded-full bg-vf-mint text-vf-ink text-[13px] font-medium disabled:opacity-50" data-testid={`vouch-show-${v.id}`}>
-            Show on my profile
+            Show this
           </button>
         )}
         {v.status !== "hidden" && (
@@ -104,7 +104,7 @@ function Writer({ person, metLabel, initial, onDone }: { person: VouchPerson; me
         data-testid="input-vouch"
       />
       <div className="flex items-center justify-between mt-1">
-        <span className="text-[12px] text-vf-faint">{problem ?? `${person.name} chooses whether it shows on their profile.`}</span>
+        <span className="text-[12px] text-vf-faint">{problem ?? `${person.name} chooses whether it shows.`}</span>
         <span className="text-[12px] text-vf-faint tabular-nums">{text.length}/{VOUCH_MAX}</span>
       </div>
       <div className="flex gap-2 mt-3">
@@ -133,11 +133,11 @@ export default function VouchesPage() {
   return (
     <LayoutShell>
       <div className="max-w-[460px] mx-auto pb-10" data-testid="page-vouches">
-        <BackButton fallback="/friends/people" />
+        <BackButton fallback="/friends/u/me" />
         <div className={EYEBROW}>Destira Friends</div>
         <h1 className="font-serif font-normal text-[30px] leading-[1.1] text-vf-text mt-2">Vouches</h1>
         <p className="text-[14px] text-vf-muted mt-2 leading-[1.5]">
-          A few words from someone who has met you. Up to {VOUCHES_SHOWN_MAX} can show on your dating profile, and only the ones you choose.
+          A few words from someone who has met you. You choose which show, up to {VOUCHES_SHOWN_MAX}, on your Friends page and your dating profile.
         </p>
 
         {isLoading || !data ? (
@@ -151,7 +151,7 @@ export default function VouchesPage() {
               </section>
             )}
             <section data-testid="vouches-shown">
-              <div className={`${EYEBROW} mb-2.5`}>On your profile ({shown.length}/{VOUCHES_SHOWN_MAX})</div>
+              <div className={`${EYEBROW} mb-2.5`}>Showing ({shown.length}/{VOUCHES_SHOWN_MAX})</div>
               {shown.length ? (
                 <div className="space-y-2.5">{shown.map((v) => <Received key={v.id} v={v} shownCount={shown.length} />)}</div>
               ) : (

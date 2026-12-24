@@ -9,7 +9,7 @@ import { useProfile, useUpdateProfile } from "@/hooks/use-profiles";
 import { useToast } from "@/hooks/use-toast";
 import { wantsFriends } from "@shared/friends";
 
-function TurnOn({ userId }: { userId: string }) {
+export function TurnOn({ userId }: { userId: string }) {
   const qc = useQueryClient();
   const { toast } = useToast();
   const update = useUpdateProfile();
@@ -37,7 +37,7 @@ function TurnOn({ userId }: { userId: string }) {
   );
 }
 
-export function FriendsShell({ title, hideTitle = false, testId, children }: { title: string; hideTitle?: boolean; testId: string; children: (userId: string) => ReactNode }) {
+export function FriendsShell({ title, hideTitle = false, testId, children }: { /** Left out when the page has its own heading. */ title?: string; hideTitle?: boolean; testId: string; children: (userId: string) => ReactNode }) {
   const { data: profile } = useProfile();
   const on = !!profile && wantsFriends((profile as any).lookingFor);
   return (
@@ -45,7 +45,7 @@ export function FriendsShell({ title, hideTitle = false, testId, children }: { t
       <div className="max-w-[560px] mx-auto pb-6" data-testid={testId}>
         {!profile ? <CardsSkeleton /> : !on ? <TurnOn userId={profile.userId} /> : (
           <>
-            <h1 className={hideTitle ? "sr-only" : "vf-h1 text-vf-text mb-5"}>{title}</h1>
+            {title && <h1 className={hideTitle ? "sr-only" : "vf-h1 text-vf-text mb-5"}>{title}</h1>}
             {children(profile.userId)}
           </>
         )}

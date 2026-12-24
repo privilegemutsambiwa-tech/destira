@@ -32,7 +32,8 @@ import { startMatchStatsSweep } from "./matching";
 import { registerDmExtraRoutes } from "./dm-extras";
 import { registerDateRoutes, startDateSweeps } from "./dates";
 import { registerActivityRoutes } from "./activity";
-import { registerFriendRoutes } from "./friends";
+import { registerFriendPeopleRoutes } from "./friends/people";
+import { registerFriendWaveRoutes } from "./friends/waves";
 import { registerFriendFeedRoutes } from "./friends/feed";
 import { registerFriendQuestionRoutes } from "./friends/question";
 import { registerFriendPageRoutes } from "./friends/pages";
@@ -136,8 +137,9 @@ export async function registerRoutes(
   registerActivityRoutes(app, getUserId);
   startReminderSweeps();
   push.startPushDigests();
-  // Destira Friends: its own deck, waves, friendships (Part O).
-  registerFriendRoutes(app, getUserId);
+  // Destira Friends: people, waves, friendships (Part O).
+  registerFriendPeopleRoutes(app, getUserId);
+  registerFriendWaveRoutes(app, getUserId);
   // The Friends feed, the question of the day and Friends pages.
   registerFriendFeedRoutes(app, getUserId);
   registerFriendQuestionRoutes(app, getUserId);

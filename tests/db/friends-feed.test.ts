@@ -11,7 +11,7 @@ import {
 } from "../../server/friends/feed";
 import { answerToday, todaysQuestion } from "../../server/friends/question";
 import { friendPage, savePage } from "../../server/friends/pages";
-import { wave } from "../../server/friends/index";
+import { wave } from "../../server/friends/waves";
 import { DAY, addMember } from "./fixtures";
 
 const member = (id: string, lookingFor = "both") => addMember(id, { lookingFor, isPublic: true, onboardingCompleted: true, moderationStatus: "active", location: "Harare" });

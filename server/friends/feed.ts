@@ -18,13 +18,13 @@ import sharp from "sharp";
 import { and, asc, count, desc, eq, exists, gt, inArray, isNull, lt, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { db } from "../db";
 import {
-  friendAnswers, friendPollVotes, friendPostComments, friendPostReactions, friendPosts, friendWaves,
+  friendAnswers, friendPollVotes, friendPostComments, friendPages, friendPostReactions, friendPosts, friendWaves,
   matches, profiles, reports, twinNotifications, type FriendPost, type Profile,
 } from "@shared/schema";
 import {
   COMMENT_MAX, FEED_PAGE, POLL_OPTION_MAX, POLL_OPTIONS_MAX, POLL_OPTIONS_MIN, POST_MAX, POST_PHOTOS_MAX, POSTS_PER_DAY, REACTIONS,
-  REPORTS_TO_HIDE, cleanText, isReaction, publicTextProblem,
-  type FeedPage, type FriendCommentView, type FriendPerson, type FriendPostView, type PostPhoto, type Reaction, type Relation,
+  REPORTS_TO_HIDE, cleanText, isReaction, promptLabel, publicTextProblem,
+  type FeedPage, type FriendCommentView, type FriendPerson, type FriendPostView, type PostPhoto, type Reaction,
 } from "@shared/friends-feed";
 import { harareDay } from "@shared/friend-questions";
 import { wantsFriends } from "@shared/friends";
@@ -33,7 +33,7 @@ import { notify } from "../push";
 import * as safety from "../safety";
 import { deleteObject, generateFilename, keyFromUploadUrl, putObject } from "../storage/objectStorage";
 import { upload } from "../routes/shared";
-import { areaOf, blockedIds, firstName } from "./index";
+import { areaOf, blockedIds, firstName, relationsTo } from "./index";
 
 export class FriendsError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -91,6 +91,17 @@ export async function ensureFeedSchema(): Promise<void> {
     taken boolean NOT NULL DEFAULT false,
     updated_at timestamp NOT NULL DEFAULT now()
   )`);
+  await db.execute(sql`ALTER TABLE friend_pages
+    ADD COLUMN IF NOT EXISTS prompts jsonb NOT NULL DEFAULT '[]'::jsonb,
+    ADD COLUMN IF NOT EXISTS up_for jsonb NOT NULL DEFAULT '[]'::jsonb,
+    ADD COLUMN IF NOT EXISTS cover jsonb`);
+  await db.execute(sql`ALTER TABLE friend_waves
+    ADD COLUMN IF NOT EXISTS body text,
+    ADD COLUMN IF NOT EXISTS about jsonb,
+    ADD COLUMN IF NOT EXISTS answered_at timestamp`);
+  // Waves from before answered_at that already made a friendship.
+  await db.execute(sql`UPDATE friend_waves w SET answered_at = now() WHERE w.answered_at IS NULL
+    AND EXISTS (SELECT 1 FROM friend_waves b WHERE b.from_id = w.to_id AND b.to_id = w.from_id)`);
 }
 
 // ── who ────────────────────────────────────────────────────────────────
@@ -139,8 +150,8 @@ const personOr = (m: Map<string, FriendPerson>, id: string): FriendPerson =>
 
 // ── reading ────────────────────────────────────────────────────────────
 
-type Viewer = { id: string; blocked: Set<string>; friends: Set<string> };
-async function viewer(userId: string): Promise<Viewer> {
+export type Viewer = { id: string; blocked: Set<string>; friends: Set<string> };
+export async function viewer(userId: string): Promise<Viewer> {
   const [blocked, friends] = await Promise.all([blockedIds(userId), friendIds(userId)]);
   return { id: userId, blocked, friends };
 }
@@ -167,7 +178,7 @@ async function views(posts: FriendPost[], v: Viewer): Promise<FriendPostView[]> 
   if (!posts.length) return [];
   const ids = posts.map((p) => p.id);
   const authors = Array.from(new Set(posts.map((p) => p.authorId)));
-  const [people, reacts, mine, comments, votes, myVotes, waves] = await Promise.all([
+  const [people, reacts, mine, comments, votes, myVotes, relations] = await Promise.all([
     friendPeople(authors),
     db.select({ postId: friendPostReactions.postId, kind: friendPostReactions.kind, n: count() }).from(friendPostReactions)
       .where(inArray(friendPostReactions.postId, ids)).groupBy(friendPostReactions.postId, friendPostReactions.kind),
@@ -177,13 +188,8 @@ async function views(posts: FriendPost[], v: Viewer): Promise<FriendPostView[]> 
     db.select({ postId: friendPollVotes.postId, choice: friendPollVotes.choice, n: count() }).from(friendPollVotes)
       .where(inArray(friendPollVotes.postId, ids)).groupBy(friendPollVotes.postId, friendPollVotes.choice),
     db.select().from(friendPollVotes).where(and(inArray(friendPollVotes.postId, ids), eq(friendPollVotes.userId, v.id))),
-    db.select({ from: friendWaves.fromId, to: friendWaves.toId }).from(friendWaves).where(or(
-      and(eq(friendWaves.fromId, v.id), inArray(friendWaves.toId, authors)), and(eq(friendWaves.toId, v.id), inArray(friendWaves.fromId, authors)),
-    )),
+    relationsTo(v.id, authors, v.friends),
   ]);
-  const relation = (id: string): Relation =>
-    id === v.id ? "self" : v.friends.has(id) ? "friends"
-      : waves.some((w) => w.to === id) ? "waved" : waves.some((w) => w.from === id) ? "waved_at_you" : "none";
   return posts.map((p) => {
     const isMine = p.authorId === v.id;
     const vote = myVotes.find((x) => x.postId === p.id)?.choice ?? null;
@@ -193,7 +199,7 @@ async function views(posts: FriendPost[], v: Viewer): Promise<FriendPostView[]> 
     return {
       id: p.id,
       author: personOr(people, p.authorId),
-      relation: relation(p.authorId),
+      relation: relations.get(p.authorId) ?? "none",
       body: p.body,
       photos: p.photos ?? [],
       audience: p.audience === "friends" ? "friends" : "everyone",
@@ -227,6 +233,17 @@ export async function feed(userId: string, q: { scope?: "everyone" | "friends"; 
   return { posts: await views(page, v), next: rows.length > FEED_PAGE ? page[page.length - 1].id : null };
 }
 
+/** Photos from someone's posts, and their latest words, as far as this viewer may see. */
+export async function pageHighlights(authorId: string, viewerId: string): Promise<{ photos: (PostPhoto & { postId: number })[]; latestPost: { id: number; text: string } | null }> {
+  const rows = await db.select({ id: friendPosts.id, body: friendPosts.body, photos: friendPosts.photos }).from(friendPosts)
+    .where(and(eq(friendPosts.authorId, authorId), visible(await viewer(viewerId)))).orderBy(desc(friendPosts.id)).limit(100);
+  const words = rows.find((r) => r.body);
+  return {
+    photos: rows.flatMap((r) => (r.photos ?? []).map((p) => ({ ...p, postId: r.id }))).slice(0, 60),
+    latestPost: words ? { id: words.id, text: words.body.replace(/\s+/g, " ").slice(0, 140) } : null,
+  };
+}
+
 /** Has anyone else posted something I'd see since then? (the dot on Friends) */
 export async function newFriendPosts(userId: string, since: Date): Promise<boolean> {
   const me = await storage.getProfile(userId);
@@ -236,7 +253,7 @@ export async function newFriendPosts(userId: string, since: Date): Promise<boole
   return !!hit;
 }
 
-async function visiblePost(postId: number, v: Viewer): Promise<FriendPost> {
+export async function visiblePost(postId: number, v: Viewer): Promise<FriendPost> {
   const [p] = Number.isInteger(postId) ? await db.select().from(friendPosts).where(and(eq(friendPosts.id, postId), visible(v))) : [];
   if (!p) throw new FriendsError(404, "That post isn't here any more.");
   return p;
@@ -280,7 +297,7 @@ function pollFrom(raw: unknown): string[] | null {
 }
 
 /** Money asks are refused and also reach the console's Risk queue. */
-function refuseUnsafe(userId: string, text: string) {
+export function refuseUnsafe(userId: string, text: string) {
   const problem = publicTextProblem(text);
   if (!problem) return;
   safety.scanText({ senderId: userId, text, source: "friends" }).catch(() => {});
@@ -319,7 +336,7 @@ export async function createPost(userId: string, input: NewPost): Promise<Friend
 }
 
 /** Small webp copies only. Re-encoding drops EXIF, and with it any GPS. */
-async function storePhoto(file: { buffer: Buffer; originalname: string }): Promise<PostPhoto> {
+export async function storePhoto(file: { buffer: Buffer; originalname: string }): Promise<PostPhoto> {
   const base = `friends-${generateFilename(file.originalname).replace(/\.[^.]+$/, "")}`;
   const size = async (w: number) => {
     const { data, info } = await sharp(file.buffer).rotate().resize({ width: w, withoutEnlargement: true }).webp({ quality: 74 }).toBuffer({ resolveWithObject: true });
@@ -332,12 +349,13 @@ async function storePhoto(file: { buffer: Buffer; originalname: string }): Promi
 
 const photoKeys = (photos: PostPhoto[] | null) =>
   (photos ?? []).flatMap((p) => [keyFromUploadUrl(p.url), keyFromUploadUrl(p.thumb)]).filter((k): k is string => !!k);
-const dropPhotos = (photos: PostPhoto[] | null) => Promise.allSettled(photoKeys(photos).map((k) => deleteObject(k)));
+export const dropPhotos = (photos: PostPhoto[] | null) => Promise.allSettled(photoKeys(photos).map((k) => deleteObject(k)));
 
-/** Every photo file a member has posted here, for account deletion. */
+/** Every photo file a member has here, posts and cover, for account deletion. */
 export async function friendPhotoKeys(userId: string): Promise<string[]> {
   const rows = await db.select({ photos: friendPosts.photos }).from(friendPosts).where(eq(friendPosts.authorId, userId));
-  return rows.flatMap((r) => photoKeys(r.photos));
+  const [page] = await db.select({ cover: friendPages.cover }).from(friendPages).where(eq(friendPages.userId, userId));
+  return [...rows.flatMap((r) => photoKeys(r.photos)), ...photoKeys(page?.cover ? [page.cover] : null)];
 }
 
 /** The post, its reactions, replies, votes and photos. `authorId` must be the writer. */
@@ -462,21 +480,50 @@ export async function unhideReported(type: string, id: number): Promise<void> {
   if (table && Number.isInteger(id)) await db.update(table).set({ hiddenAt: null }).where(eq(table.id, id));
 }
 
+/** The four kinds of thing on Friends a report can point at. */
+export const FRIEND_EVIDENCE = ["friend_post", "friend_comment", "friend_wave", "friend_page"] as const;
+export const isFriendEvidence = (type: string) => (FRIEND_EVIDENCE as readonly string[]).includes(type);
+type Report = { subjectId: string; reporterId: string };
+
+/** The wave a report cites: only one its subject sent to the person reporting. */
+const citedWave = (id: string, r: Report) => and(eq(friendWaves.id, Number(id)), eq(friendWaves.fromId, r.subjectId), eq(friendWaves.toId, r.reporterId));
+
 /** The words (and photos) a report points at, for the console. */
-export async function reportedContent(type: string, id: number): Promise<string | null> {
+export async function reportedContent(type: string, id: string, r: Report): Promise<string | null> {
+  if (type === "friend_page") {
+    const [p] = await db.select().from(friendPages).where(eq(friendPages.userId, r.subjectId));
+    return p ? [p.line, ...p.prompts.map((x) => `${promptLabel(x.key)}: ${x.text}`), p.cover?.url].filter(Boolean).join("\n") || null : null;
+  }
+  if (!Number.isInteger(Number(id))) return null;
+  if (type === "friend_wave") {
+    const [w] = await db.select({ body: friendWaves.body }).from(friendWaves).where(citedWave(id, r));
+    return w?.body ?? null;
+  }
   if (type === "friend_post") {
-    const [p] = await db.select().from(friendPosts).where(eq(friendPosts.id, id));
+    const [p] = await db.select().from(friendPosts).where(eq(friendPosts.id, Number(id)));
     if (!p) return null;
     return [p.body, p.pollOptions?.length ? `Poll: ${p.pollOptions.join(" / ")}` : "", ...p.photos.map((x) => x.url)].filter(Boolean).join("\n");
   }
-  const [c] = await db.select({ body: friendPostComments.body }).from(friendPostComments).where(eq(friendPostComments.id, id));
+  const [c] = await db.select({ body: friendPostComments.body }).from(friendPostComments).where(eq(friendPostComments.id, Number(id)));
   return c?.body ?? null;
 }
 
 /** The team removes it. False when it isn't that member's. */
-export async function removeReported(type: string, id: number, subjectId: string): Promise<boolean> {
-  if (type === "friend_post") return deletePost(id, subjectId);
-  const gone = await db.delete(friendPostComments).where(and(eq(friendPostComments.id, id), eq(friendPostComments.authorId, subjectId))).returning({ id: friendPostComments.id });
+export async function removeReported(type: string, id: string, r: Report): Promise<boolean> {
+  if (type === "friend_page") {
+    const [before] = await db.select({ cover: friendPages.cover }).from(friendPages).where(eq(friendPages.userId, r.subjectId));
+    if (!before) return false;
+    await db.update(friendPages).set({ line: null, prompts: [], cover: null, updatedAt: new Date() }).where(eq(friendPages.userId, r.subjectId));
+    if (before.cover) void dropPhotos([before.cover]);
+    return true;
+  }
+  if (!Number.isInteger(Number(id))) return false;
+  if (type === "friend_wave") {
+    return (await db.update(friendWaves).set({ body: null }).where(citedWave(id, r)).returning({ id: friendWaves.id })).length > 0;
+  }
+  if (type === "friend_post") return deletePost(Number(id), r.subjectId);
+  const gone = await db.delete(friendPostComments)
+    .where(and(eq(friendPostComments.id, Number(id)), eq(friendPostComments.authorId, r.subjectId))).returning({ id: friendPostComments.id });
   return gone.length > 0;
 }
 
