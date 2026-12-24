@@ -137,11 +137,13 @@ export interface TableView {
   rounds: number;
   players: TablePlayer[];
   startedBy: string;
-  me: { id: string; seated: boolean; full: boolean; answer: any; correct: boolean | null; score: number; wrote: boolean };
+  /** Stopped for now, and by whom. */
+  paused: { by: string } | null;
+  me: { id: string; seated: boolean; full: boolean; answer: any; correct: boolean | null; score: number; wrote: boolean; canRun: boolean; canResume: boolean };
   question: TableQuestion | null;
   result: TableResult | null;
   end: TableEnd | null;
-  /** Said once in the lobby when a game couldn't go ahead. */
+  /** Said in the lobby when a game couldn't go ahead, and when someone ended it. */
   notice: string | null;
   reactions: { key: string; name: string; r: string }[];
 }
@@ -157,6 +159,8 @@ export interface TableCard {
   status: string;
   /** "Rudo won the Quiz with 640." */
   last: string | null;
+  /** The viewer started it, or runs the room. */
+  canEnd: boolean;
 }
 
 export interface DailyBoardRow { id: string; name: string; points: number; place: number }

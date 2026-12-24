@@ -11,6 +11,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
 import { RichCard, CardHeader, StatusPill } from "@/components/group-chat/rich-card";
 import { GAME_ICONS } from "@/components/games/parts";
+import { useEndGame } from "@/components/games/end-game";
 import { useTableCard } from "@/lib/room-games";
 import { gameName } from "@shared/room-games";
 import { EMBER, FAINT, INK, LINE, MUTED, TEXT } from "@/components/group-chat/chat-utils";
@@ -174,6 +175,7 @@ export function PollComposerDialog({ groupId, open, onClose }: { groupId: number
 // how many are in, and once it has closed, how it went.
 export function GameBubble({ messageId, groupId }: { messageId: number; groupId: number }) {
   const { data: card, isLoading } = useTableCard(messageId);
+  const ending = useEndGame(groupId);
   const [, setLocation] = useLocation();
 
   if (isLoading) return <div className="w-[240px] h-[116px]" aria-hidden="true" />;
@@ -189,16 +191,25 @@ export function GameBubble({ messageId, groupId }: { messageId: number; groupId:
       <CardHeader icon={<Icon className="w-4 h-4" style={{ color: EMBER }} />} title={card.open ? gameName(card.kind) : "Games are over"} />
       <p className="text-[13px] leading-[18px]" style={{ color: MUTED }} data-testid="game-bubble-line">{line}</p>
       {card.open && (
-        <Button
-          size="sm"
-          className="w-full btn-press mt-3"
-          style={{ background: EMBER, color: INK, border: "none" }}
-          onClick={() => setLocation(`/lounge/group/${groupId}/games/${card.id}`)}
-          data-testid={`button-open-game-${card.id}`}
-        >
-          Join
-        </Button>
+        <div className="flex gap-2 mt-3" onClick={(e) => e.stopPropagation()}>
+          <Button
+            size="sm"
+            className="flex-1 btn-press"
+            style={{ background: EMBER, color: INK, border: "none" }}
+            onClick={() => setLocation(`/lounge/group/${groupId}/games/${card.id}`)}
+            data-testid={`button-open-game-${card.id}`}
+          >
+            Join
+          </Button>
+          {card.canEnd && (
+            <Button size="sm" variant="outline" className="btn-press" disabled={ending.busy} onClick={() => ending.ask(card.id!, card.playing)} data-testid={`button-end-game-${card.id}`}>
+              End game
+            </Button>
+          )}
+        </div>
       )}
+      {/* A tap in here isn't a tap on the message, which opens its menu. */}
+      <span onClick={(e) => e.stopPropagation()}>{ending.sheet}</span>
     </RichCard>
   );
 }

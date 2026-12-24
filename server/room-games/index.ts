@@ -5,6 +5,7 @@
 //   GET  /api/groups/:id/ask-idea        a Would You Rather to post as a poll
 //   GET  /api/room-games/:id?since=      the table; waits for the next change when nothing's new
 //   POST /api/room-games/:id/start | game { kind } | answer { round, v } | write { statements, lie } | react { r }
+//        | pause | resume | stop, for whoever opened the table and the room's owner and admins
 //   GET  /api/messages/:id/room-game     the chat card
 //
 // Live tables are held in memory (one server process), and written to
@@ -26,7 +27,7 @@ import { hereNow } from "../room-live";
 import { dailyQuizFor, ensureDailyQuizSchema, registerDailyQuizRoutes } from "./daily";
 import { RATHER } from "./content";
 import {
-  TableError, answer, changeGame, hereList, newTable, react, revive, sit, start, tick, view, write, type Table,
+  TableError, answer, changeGame, hereList, mayRun, newTable, pause, react, resume, revive, sit, start, stop, tick, view, write, type Table,
 } from "./engine";
 
 const HOLD_MS = 20_000;
@@ -190,7 +191,7 @@ async function openTableOf(groupId: number): Promise<Table | null> {
 
 // ── members ────────────────────────────────────────────────────────────
 
-type Member = { name: string; hide: string[]; at: number };
+type Member = { name: string; hide: string[]; mod: boolean; at: number };
 const members = new Map<string, Member>();
 const MEMBER_MS = 30_000;
 
@@ -199,7 +200,7 @@ async function memberOf(groupId: number, userId: string): Promise<Member | null>
   const key = `${groupId}:${userId}`;
   const had = members.get(key);
   if (had && Date.now() - had.at < MEMBER_MS) return had;
-  const [m] = await db.select({ nickname: groupMembers.nickname }).from(groupMembers)
+  const [m] = await db.select({ nickname: groupMembers.nickname, role: groupMembers.role }).from(groupMembers)
     .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, userId)));
   if (!m) {
     members.delete(key);
@@ -207,7 +208,7 @@ async function memberOf(groupId: number, userId: string): Promise<Member | null>
   }
   const blocks = await db.select({ a: blockedUsers.blockerId, b: blockedUsers.blockedId }).from(blockedUsers)
     .where(or(eq(blockedUsers.blockerId, userId), eq(blockedUsers.blockedId, userId)));
-  const out = { name: m.nickname || "Someone", hide: blocks.map((r) => (r.a === userId ? r.b : r.a)), at: Date.now() };
+  const out = { name: m.nickname || "Someone", hide: blocks.map((r) => (r.a === userId ? r.b : r.a)), mod: m.role === "owner" || m.role === "admin", at: Date.now() };
   if (members.size > 5_000) members.clear();
   members.set(key, out);
   return out;
@@ -265,10 +266,25 @@ export async function openTable(groupId: number, userId: string, kind: RoomGameK
     return { id: other.id, fresh: false };
   }
   const t = { ...blank, id: row.id };
-  sit(t, { id: userId, name: me.name, hide: me.hide }, now);
+  sit(t, { id: userId, name: me.name, hide: me.hide, mod: me.mod }, now);
   keep(t);
   await save(t);
   return { id: t.id, fresh: true };
+}
+
+/** Ends the game for everyone. Ending one that's already over is fine. */
+export async function stopTable(id: number, userId: string): Promise<void> {
+  const t = await tableById(id);
+  if (!t) return;
+  const me = await memberOf(t.groupId, userId);
+  if (!me) throw new TableError("Join the room first", 403);
+  if (!mayRun(t, userId, me.mod)) throw new TableError("Only whoever started the game can end it.", 403);
+  stop(t, me.name);
+  t.rev += 1;
+  wakeAll(t.id);
+  // Written before it's dropped, so nothing loads it back as open.
+  await save(t);
+  forget(t);
 }
 
 /** Tells the room a game is on: daytime, unmuted members only, once in three hours. */
@@ -301,25 +317,26 @@ export async function callTheRoom(gameId: number, now = new Date()): Promise<num
 
 // ── what the chat and the lists show ───────────────────────────────────
 
-function cardOf(t: Table): TableCard {
+function cardOf(t: Table, canEnd: boolean): TableCard {
   const n = hereList(t, Date.now()).length;
   const status =
     t.phase === "closed" ? "Finished"
+      : t.paused ? "Paused"
       : t.phase === "lobby" ? "Waiting to start"
         : t.phase === "write" ? "Writing"
           : t.phase === "end" ? "Between games"
             : `Question ${t.round + 1} of ${t.rounds.length}`;
-  return { id: t.id, kind: t.kind, open: t.phase !== "closed", playing: n, startedByName: t.startedByName, status, last: t.last };
+  return { id: t.id, kind: t.kind, open: t.phase !== "closed", playing: n, startedByName: t.startedByName, status, last: t.last, canEnd: canEnd && t.phase !== "closed" };
 }
 
-export async function cardForMessage(messageId: number): Promise<TableCard> {
+export async function cardForMessage(messageId: number, viewerId: string): Promise<TableCard> {
   const [row] = await db.select().from(roomGames).where(eq(roomGames.messageId, messageId));
   // Games from before December 2026 have no table.
-  if (!row) return { id: null, kind: null, open: false, playing: 0, startedByName: null, status: "Finished", last: null };
+  if (!row) return { id: null, kind: null, open: false, playing: 0, startedByName: null, status: "Finished", last: null, canEnd: false };
   const t = row.status === "open" ? await tableById(row.id) : null;
-  if (t) return cardOf(t);
+  if (t) return cardOf(t, mayRun(t, viewerId, (await memberOf(t.groupId, viewerId))?.mod ?? false));
   const s = row.state as { last?: string | null; startedByName?: string };
-  return { id: row.id, kind: row.kind as RoomGameKind, open: false, playing: 0, startedByName: s.startedByName ?? null, status: "Finished", last: s.last ?? null };
+  return { id: row.id, kind: row.kind as RoomGameKind, open: false, playing: 0, startedByName: s.startedByName ?? null, status: "Finished", last: s.last ?? null, canEnd: false };
 }
 
 /** Points from the last seven days, for people still in the room. */
@@ -374,10 +391,11 @@ export function registerRoomGameRoutes(app: Express, getUserId: (req: Request) =
     if (!userId) return res.sendStatus(401);
     const groupId = num(req.params.id);
     try {
-      if (!(await memberOf(groupId, userId))) return res.status(403).json({ message: "Join the room first" });
+      const me = await memberOf(groupId, userId);
+      if (!me) return res.status(403).json({ message: "Join the room first" });
       const [t, daily, week, no] = await Promise.all([openTableOf(groupId), dailyQuizFor(userId, groupId), weekBoard(groupId), cantPlay(groupId, userId)]);
       const around = new Set([userId, ...hereNow(groupId), ...(t ? hereList(t, Date.now()).map((s) => s.id) : [])]);
-      const hub: GamesHub = { table: t ? cardOf(t) : null, hereNow: around.size, daily, week, cantPlay: no };
+      const hub: GamesHub = { table: t ? cardOf(t, mayRun(t, userId, me.mod)) : null, hereNow: around.size, daily, week, cantPlay: no };
       res.json(hub);
     } catch (e) {
       fail(res, e, "games page");
@@ -415,7 +433,7 @@ export function registerRoomGameRoutes(app: Express, getUserId: (req: Request) =
     try {
       const access = await requireGroupMessageAccess(num(req.params.messageId), userId);
       if (!access.ok) return res.status(access.status).json(access.body);
-      res.json(await cardForMessage(access.message.id));
+      res.json(await cardForMessage(access.message.id, userId));
     } catch (e) {
       fail(res, e, "chat card");
     }
@@ -427,7 +445,7 @@ export function registerRoomGameRoutes(app: Express, getUserId: (req: Request) =
     if (!t) throw new TableError("This table has closed.", 410);
     const me = await memberOf(t.groupId, userId);
     if (!me) throw new TableError("Join the room first", 403);
-    const s = sit(t, { id: userId, name: me.name, hide: me.hide }, Date.now());
+    const s = sit(t, { id: userId, name: me.name, hide: me.hide, mod: me.mod }, Date.now());
     if (s.changed) changed(t);
     return { t, me, full: !s.seated };
   }
@@ -486,6 +504,14 @@ export function registerRoomGameRoutes(app: Express, getUserId: (req: Request) =
     start(t, Date.now());
     return { big: true, quiet: t.match === before };
   });
+  move("pause", async (t, userId) => {
+    pause(t, userId, Date.now());
+    return { big: true };
+  });
+  move("resume", async (t, userId) => {
+    resume(t, userId, Date.now());
+    return { big: true };
+  });
   move("game", async (t, _u, body) => {
     if (!isRoomGameKind(body.kind)) throw new TableError("Pick a game", 400);
     changeGame(t, body.kind, Date.now());
@@ -505,6 +531,19 @@ export function registerRoomGameRoutes(app: Express, getUserId: (req: Request) =
   move("react", async (t, userId, body) => {
     if (!TABLE_REACTIONS.includes(body.r)) throw new TableError("Pick a reaction", 400);
     return { quiet: !react(t, userId, body.r, Date.now()) };
+  });
+
+  // Its own route: ending a game must work without a seat at it, from the
+  // chat card or when the table is full.
+  app.post("/api/room-games/:id/stop", async (req, res) => {
+    const userId = getUserId(req);
+    if (!userId) return res.sendStatus(401);
+    try {
+      await stopTable(num(req.params.id), userId);
+      res.json({ ok: true });
+    } catch (e) {
+      fail(res, e, "stop");
+    }
   });
 
   // Phones still on the app from before December 2026: nothing live to list,

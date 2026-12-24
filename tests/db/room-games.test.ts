@@ -4,7 +4,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "../../server/db";
 import { storage } from "../../server/storage";
 import { answer, sit, start } from "../../server/room-games/engine";
-import { askIdea, callTheRoom, cardForMessage, ensureRoomGamesSchema, forgetTables, openTable, sweepTables, tableInMemory, weekBoard } from "../../server/room-games";
+import { askIdea, callTheRoom, cardForMessage, ensureRoomGamesSchema, forgetTables, openTable, stopTable, sweepTables, tableInMemory, weekBoard } from "../../server/room-games";
 import { answerDaily, dailyQuizFor, nextDaily, questionsFor } from "../../server/room-games/daily";
 import { groupMembers, groupMessages, roomGames, roomGameScores, twinNotifications } from "@shared/schema";
 import { addMember, DAY } from "./fixtures";
@@ -71,15 +71,33 @@ describe("one table per room", () => {
     const g = await room(["rc-a"]);
     const { id } = await openTable(g, "rc-a", "quiz");
     const [row] = await db.select().from(roomGames).where(eq(roomGames.id, id));
-    expect(await cardForMessage(row.messageId!)).toMatchObject({ id, open: true, playing: 1, status: "Waiting to start" });
+    expect(await cardForMessage(row.messageId!, "rc-a")).toMatchObject({ id, open: true, playing: 1, status: "Waiting to start" });
     forgetTables();
     await db.update(roomGames).set({ state: { ...(row.state as object), last: "rc-a won Quiz with 300" }, updatedAt: new Date(Date.now() - 3600e3) }).where(eq(roomGames.id, id));
     await sweepTables();
-    expect(await cardForMessage(row.messageId!)).toMatchObject({ open: false, last: "rc-a won Quiz with 300" });
+    expect(await cardForMessage(row.messageId!, "rc-a")).toMatchObject({ open: false, last: "rc-a won Quiz with 300" });
     // The next game is a new table with a new card.
     expect(await openTable(g, "rc-a", "quiz")).toMatchObject({ fresh: true });
     // A game from before tables existed.
-    expect(await cardForMessage(987654)).toMatchObject({ id: null, open: false });
+    expect(await cardForMessage(987654, "rc-a")).toMatchObject({ id: null, open: false });
+  });
+
+  it("can be ended by whoever started it or a room admin, seated or not, and nobody else", async () => {
+    const g = await room(["rs-a", "rs-b", "rs-c"]);
+    await db.update(groupMembers).set({ role: "admin" }).where(and(eq(groupMembers.groupId, g), eq(groupMembers.userId, "rs-c")));
+    const { id } = await openTable(g, "rs-b", "quiz");
+    const [row] = await db.select().from(roomGames).where(eq(roomGames.id, id));
+    expect((await cardForMessage(row.messageId!, "rs-b")).canEnd).toBe(true);
+    expect((await cardForMessage(row.messageId!, "rs-a")).canEnd).toBe(false);
+    await expect(stopTable(id, "rs-a")).rejects.toThrow(/Only whoever started/);
+    await stopTable(id, "rs-b");
+    expect(await tableInMemory(id)).toBeNull();
+    expect(await cardForMessage(row.messageId!, "rs-b")).toMatchObject({ open: false, canEnd: false, last: "rs-b ended the game" });
+    await stopTable(id, "rs-b"); // pressed twice
+    const again = await openTable(g, "rs-a", "quiz");
+    expect(again.fresh).toBe(true);
+    await stopTable(again.id, "rs-c");
+    expect(await tableInMemory(again.id)).toBeNull();
   });
 
   it("tells the room once, in the daytime, and never the muted", async () => {

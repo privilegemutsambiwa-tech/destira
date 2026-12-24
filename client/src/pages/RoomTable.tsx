@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { backTo } from "@/lib/back";
-import { WifiOff } from "lucide-react";
+import { Pause, WifiOff } from "lucide-react";
+import { useEndGame } from "@/components/games/end-game";
 import { Board, GameFrame, GameList, Players } from "@/components/games/parts";
 import { CountIn, QuestionView, WriteThree } from "@/components/games/table-play";
-import { VfAvatar, VfButton, VfSheet, VfSkeleton } from "@/components/ui-vf";
+import { IconButton, VfAvatar, VfButton, VfSheet, VfSkeleton } from "@/components/ui-vf";
 import { useGroup } from "@/hooks/use-interactions";
 import { useToast } from "@/hooks/use-toast";
 import { LiveRegion } from "@/lib/a11y";
@@ -21,8 +22,9 @@ export default function RoomTable({ params }: { params?: { groupId?: string; gam
   const { data: group } = useGroup(groupId);
   const { table: t, offset, offline, gone, move } = useLiveTable(Number(params?.gameId));
   const [choosing, setChoosing] = useState(false);
-  const [busy, setBusy] = useState<"start" | RoomGameKind | null>(null);
+  const [busy, setBusy] = useState<"start" | "pause" | RoomGameKind | null>(null);
   const room = `/lounge/group/${groupId}`;
+  const ending = useEndGame(groupId, () => backTo(room));
 
   useEffect(() => {
     if (gone === "notMember") setLocation(room, { replace: true });
@@ -39,6 +41,11 @@ export default function RoomTable({ params }: { params?: { groupId?: string; gam
     setBusy("start");
     try { await move("start"); } catch (e) { onError(e); } finally { setBusy(null); }
   };
+  const hold = async (path: "pause" | "resume") => {
+    haptic.tick();
+    setBusy("pause");
+    try { await move(path); } catch (e) { onError(e); } finally { setBusy(null); }
+  };
   const change = async (kind: RoomGameKind) => {
     setBusy(kind);
     try {
@@ -54,8 +61,8 @@ export default function RoomTable({ params }: { params?: { groupId?: string; gam
     return (
       <GameFrame back={back} backLabel="Back to the chat" eyebrow={group?.name || "Room"} title="Games" testId="table-closed">
         <div className="flex-1 flex flex-col justify-center items-center text-center pb-24">
-          <h2 className="vf-h2">This table has closed</h2>
-          <p className="mt-2 text-[16px] text-vf-muted">Everyone left. Start a new one whenever you like.</p>
+          <h2 className="vf-h2">{t?.notice && t.phase === "closed" ? t.notice : "This game is over"}</h2>
+          <p className="mt-2 text-[16px] text-vf-muted">Start a new one whenever you like.</p>
           <VfButton className="mt-6" onClick={() => setLocation(`${room}/games`, { replace: true })} data-testid="button-new-table">See the games</VfButton>
         </div>
       </GameFrame>
@@ -75,7 +82,11 @@ export default function RoomTable({ params }: { params?: { groupId?: string; gam
   const here = t.players.filter((p) => p.here).length;
   const need = Math.max(0, info.minPlayers - here);
   const asking = t.phase === "ask" || t.phase === "show";
-  const footer = waiting ? (
+  const footer = t.paused ? (
+    t.me.canResume
+      ? <VfButton size="lg" fullWidth onClick={() => void hold("resume")} loading={busy === "pause"} data-testid="button-resume">Carry on</VfButton>
+      : undefined
+  ) : waiting ? (
     <div>
       <Reactions t={t} move={move} />
       <VfButton size="lg" fullWidth onClick={start} disabled={need > 0 || !t.me.seated} loading={busy === "start"} data-testid="button-start">
@@ -91,9 +102,16 @@ export default function RoomTable({ params }: { params?: { groupId?: string; gam
     <GameFrame
       back={back}
       backLabel="Back to the chat"
-      eyebrow={group?.name || "Room"}
+      eyebrow={asking ? <span className="tabular-nums" data-testid="progress">Question {t.round + 1} of {t.rounds}</span> : group?.name || "Room"}
       title={info.name}
-      right={asking && <span className="pr-2 text-[15px] tabular-nums text-vf-muted shrink-0" data-testid="progress"><span className="sr-only">Question </span>{t.round + 1} of {t.rounds}</span>}
+      right={t.me.canRun && (
+        <div className="flex items-center gap-1 shrink-0">
+          {!waiting && !t.paused && (
+            <IconButton label="Pause the game" onClick={() => void hold("pause")} disabled={busy === "pause"} data-testid="button-pause"><Pause className="w-5 h-5" /></IconButton>
+          )}
+          <VfButton size="sm" variant="secondary" className="h-11" onClick={() => ending.ask(t.id, t.players.filter((p) => p.here && p.id !== t.me.id).length)} loading={ending.busy} data-testid="button-end">End</VfButton>
+        </div>
+      )}
       footer={footer}
       testId="room-table"
     >
@@ -101,13 +119,25 @@ export default function RoomTable({ params }: { params?: { groupId?: string; gam
       {offline && <Offline />}
       {!t.me.seated && <p className="mt-3 text-[14px] text-vf-muted" data-testid="table-full">The table is full. You're watching until a seat frees up.</p>}
       {t.phase !== "end" && t.phase !== "lobby" && <Players players={t.players} me={t.me.id} scored={info.scored} asking={t.phase === "ask" || t.phase === "write"} />}
+      {ending.sheet}
+      {t.paused && (
+        <div className="flex-1 flex flex-col justify-center pb-24" role="status" data-testid="paused">
+          <h2 className="vf-h1">Paused</h2>
+          <p className="mt-2 text-[16px] leading-6 text-vf-muted">
+            {t.me.canResume ? "Everyone keeps their place and their score." : `${t.paused.by} paused the game. It carries on from here when they're ready.`}
+          </p>
+        </div>
+      )}
       {t.phase === "lobby" && <Lobby t={t} />}
-      {t.phase === "write" && <WriteThree t={t} offset={offset} move={move} onError={onError} />}
-      {t.phase === "count" && <CountIn t={t} offset={offset} />}
-      {asking && t.question && <QuestionView key={t.round} t={t} offset={offset} move={move} onError={onError} />}
+      {/* Out of sight while paused, not gone: nobody loses what they were typing. */}
+      <div className={t.paused ? "hidden" : "contents"}>
+        {t.phase === "write" && <WriteThree t={t} offset={offset} move={move} onError={onError} />}
+        {t.phase === "count" && <CountIn t={t} offset={offset} />}
+        {asking && t.question && <QuestionView key={t.round} t={t} offset={offset} move={move} onError={onError} />}
+      </div>
       {t.phase === "end" && <TheEnd t={t} onMeet={(id) => setLocation(`${room}?member=${encodeURIComponent(id)}`)} />}
       <VfSheet open={choosing} onOpenChange={setChoosing} title="Pick a game" description="Everyone at the table moves with you." data-testid="sheet-pick-game">
-        <GameList onPick={change} current={t.kind} busy={busy === "start" ? null : busy} />
+        <GameList onPick={change} current={t.kind} busy={busy === "start" || busy === "pause" ? null : busy} />
       </VfSheet>
     </GameFrame>
   );
@@ -236,6 +266,7 @@ const ask = (q: TableQuestion): string => {
 };
 /** What a screen reader hears as the game moves on. */
 function speak(t: TableView): string {
+  if (t.paused) return "The game is paused.";
   if (t.phase === "count") return `${gameName(t.kind)} is starting.`;
   if (t.phase === "ask" && t.question) return `Question ${t.round + 1} of ${t.rounds}. ${ask(t.question)}`;
   if (t.phase === "end") return "The game is over.";

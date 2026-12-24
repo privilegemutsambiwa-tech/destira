@@ -30,6 +30,8 @@ export interface Seat {
   seen: number;
   /** People they've blocked, or who blocked them: never suggested to them. */
   hide: string[];
+  /** Runs the room (owner or admin): may pause or end a game they didn't start. */
+  mod?: boolean;
 }
 /** `ok` is set where the server judged the answer; `gain` is what it earned. */
 export interface Answer { v: any; ms: number; ok?: boolean; gain?: number }
@@ -58,6 +60,8 @@ export interface Table {
   end: { ranking: TableEnd["ranking"] } | null;
   last: string | null;
   notice: string | null;
+  /** Stopped for now. `left`: what was on the clock. Absent on tables saved before pausing existed. */
+  paused?: { by: string; at: number; left: number } | null;
   startedBy: string;
   startedByName: string;
   activeAt: number;
@@ -73,6 +77,7 @@ export const GRACE_MS = 700;
 const LAG_MS = 400;
 export const IDLE_CLOSE_MS = 10 * 60_000;
 const REACTION_MS = 4_000;
+const RESUME_MS = 3_000;
 /** A game left this long ago isn't picked up again after a restart. */
 const STALE_MS = 3 * 60_000;
 
@@ -101,7 +106,7 @@ export const hereList = (t: Table, now: number) => Object.values(t.seats).filter
 const playing = (t: Table) => t.phase === "write" || t.phase === "count" || t.phase === "ask" || t.phase === "show";
 
 /** Takes a seat, or keeps one warm. Returns false when the table is full. */
-export function sit(t: Table, who: { id: string; name: string; hide?: string[] }, now: number): { seated: boolean; changed: boolean } {
+export function sit(t: Table, who: { id: string; name: string; hide?: string[]; mod?: boolean }, now: number): { seated: boolean; changed: boolean } {
   const s = t.seats[who.id];
   t.activeAt = now;
   if (s) {
@@ -109,6 +114,7 @@ export function sit(t: Table, who: { id: string; name: string; hide?: string[] }
     s.seen = now;
     s.name = who.name;
     if (who.hide) s.hide = who.hide;
+    if (who.mod !== undefined) s.mod = who.mod;
     return { seated: true, changed: back };
   }
   // Someone who left before the game got going doesn't hold a seat.
@@ -117,7 +123,7 @@ export function sit(t: Table, who: { id: string; name: string; hide?: string[] }
     if (!gone) return { seated: false, changed: false };
     delete t.seats[gone.id];
   }
-  t.seats[who.id] = { id: who.id, name: who.name, score: 0, seen: now, hide: who.hide ?? [] };
+  t.seats[who.id] = { id: who.id, name: who.name, score: 0, seen: now, hide: who.hide ?? [], mod: who.mod };
   return { seated: true, changed: true };
 }
 
@@ -207,7 +213,43 @@ export function start(t: Table, now: number, rng: Rng = Math.random) {
   setPhase(t, "count", now, again ? REMATCH_COUNT_MS : COUNT_MS);
 }
 
+/** Whoever opened the table, and the room's owner and admins. */
+export const mayRun = (t: Table, userId: string, mod?: boolean) => t.startedBy === userId || !!(mod ?? t.seats[userId]?.mod);
+/** If whoever could carry on has gone, anyone still here may, so nobody is left stuck. */
+export const mayResume = (t: Table, userId: string, now: number) =>
+  !!t.paused && !!t.seats[userId] && (mayRun(t, userId) || !hereList(t, now).some((s) => mayRun(t, s.id)));
+
+export function pause(t: Table, userId: string, now: number) {
+  if (!mayRun(t, userId)) throw new TableError("Only whoever started the game can pause it.", 403);
+  if (t.paused) return;
+  if (!playing(t) || t.endsAt == null) throw new TableError("There's no game to pause.");
+  t.paused = { by: t.seats[userId]?.name ?? t.startedByName, at: now, left: Math.max(0, t.endsAt - now) };
+  t.endsAt = null;
+  t.activeAt = now;
+}
+
+/** The clock picks up where it was, with a moment to find your place again. */
+export function resume(t: Table, userId: string, now: number) {
+  if (!t.paused) return;
+  if (!mayResume(t, userId, now)) throw new TableError("Only whoever started the game can carry on.", 403);
+  const { at, left } = t.paused;
+  t.startsAt = now - (at - t.startsAt);
+  t.endsAt = now + Math.max(RESUME_MS, left);
+  t.paused = null;
+  t.activeAt = now;
+}
+
+/** Ends it for everyone and closes the table. */
+export function stop(t: Table, by: string) {
+  t.phase = "closed";
+  t.endsAt = null;
+  t.paused = null;
+  t.notice = `${by} ended the game.`;
+  t.last ??= `${by} ended the game`;
+}
+
 export function write(t: Table, userId: string, statements: unknown, lie: unknown, now: number) {
+  if (t.paused) throw new TableError("The game is paused.");
   if (t.phase !== "write") throw new TableError("Time's up for writing.");
   if (!t.seats[userId]) throw new TableError("Take a seat first.");
   const list = Array.isArray(statements) ? statements.map((s) => (typeof s === "string" ? s.replace(/\s+/g, " ").trim().slice(0, STATEMENT_MAX) : "")) : [];
@@ -279,6 +321,7 @@ const speed = (ms: number, total: number) => Math.round(SPEED_POINTS * (1 - Math
 
 /** Records an answer. Emoji Guess: says whether it was right; wrong tries are free. */
 export function answer(t: Table, userId: string, round: unknown, v: unknown, now: number): { correct: boolean | null } {
+  if (t.paused) throw new TableError("The game is paused.");
   const r = t.rounds[t.round];
   if (t.phase !== "ask" || !r || round !== t.round || (t.endsAt != null && now > t.endsAt + GRACE_MS)) throw new TableError("Time's up on that one.");
   const seat = t.seats[userId];
@@ -397,6 +440,13 @@ export function tick(t: Table, now: number, rng: Rng = Math.random): "moved" | "
   if (t.phase === "closed") return null;
   const here = hereList(t, now);
   if (here.length) t.activeAt = now;
+  if (t.paused) {
+    // Paused and forgotten: it closes like any other empty table.
+    if (now - t.activeAt <= IDLE_CLOSE_MS) return null;
+    t.phase = "closed";
+    t.paused = null;
+    return "closed";
+  }
   const due = t.endsAt != null && now >= t.endsAt;
   switch (t.phase) {
     case "lobby":
@@ -452,7 +502,7 @@ export function tick(t: Table, now: number, rng: Rng = Math.random): "moved" | "
 export function revive(t: Table, now: number) {
   // Everyone had gone long before: a fresh start, not the rest of an old game.
   if (playing(t) && now - t.activeAt > STALE_MS) {
-    Object.assign(t, { rounds: [], answers: {}, result: null });
+    Object.assign(t, { rounds: [], answers: {}, result: null, paused: null });
     setPhase(t, "lobby", now, null);
     return;
   }
@@ -518,9 +568,10 @@ export function view(t: Table, me: string, now: number, token: string, full = fa
       done: t.phase === "write" ? !!t.written[s.id] : t.phase === "ask" ? !!t.answers[s.id] : false,
     })),
     startedBy: t.startedByName,
+    paused: t.paused ? { by: t.paused.by } : null,
     me: {
       id: me, seated: !!seat, full, answer: mine?.v ?? null, correct: mine?.ok ?? null, score: seat?.score ?? 0,
-      wrote: !!t.written[me],
+      wrote: !!t.written[me], canRun: mayRun(t, me), canResume: mayResume(t, me, now),
     },
     question: asking ? questionFor(t) : null,
     result: t.phase === "show" ? t.result : null,
