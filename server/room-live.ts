@@ -48,6 +48,11 @@ export function heartbeat(groupId: number, userId: string, name: string, typing:
   return { here, typing: typingNames.slice(0, 5) };
 }
 
+/** Who's in the room's chat right now. */
+export function hereNow(groupId: number, now = Date.now()): string[] {
+  return Array.from(presence.get(groupId)?.entries() ?? []).filter(([, s]) => now - s.at <= PRESENCE_HERE_MS).map(([id]) => id);
+}
+
 /** Someone left the room (or the app): they stop counting at once. */
 export function leave(groupId: number, userId: string) {
   presence.get(groupId)?.delete(userId);

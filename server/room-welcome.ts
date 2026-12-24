@@ -6,14 +6,35 @@
 import { and, desc, eq, gte, inArray, notInArray, sql } from "drizzle-orm";
 import { db } from "./db";
 import { groupMembers, groupMessages, groups } from "@shared/schema";
-import { ICEBREAKER_BANK } from "./group-game-content";
 import {
   ROOM_STARTERS, STARTER_GAP_HOURS, STARTER_MIN_MEMBERS, STARTER_QUIET_HOURS,
 } from "@shared/lounge";
 import { DESTIRA_SYSTEM_USER_ID, ensureDestiraSystemUser } from "./official-events";
 
 const HOUR = 3600e3;
-const STARTERS = [...ROOM_STARTERS, ...ICEBREAKER_BANK];
+const ICEBREAKERS: string[] = [
+  "What's a weird food combo you swear by?",
+  "What's the last show you binge-watched?",
+  "What's your go-to karaoke song?",
+  "What's a skill you wish you had?",
+  "What's the best meal you've had this year?",
+  "What's a hot take you stand by?",
+  "What's your comfort movie?",
+  "What's the most spontaneous thing you've done?",
+  "What's a place you want to visit before you're 40?",
+  "What song instantly puts you in a good mood?",
+  "What's your love language, honestly?",
+  "What's a small thing that makes your day better?",
+  "What's the last thing you laughed really hard at?",
+  "What's a food you refuse to eat?",
+  "If you could have dinner with anyone, who would it be?",
+  "What's your ideal Sunday?",
+  "What app do you spend the most time on?",
+  "What's a childhood memory that still makes you smile?",
+  "What's your go-to order at a restaurant you've never been to?",
+  "What's one thing on your bucket list?",
+];
+const STARTERS = [...ROOM_STARTERS, ...ICEBREAKERS];
 
 /** A line in the chat saying someone joined. Never fails the join. */
 export async function announceJoin(groupId: number, userId: string, nickname: string | null | undefined): Promise<void> {

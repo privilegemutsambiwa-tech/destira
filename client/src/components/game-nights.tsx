@@ -4,10 +4,10 @@
 import { useState } from "react";
 import { useLocation } from "wouter";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarClock, Check, Loader2, Users } from "lucide-react";
+import { CalendarClock, Check, Loader2 } from "lucide-react";
 import { VfButton, VfSheet } from "@/components/ui-vf";
 import { useToast } from "@/hooks/use-toast";
-import { STAGE, instantSetup, themeFor } from "@/components/games/game-theme";
+import { gameName } from "@shared/room-games";
 import { GAME_NIGHT_NOTE_MAX, type GameNightView, type GameNightsForRoom } from "@shared/lounge";
 
 const key = (groupId: number) => [`/api/groups/${groupId}/game-nights`];
@@ -40,7 +40,7 @@ function useRsvp(groupId: number) {
     try {
       await call(`/api/game-nights/${n.id}/rsvp`, "POST", { going });
       await qc.invalidateQueries({ queryKey: key(groupId) });
-      if (going) toast({ title: `You're in. We'll remind you before ${themeFor(n.kind).name}.` });
+      if (going) toast({ title: `You're in. We'll remind you before ${gameName(n.kind)}.` });
     } catch (e: any) {
       toast({ title: e.message, variant: "destructive" });
     } finally {
@@ -57,7 +57,6 @@ export function GameNightBanner({ groupId, liveGameShown }: { groupId: number; l
   const { rsvp, busy } = useRsvp(groupId);
   const n = data?.nights[0];
   if (!n) return null;
-  const t = themeFor(n.kind);
   if (n.status === "started" && n.gameId) {
     if (liveGameShown) return null; // the live-game banner already says it
     return (
@@ -66,8 +65,8 @@ export function GameNightBanner({ groupId, liveGameShown }: { groupId: number; l
         className="vf-press flex items-center gap-3 px-4 py-2.5 text-left border-b border-vf-ember/25 bg-vf-ember/[0.08]"
         data-testid="banner-game-night-on"
       >
-        <span className="text-[18px]" aria-hidden="true">{t.glyph}</span>
-        <span className="flex-1 min-w-0 text-[14px] text-vf-text truncate">Game night is on: {t.name}</span>
+        <CalendarClock className="w-[18px] h-[18px] shrink-0 text-vf-muted" aria-hidden="true" />
+        <span className="flex-1 min-w-0 text-[14px] text-vf-text truncate">Game night is on: {gameName(n.kind)}</span>
         <span className="text-[14px] font-semibold text-vf-ember shrink-0">Play</span>
       </button>
     );
@@ -75,9 +74,9 @@ export function GameNightBanner({ groupId, liveGameShown }: { groupId: number; l
   if (n.status !== "scheduled") return null;
   return (
     <div className="flex items-center gap-3 px-4 py-2.5 border-b border-vf-line bg-vf-surface2" data-testid="banner-game-night">
-      <span className="text-[18px]" aria-hidden="true">{t.glyph}</span>
+      <CalendarClock className="w-[18px] h-[18px] shrink-0 text-vf-muted" aria-hidden="true" />
       <button onClick={() => setLocation(`/lounge/group/${groupId}/games`)} className="flex-1 min-w-0 text-left">
-        <div className="text-[14px] text-vf-text truncate">Game night: {t.name}</div>
+        <div className="text-[14px] text-vf-text truncate">Game night: {gameName(n.kind)}</div>
         <div className="text-[12px] text-vf-muted truncate">{when(n.startsAt)} · {n.going} in</div>
       </button>
       {n.imIn ? (
@@ -116,7 +115,7 @@ function ScheduleSheet({ groupId, kinds, open, onOpenChange }: { groupId: number
     if (!kind) return;
     setBusy(true);
     try {
-      await call(`/api/groups/${groupId}/game-nights`, "POST", { kind, setup: instantSetup(kind), startsAt: new Date(at).toISOString(), note });
+      await call(`/api/groups/${groupId}/game-nights`, "POST", { kind, startsAt: new Date(at).toISOString(), note });
       await qc.invalidateQueries({ queryKey: key(groupId) });
       toast({ title: "Game night is on the calendar. The room gets a reminder 30 minutes before." });
       setKind(null); setNote(""); setAt(defaultStart());
@@ -133,14 +132,12 @@ function ScheduleSheet({ groupId, kinds, open, onOpenChange }: { groupId: number
       onOpenChange={onOpenChange}
       eyebrow="Game night"
       title="Schedule a game night"
-      description="Members say “I'm in”. At the start the game opens with all of them already in it."
+      description="Members say “I'm in”. At the start the table opens and they're told."
       footer={<VfButton fullWidth onClick={submit} disabled={!kind || !at} loading={busy} data-testid="button-schedule-night">Put it on the calendar</VfButton>}
     >
       <div className="vf-label text-vf-faint mb-2">Game</div>
       <div className="flex flex-wrap gap-2">
-        {kinds.map((k) => {
-          const t = themeFor(k.kind);
-          return (
+        {kinds.map((k) => (
             <button
               key={k.kind}
               type="button"
@@ -149,10 +146,9 @@ function ScheduleSheet({ groupId, kinds, open, onOpenChange }: { groupId: number
               className={`vf-press px-3.5 min-h-[36px] text-[13px] rounded-full border inline-flex items-center gap-1.5 ${kind === k.kind ? "bg-vf-text border-transparent text-vf-ink" : "bg-vf-surface border-vf-line text-vf-text"}`}
               data-testid={`night-kind-${k.kind}`}
             >
-              <span aria-hidden="true">{t.glyph}</span> {t.name}
+              {k.label}
             </button>
-          );
-        })}
+        ))}
       </div>
       <label className="block mt-4">
         <span className="vf-label text-vf-faint mb-2 block">When</span>
@@ -169,7 +165,7 @@ function ScheduleSheet({ groupId, kinds, open, onOpenChange }: { groupId: number
         <input
           value={note}
           onChange={(e) => setNote(e.target.value.slice(0, GAME_NIGHT_NOTE_MAX))}
-          placeholder="Friday trivia, losers pick next week's game"
+          placeholder="Friday quiz, losers pick next week's game"
           className="w-full h-11 px-3.5 text-[15px] rounded-[10px] bg-[var(--vf-elevated)] border border-transparent text-vf-text outline-none focus:border-vf-line"
           data-testid="input-night-note"
         />
@@ -178,7 +174,7 @@ function ScheduleSheet({ groupId, kinds, open, onOpenChange }: { groupId: number
   );
 }
 
-/** On the room's games page, above the game of the day. */
+/** On the room's games page. */
 export function GameNightsSection({ groupId }: { groupId: number }) {
   const { data } = useGameNights(groupId);
   const qc = useQueryClient();
@@ -199,55 +195,40 @@ export function GameNightsSection({ groupId }: { groupId: number }) {
     }
   };
   return (
-    <section className="pt-2" data-testid="game-nights">
-      <div className="flex items-center justify-between mb-3">
-        <div className="font-mono text-[11px] uppercase tracking-[0.18em]" style={{ color: STAGE.faint }}>Game nights</div>
+    <section className="mt-8" data-testid="game-nights">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="vf-h3">Game nights</h2>
         {data.canSchedule && (
-          <button
-            onClick={() => setOpen(true)}
-            className="vf-press inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full text-[13px] font-semibold"
-            style={{ background: STAGE.glass, color: STAGE.cream, border: `1px solid ${STAGE.line}` }}
-            data-testid="button-open-schedule"
-          >
-            <CalendarClock className="w-4 h-4" /> Schedule one
-          </button>
+          <VfButton size="sm" variant="secondary" leading={<CalendarClock className="w-4 h-4" />} onClick={() => setOpen(true)} data-testid="button-open-schedule">Plan one</VfButton>
         )}
       </div>
       {nights.length === 0 ? (
-        <p className="text-[13px]" style={{ color: STAGE.faint }}>Nothing planned. Pick a game and a time, and the room gets a reminder before it starts.</p>
+        <p className="mt-1 text-[14px] leading-5 text-vf-muted">Nothing planned. Pick a game and a time, and the room gets a reminder before it starts.</p>
       ) : (
-        <div className="space-y-2.5">
+        <ul className="divide-y divide-[color:var(--vf-line)]">
           {nights.map((n) => {
-            const t = themeFor(n.kind);
             const on = n.status === "started" && n.gameId;
             return (
-              <div key={n.id} className="rounded-[22px] p-4 flex items-center gap-3" style={{ background: STAGE.glass, border: `1px solid ${STAGE.line}` }} data-testid={`game-night-${n.id}`}>
-                <span className="text-[30px] shrink-0" aria-hidden="true">{t.glyph}</span>
+              <li key={n.id} className="py-4 flex items-center gap-3" data-testid={`game-night-${n.id}`}>
                 <div className="flex-1 min-w-0">
-                  <div className="font-mono text-[10.5px] uppercase tracking-[0.14em]" style={{ color: on ? STAGE.mint : STAGE.dim }}>{on ? "On now" : when(n.startsAt)}</div>
-                  <div className="text-[16px] font-semibold truncate" style={{ color: STAGE.cream }}>{t.name}</div>
-                  <div className="text-[12.5px] truncate" style={{ color: STAGE.dim }}>
-                    <Users className="w-3.5 h-3.5 inline -mt-0.5" /> {n.going} in · {n.hostName}{n.note ? ` · ${n.note}` : ""}
-                  </div>
+                  <div className="text-[16px] leading-6 font-semibold truncate">{gameName(n.kind)}</div>
+                  <div className="text-[14px] leading-5 text-vf-muted">{on ? "On now" : when(n.startsAt)} · {n.going} in · {n.hostName}</div>
+                  {n.note && <div className="text-[14px] leading-5 text-vf-muted break-words">{n.note}</div>}
                   {n.canCancel && (
-                    <button onClick={() => cancel(n)} className="mt-1 text-[12px] underline underline-offset-2" style={{ color: STAGE.faint }} data-testid={`cancel-night-${n.id}`}>Call it off</button>
+                    <button onClick={() => cancel(n)} className="mt-1 min-h-[32px] text-[14px] underline underline-offset-2 text-vf-muted" data-testid={`cancel-night-${n.id}`}>Call it off</button>
                   )}
                 </div>
                 {on ? (
-                  <button onClick={() => setLocation(`/lounge/group/${groupId}/games/${n.gameId}`)} className="vf-press h-10 px-4 rounded-full text-[13.5px] font-semibold" style={{ background: "#fff", color: t.b }} data-testid={`play-night-${n.id}`}>Play</button>
+                  <VfButton size="sm" onClick={() => setLocation(`/lounge/group/${groupId}/games/${n.gameId}`)} data-testid={`play-night-${n.id}`}>Join</VfButton>
                 ) : n.imIn ? (
-                  <button onClick={() => rsvp(n, false)} disabled={busy === n.id} className="vf-press h-10 px-4 rounded-full text-[13px] inline-flex items-center gap-1" style={{ color: STAGE.cream, border: `1px solid ${STAGE.line}` }} data-testid={`out-night-${n.id}`}>
-                    <Check className="w-4 h-4" /> In
-                  </button>
+                  <VfButton size="sm" variant="secondary" leading={<Check className="w-4 h-4" />} onClick={() => rsvp(n, false)} disabled={busy === n.id} aria-label="You're in. Tap to drop out" data-testid={`out-night-${n.id}`}>In</VfButton>
                 ) : (
-                  <button onClick={() => rsvp(n, true)} disabled={busy === n.id} className="vf-press h-10 px-4 rounded-full text-[13.5px] font-semibold" style={{ background: "#fff", color: t.b }} data-testid={`in-night-${n.id}`}>
-                    I'm in
-                  </button>
+                  <VfButton size="sm" onClick={() => rsvp(n, true)} disabled={busy === n.id} data-testid={`in-night-${n.id}`}>I'm in</VfButton>
                 )}
-              </div>
+              </li>
             );
           })}
-        </div>
+        </ul>
       )}
       <ScheduleSheet groupId={groupId} kinds={data.kinds} open={open} onOpenChange={setOpen} />
     </section>

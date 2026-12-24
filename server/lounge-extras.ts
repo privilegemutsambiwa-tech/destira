@@ -7,7 +7,7 @@
 // blocked the viewer.
 import { db } from "./db";
 import { and, count, desc, eq, gt, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
-import { blockedUsers, groupGameParticipants, groupGames, groupMembers, groupMessages, profiles } from "@shared/schema";
+import { blockedUsers, groupMembers, groupMessages, profiles, roomGames } from "@shared/schema";
 
 export interface RoomFace {
   id: string;
@@ -37,9 +37,10 @@ export async function withRoomExtras<T extends { id: number }>(
     db.select({ id: blockedUsers.blockedId }).from(blockedUsers).where(eq(blockedUsers.blockerId, viewerId)),
     db.select({ id: blockedUsers.blockerId }).from(blockedUsers).where(eq(blockedUsers.blockedId, viewerId)),
     db
-      .select({ id: groupGames.id, groupId: groupGames.groupId, kind: groupGames.kind })
-      .from(groupGames)
-      .where(and(inArray(groupGames.groupId, ids), eq(groupGames.status, "active"))),
+      .select({ id: roomGames.id, groupId: roomGames.groupId, kind: roomGames.kind, playing: roomGames.playing })
+      .from(roomGames)
+      // A table with people at it (server/room-games/ keeps the count).
+      .where(and(inArray(roomGames.groupId, ids), eq(roomGames.status, "open"), gt(roomGames.playing, 0))),
   ]);
 
   const hidden = new Set([...blockedByViewer, ...blockedOfViewer].map((r) => r.id));
@@ -51,19 +52,7 @@ export async function withRoomExtras<T extends { id: number }>(
     faces.set(r.groupId, list);
   }
 
-  const playing = new Map<number, number>();
-  if (gameRows.length > 0) {
-    const parts = await db
-      .select({ gameId: groupGameParticipants.gameId })
-      .from(groupGameParticipants)
-      .where(inArray(groupGameParticipants.gameId, gameRows.map((g) => g.id)));
-    for (const p of parts) playing.set(p.gameId, (playing.get(p.gameId) ?? 0) + 1);
-  }
-  // The newest active game per room is the one to show.
-  const live = new Map<number, LiveGame>();
-  for (const g of [...gameRows].sort((a, b) => a.id - b.id)) {
-    live.set(g.groupId, { id: g.id, kind: g.kind, playing: playing.get(g.id) ?? 0 });
-  }
+  const live = new Map<number, LiveGame>(gameRows.map((g) => [g.groupId, { id: g.id, kind: g.kind, playing: g.playing }]));
 
   return rooms.map((r) => ({ ...r, faces: faces.get(r.id) ?? [], liveGame: live.get(r.id) ?? null }));
 }

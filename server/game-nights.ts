@@ -1,25 +1,26 @@
 // Scheduled game nights in Lounge rooms (docs/destira-3-upgrade-prompt.md Part J).
 //   GET    /api/groups/:id/game-nights      what's coming up (and one that's on now)
-//   POST   /api/groups/:id/game-nights      { kind, setup, startsAt, note } owners and admins
+//   POST   /api/groups/:id/game-nights      { kind, startsAt, note } owners and admins
 //   POST   /api/game-nights/:id/rsvp        { going } members
 //   DELETE /api/game-nights/:id             the host or a room admin calls it off
 // A sweep every minute sends the reminder 30 minutes before (to members who
 // haven't muted the room, and everyone who said "I'm in"), then at the start
-// opens the game with everyone who said yes already in it.
+// opens the room's table and tells everyone who said yes.
 import type { Express, Request } from "express";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "./db";
-import { gameNightRsvps, gameNights, groupMembers, groups, type GameNight, type GroupGameKind } from "@shared/schema";
+import { gameNightRsvps, gameNights, groupMembers, groups, type GameNight } from "@shared/schema";
 import {
   GAME_NIGHT_MAX_AHEAD_MS, GAME_NIGHT_MIN_LEAD_MS, GAME_NIGHT_NOTE_MAX, GAME_NIGHT_ON_MS, GAME_NIGHT_REMIND_MS,
   GAME_NIGHT_UPCOMING_MAX, type GameNightView, type GameNightsForRoom,
 } from "@shared/lounge";
-import * as groupGames from "./group-games";
+import { ROOM_GAMES, currentGameKind, gameName, isRoomGameKind } from "@shared/room-games";
+import { openTable } from "./room-games";
 import { notify } from "./push";
 
 const isMod = (role: string | null | undefined) => role === "owner" || role === "admin";
-const nightKinds = () => groupGames.listGameKinds().filter((k) => !k.needsSetup).map((k) => ({ kind: k.kind as string, label: k.label }));
-const labelOf = (kind: string) => groupGames.listGameKinds().find((k) => k.kind === kind)?.label ?? "Game";
+const nightKinds = () => Object.values(ROOM_GAMES).map((g) => ({ kind: g.kind as string, label: g.name }));
+const labelOf = gameName;
 /** Members read times in Harare time. */
 const when = (d: Date) =>
   d.toLocaleString("en-GB", { timeZone: "Africa/Harare", weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false });
@@ -70,7 +71,7 @@ export async function scheduleGameNight(groupId: number, userId: string, body: a
   const me = await memberOf(groupId, userId);
   if (!me || !isMod(me.role)) return { error: 403, message: "Only the room's admins can schedule a game night" };
   const kind = String(body?.kind ?? "");
-  if (!nightKinds().some((k) => k.kind === kind)) return { error: 400, message: "Pick one of the games that needs no setup" };
+  if (!isRoomGameKind(kind)) return { error: 400, message: "Pick a game" };
   const startsAt = new Date(body?.startsAt);
   const t = startsAt.getTime();
   if (!Number.isFinite(t)) return { error: 400, message: "Pick a day and time" };
@@ -80,8 +81,7 @@ export async function scheduleGameNight(groupId: number, userId: string, body: a
     .where(and(eq(gameNights.groupId, groupId), eq(gameNights.status, "scheduled")));
   if (upcoming.length >= GAME_NIGHT_UPCOMING_MAX) return { error: 409, message: `A room can have ${GAME_NIGHT_UPCOMING_MAX} game nights coming up at a time` };
   const note = typeof body?.note === "string" ? body.note.trim().slice(0, GAME_NIGHT_NOTE_MAX) || null : null;
-  const setup = body?.setup && typeof body.setup === "object" ? body.setup : {};
-  const [night] = await db.insert(gameNights).values({ groupId, hostId: userId, kind, setup, note, startsAt }).returning();
+  const [night] = await db.insert(gameNights).values({ groupId, hostId: userId, kind, note, startsAt }).returning();
   await db.insert(gameNightRsvps).values({ gameNightId: night.id, userId }).onConflictDoNothing();
   return night;
 }
@@ -105,7 +105,7 @@ async function remind(n: GameNight): Promise<void> {
     notify(m.userId, "lounge", {
       type: "game_night_soon",
       title: `${labelOf(n.kind)} in ${room?.name ?? "your room"} at ${when(new Date(n.startsAt)).split(" ").pop()}`,
-      body: going.has(m.userId) ? "You're in. The game opens at the start." : "Tap “I'm in” to be in the game from the start.",
+      body: going.has(m.userId) ? "You're in. The game opens at the start." : "Tap “I'm in” and we'll tell you when it starts.",
       url: `/lounge/group/${n.groupId}`,
       tag: `game-night-${n.id}`,
     }).catch(() => {}),
@@ -120,8 +120,9 @@ async function start(n: GameNight): Promise<void> {
   const going = (await db.select({ userId: gameNightRsvps.userId }).from(gameNightRsvps).where(eq(gameNightRsvps.gameNightId, n.id))).map((r) => r.userId);
   let gameId: number;
   try {
-    const game = await groupGames.createGame(n.groupId, n.hostId, n.kind as GroupGameKind, n.setup ?? {});
-    gameId = game.id;
+    const kind = currentGameKind(n.kind);
+    if (!kind) throw new Error(`unknown game ${n.kind}`);
+    gameId = (await openTable(n.groupId, n.hostId, kind)).id;
   } catch (e) {
     console.error(`[game-nights] couldn't open night ${n.id}:`, e);
     await db.update(gameNights).set({ status: "cancelled" }).where(eq(gameNights.id, n.id));
@@ -134,14 +135,13 @@ async function start(n: GameNight): Promise<void> {
     }).catch(() => {});
     return;
   }
-  // The room fills at the start: everyone who said yes and is still in the room.
-  for (const userId of going) await groupGames.joinGame(gameId, userId).catch(() => {});
   await db.update(gameNights).set({ status: "started", gameId }).where(eq(gameNights.id, n.id));
-  await Promise.all(going.filter((u) => u !== n.hostId).map((userId) =>
+  // The host too: the table opens on its own, and somebody has to press Start.
+  await Promise.all(going.map((userId) =>
     notify(userId, "lounge", {
       type: "game_night_on",
       title: `${labelOf(n.kind)} is on`,
-      body: "You're already in. Tap to play.",
+      body: "The table is open. Tap to take your seat.",
       url: `/lounge/group/${n.groupId}/games/${gameId}`,
       tag: `game-night-${n.id}`,
     }).catch(() => {}),

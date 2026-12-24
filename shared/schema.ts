@@ -410,11 +410,9 @@ export const pollVotes = pgTable("poll_votes", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
-// Group games: the same message-as-pointer pattern as polls above
-// (groupMessages row with contentType 'game' -> messageId here), but unlike
-// a poll a game has a reveal MOMENT (status flips once) and some kinds hide
-// an answer in `config` until reveal — see server/group-games.ts, which is
-// the only place `config`/`response` ever get interpreted or sanitized.
+// The first group games (one round, one room each), replaced in December 2026
+// by the room's table (roomGames below). Nothing reads or writes these now;
+// the tables stay so what members played isn't dropped.
 export const GROUP_GAME_KINDS = [
   "two_truths_one_lie", "would_you_rather", "this_or_that", "never_have_i_ever",
   "most_likely_to", "trivia_round", "category_sprint", "emoji_charades", "icebreaker_roulette",
@@ -461,6 +459,56 @@ export const groupGameParticipants = pgTable("group_game_participants", {
   joinedAt: timestamp("joined_at").defaultNow(),
 }, (t) => [
   uniqueIndex("group_game_participants_game_user_idx").on(t.gameId, t.userId),
+]);
+
+// Games in rooms (server/room-games/). A row is a room's table: people play
+// game after game at it, on one chat card. The live state is one JSON value,
+// written as it changes so a restart picks up where the game was. Nothing
+// here references users or groups, so neither is ever blocked from deletion.
+export const roomGames = pgTable("room_games", {
+  id: serial("id").primaryKey(),
+  groupId: integer("group_id").notNull(),
+  messageId: integer("message_id"),
+  kind: text("kind").notNull(), // a ROOM_GAME_KINDS value (shared/room-games.ts)
+  status: text("status").notNull().default("open"), // open | closed
+  startedBy: varchar("started_by").notNull(),
+  playing: integer("playing").notNull().default(0),
+  rev: integer("rev").notNull().default(0),
+  state: jsonb("state").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (t) => [
+  uniqueIndex("room_games_one_open_idx").on(t.groupId).where(sql`status = 'open'`),
+  index("room_games_message_idx").on(t.messageId),
+]);
+
+// One row per player per finished game: the room's board for the week.
+export const roomGameScores = pgTable("room_game_scores", {
+  id: serial("id").primaryKey(),
+  gameId: integer("game_id").notNull(),
+  match: integer("match").notNull(),
+  groupId: integer("group_id").notNull(),
+  userId: varchar("user_id").notNull(),
+  kind: text("kind").notNull(),
+  points: integer("points").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("room_game_scores_once_idx").on(t.gameId, t.match, t.userId),
+  index("room_game_scores_week_idx").on(t.groupId, t.createdAt),
+]);
+
+// Today's five: one try a day per member, shown in every room they're in.
+export const dailyQuizPlays = pgTable("daily_quiz_plays", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").notNull(),
+  day: text("day").notNull(), // YYYY-MM-DD in Harare
+  marks: jsonb("marks").$type<boolean[]>().notNull().default([]),
+  points: integer("points").notNull().default(0),
+  /** When the open question was first shown. */
+  askedAt: timestamp("asked_at"),
+  finishedAt: timestamp("finished_at"),
+}, (t) => [
+  uniqueIndex("daily_quiz_plays_day_idx").on(t.userId, t.day),
 ]);
 
 // A room's scheduled game night (Part J): an admin picks a game and a time,

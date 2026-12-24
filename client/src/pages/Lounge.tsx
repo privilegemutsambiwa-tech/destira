@@ -16,7 +16,7 @@ import { LOUNGE_TOPICS, type LoungeDiscover } from "@shared/lounge";
 import { warmLounge } from "@/lib/lounge-warmup";
 import { RoomsNearYou } from "@/components/suggestions";
 import { avatarColor } from "@/lib/avatar-color";
-import { gameName } from "@/lib/game-names";
+import { gameName } from "@shared/room-games";
 import {
   EmptyState,
   NOTE_PRIORITY,

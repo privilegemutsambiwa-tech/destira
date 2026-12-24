@@ -1,4 +1,5 @@
 import type { Config } from "tailwindcss";
+import plugin from "tailwindcss/plugin";
 
 export default {
   darkMode: ["class"],
@@ -162,5 +163,8 @@ export default {
       },
     },
   },
-  plugins: [require("tailwindcss-animate"), require("@tailwindcss/typography")],
+  plugins: [require("tailwindcss-animate"), require("@tailwindcss/typography"), plugin(({ addVariant }) => {
+    // Small phones, or a keyboard on screen: tighten what's vertical.
+    addVariant("short", "@media (max-height: 700px)");
+  })],
 } satisfies Config;
