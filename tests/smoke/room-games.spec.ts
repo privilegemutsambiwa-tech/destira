@@ -68,6 +68,24 @@ test("two people play a quiz", async ({ browser, baseURL }) => {
     }
     await expect(one.getByTestId("the-end")).toBeVisible();
     await readable(one, "the result");
+
+    // Two starts another; only One, who opened the table, can pause or end it.
+    await two.getByTestId("banner-live-game").or(two.locator('[data-testid^="button-open-game-"]')).first().click();
+    await two.getByTestId("button-start").click();
+    await moment(two, 0, "ask");
+    await expect(two.getByTestId("button-end")).toHaveCount(0);
+    await one.getByTestId("button-pause").click();
+    await expect(two.getByTestId("paused")).toBeVisible();
+    await readable(one, "paused");
+    await one.getByTestId("button-resume").click();
+    await moment(two, 0, "ask");
+    // From the chat, where the card says it's live.
+    await one.getByTestId("button-back-room").click();
+    await one.locator('[data-testid^="button-end-game-"]').click();
+    await one.getByTestId("button-confirm-end").click();
+    await expect(two.getByTestId("table-closed")).toBeVisible();
+    await expect(one.getByTestId("banner-live-game")).toHaveCount(0);
+    await expect(one.getByTestId("game-bubble-line")).toContainText("won Quiz");
   } finally {
     for (const c of [a, b]) {
       await c.request.delete("/api/account", { data: { confirmation: "DELETE" } }).catch(() => {});

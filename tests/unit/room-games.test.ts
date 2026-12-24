@@ -1,7 +1,7 @@
 // The room games' rules (server/room-games/engine.ts), played on a fake clock.
 import { describe, expect, it } from "vitest";
 import {
-  GRACE_MS, HERE_MS, IDLE_CLOSE_MS, answer, changeGame, groupWords, guessIsRight, mostAlike, newTable, react, revive, sit, start, tick, view, write, type Table,
+  GRACE_MS, HERE_MS, IDLE_CLOSE_MS, answer, changeGame, groupWords, guessIsRight, mostAlike, newTable, pause, react, resume, revive, sit, start, tick, view, write, type Table,
 } from "../../server/room-games/engine";
 import { EMOJI, LIKELY, QUIZ, RATHER, SAME } from "../../server/room-games/content";
 import { questionsFor } from "../../server/room-games/daily";
@@ -140,6 +140,52 @@ describe("the table", () => {
     const old: Table = JSON.parse(JSON.stringify(g.t));
     revive(old, g.now + 3_600_000);
     expect(old).toMatchObject({ phase: "lobby", endsAt: null, rounds: [] });
+  });
+});
+
+describe("pausing", () => {
+  it("stops the clock for everyone and picks up where it was", () => {
+    const g = play("quiz", ["a", "b"]);
+    g.start(); g.until("ask");
+    g.pass(4_000);
+    const left = g.t.endsAt! - g.now;
+    expect(() => pause(g.t, "b", g.now)).toThrow(/Only whoever started/);
+    pause(g.t, "a", g.now);
+    g.pass(60_000);
+    expect(g.t).toMatchObject({ phase: "ask", round: 0 });
+    expect(view(g.t, "b", g.now, "x")).toMatchObject({ paused: { by: "a" }, endsAt: null, me: { canRun: false, canResume: false } });
+    expect(() => g.say("b", 0)).toThrow(/paused/);
+    expect(() => resume(g.t, "b", g.now)).toThrow(/Only whoever started/);
+    resume(g.t, "a", g.now);
+    expect(g.t.endsAt! - g.now).toBe(left);
+    // Time spent paused doesn't cost the speed points.
+    g.say("a", right(g.t)); g.say("b", 0); g.pass(250);
+    expect(g.t.seats.a.score).toBeGreaterThan(100);
+  });
+
+  it("lets anyone carry on once nobody who runs it is left, and closes if forgotten", () => {
+    const g = play("quiz", ["a", "b"]);
+    g.start(); g.until("ask");
+    pause(g.t, "a", g.now);
+    g.here.delete("a");
+    g.pass(HERE_MS + 500);
+    resume(g.t, "b", g.now);
+    expect(g.t.endsAt).not.toBeNull();
+    g.here.add("a"); g.pass(250);
+    pause(g.t, "a", g.now);
+    g.here.clear();
+    g.pass(IDLE_CLOSE_MS + HERE_MS + 1_000);
+    expect(g.t.phase).toBe("closed");
+  });
+
+  it("works for a room admin, and only during a game", () => {
+    const g = play("quiz", ["a", "b"]);
+    expect(() => pause(g.t, "a", g.now)).toThrow(/no game/);
+    g.t.seats.b.mod = true;
+    g.start(); g.until("show");
+    pause(g.t, "b", g.now);
+    g.pass(30_000);
+    expect(g.t.phase).toBe("show");
   });
 });
 
