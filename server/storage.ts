@@ -2216,7 +2216,11 @@ export class DatabaseStorage implements IStorage {
     })
     .from(starredMessages)
     .innerJoin(groupMessages, eq(starredMessages.messageId, groupMessages.id))
-    .where(and(eq(starredMessages.groupId, groupId), eq(starredMessages.userId, userId)))
+    // The room the message is really in, never the one the star claims.
+    .where(and(
+      eq(groupMessages.groupId, groupId), eq(starredMessages.userId, userId),
+      sql`coalesce(${groupMessages.deletedForEveryone}, false) = false`, sql`coalesce(${groupMessages.isDeletedByAdmin}, false) = false`,
+    ))
     .orderBy(desc(starredMessages.createdAt));
     return starred;
   }

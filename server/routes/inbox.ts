@@ -8,7 +8,7 @@ import { loungeRoomRows, withRoomExtras } from "../lounge-extras";
 import * as gate from "../gate";
 import { introMatchIds } from "../crown-perks";
 import { activeLikesPass } from "../single-purchases";
-import { notifyMatch, getUserId } from "./shared";
+import { notifyMatch, getUserId, requireGroupMessageAccess } from "./shared";
 
 export function registerInboxRoutes(app: Express) {
   app.get("/api/chat/threads", async (req, res) => {
@@ -298,9 +298,10 @@ export function registerInboxRoutes(app: Express) {
     const userId = getUserId(req);
     if (!userId) return res.sendStatus(401);
     const messageId = parseInt(req.params.messageId);
-    const { groupId } = req.body;
     try {
-      const starred = await storage.starMessage(messageId, userId, groupId);
+      const access = await requireGroupMessageAccess(messageId, userId);
+      if (!access.ok) return res.status(access.status).json(access.body);
+      const starred = await storage.starMessage(messageId, userId, access.message.groupId);
       res.json(starred);
     } catch (e) {
       res.status(500).json({ message: "Failed to star message" });
@@ -324,6 +325,7 @@ export function registerInboxRoutes(app: Express) {
     if (!userId) return res.sendStatus(401);
     const groupId = parseInt(req.params.id);
     try {
+      if (!(await storage.isGroupMember(groupId, userId))) return res.json([]);
       const starred = await storage.getStarredMessages(groupId, userId);
       res.json(starred);
     } catch (e) {

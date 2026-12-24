@@ -2,6 +2,7 @@
 // Split out of server/routes.ts; registered in the same order as before.
 import type { Express } from "express";
 import { denyIfFiltered } from "../room-safety";
+import { canInvite, isPeopleOnly, roomFor } from "../room-access";
 import { storage } from "../storage";
 import { and, inArray } from "drizzle-orm";
 import { db } from "../db";
@@ -18,6 +19,7 @@ import { getUserId } from "./shared";
 export function registerGroupsRoutes(app: Express) {
   app.get("/api/groups", async (req, res) => {
     const userId = getUserId(req);
+    if (!userId) return res.sendStatus(401);
     const search = req.query.search as string | undefined;
     try {
       let allGroups;
@@ -26,11 +28,12 @@ export function registerGroupsRoutes(app: Express) {
       } else {
         allGroups = await storage.getGroups();
       }
-      allGroups = allGroups.filter((g: any) => !g.isEventChat);
+      allGroups = allGroups.filter((g) => !isPeopleOnly(g));
       const groupsWithCounts = await Promise.all(allGroups.map(async (g) => {
         const members = await storage.getGroupMembers(g.id);
-        const isMember = userId ? members.some(m => m.userId === userId) : false;
-        const myRole = userId ? members.find(m => m.userId === userId)?.role : undefined;
+        const mine = members.find(m => m.userId === userId);
+        const isMember = !!mine;
+        const myRole = mine?.role;
         return { ...g, memberCount: members.length, isMember, myRole };
       }));
       res.json(groupsWithCounts);
@@ -66,25 +69,25 @@ export function registerGroupsRoutes(app: Express) {
   });
 
   app.get("/api/groups/:id", async (req, res) => {
-    const groupId = parseInt(req.params.id);
     const userId = getUserId(req);
+    if (!userId) return res.sendStatus(401);
+    const groupId = parseInt(req.params.id);
     try {
-      const group = await storage.getGroup(groupId);
-      if (!group) return res.status(404).json({ message: "Group not found" });
+      const room = await roomFor(groupId, userId);
+      if (!room) return res.status(404).json({ message: "Group not found" });
       const rawMembers = await storage.getGroupMembers(groupId);
+      const about = { ...room.group, memberCount: rawMembers.length, isMember: !!room.member, myRole: room.member?.role };
+      // Who's inside is for the people inside. Anyone else gets the count.
+      if (!room.member) return res.json({ ...about, members: [] });
       // Bare gender only, same as the enriched-messages endpoint — a Lounge
       // is for meeting people, so who's who is part of the point.
       // One query for everyone's gender, not one per member.
-      const genders = rawMembers.length
-        ? await db.select({ userId: profiles.userId, gender: profiles.gender }).from(profiles)
-            .where(inArray(profiles.userId, rawMembers.map((m) => m.userId)))
-        : [];
+      const genders = await db.select({ userId: profiles.userId, gender: profiles.gender }).from(profiles)
+        .where(inArray(profiles.userId, rawMembers.map((m) => m.userId)));
       const genderOf = new Map(genders.map((p) => [p.userId, p.gender]));
-      const membersWithGender = rawMembers.map((m) => ({ ...m, gender: genderOf.get(m.userId) || null }));
-      const isMember = userId ? membersWithGender.some(m => m.userId === userId) : false;
-      const myRole = userId ? membersWithGender.find(m => m.userId === userId)?.role : undefined;
-      res.json({ ...group, memberCount: membersWithGender.length, members: membersWithGender, isMember, myRole });
+      res.json({ ...about, members: rawMembers.map((m) => ({ ...m, gender: genderOf.get(m.userId) || null })) });
     } catch (e) {
+      console.error("Group fetch error:", e);
       res.status(500).json({ message: "Failed to fetch group" });
     }
   });
@@ -248,6 +251,9 @@ export function registerGroupsRoutes(app: Express) {
     if (!userId) return res.sendStatus(401);
     const groupId = parseInt(req.params.id);
     try {
+      // The link lets its holder in, so only people who could make one see it.
+      const room = await roomFor(groupId, userId);
+      if (!room || !canInvite(room.group, userId, room.member)) return res.json(null);
       const link = await storage.getActiveGroupInviteLink(groupId);
       res.json(link ?? null);
     } catch (e) {
@@ -363,6 +369,12 @@ export function registerGroupsRoutes(app: Express) {
       const groupId = parseInt(req.params.id);
       const group = await storage.getGroup(groupId);
       if (!group) return res.status(404).end();
+      // The address carries a hash of the room's details, which only someone
+      // holding its invite was ever given. Without it, a closed room's name
+      // and photo stay its own.
+      if (group.privacyMode !== "open" && req.params.hash !== groupInvite.shareCardHashFor(group)) {
+        return res.redirect(302, "/brand/og-default.png");
+      }
       const members = await storage.getGroupMembers(groupId);
       const jpg = await groupInvite.getOrRenderShareCard(group, members.length);
       if (!jpg) return res.redirect(302, "/brand/og-default.png");
@@ -401,6 +413,7 @@ export function registerGroupsRoutes(app: Express) {
     if (!userId) return res.sendStatus(401);
     const groupId = parseInt(req.params.id);
     try {
+      if (!(await storage.isGroupMember(groupId, userId))) return res.json([]);
       const rawMembers = await storage.getGroupMembers(groupId);
       // Bare gender only, same as the enriched-messages endpoint — a Lounge
       // is for meeting people, so who's who is part of the point.
