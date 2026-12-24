@@ -136,7 +136,9 @@ export function registerChatRequestsRoutes(app: Express) {
     const userId = getUserId(req);
     if (!userId) return res.sendStatus(401);
     try {
-      const media = await storage.getMediaMessages(parseInt(req.params.id));
+      const groupId = parseInt(req.params.id);
+      if (!(await storage.isGroupMember(groupId, userId))) return res.json([]);
+      const media = await storage.getMediaMessages(groupId);
       res.json(media);
     } catch (e) {
       // Logged so the console's Errors page shows the real reason, not just this message.
