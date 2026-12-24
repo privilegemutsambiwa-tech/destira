@@ -6,7 +6,7 @@ import { useLocation } from "wouter";
 import { goBack } from "@/lib/back";
 import {
   ArrowLeft, User, Brain, Shield, Bell, Wrench, Crown, AlertTriangle, LogOut, Trash2, PauseCircle, Eye, EyeOff,
-  Volume2, MapPin, MessageSquare, Zap, Check, Lock, Mail, Sliders, FileText, Heart, X, CreditCard, BookOpen, Phone, CalendarDays, Users, Megaphone, SlidersHorizontal, Sparkles, BadgeCheck, Clock, Utensils, CircleDot, ClipboardList, Quote, HeartHandshake, AtSign
+  Volume2, MapPin, MessageSquare, Zap, Check, Lock, Mail, Sliders, FileText, Heart, X, CreditCard, BookOpen, Phone, CalendarDays, Users, Megaphone, SlidersHorizontal, Sparkles, BadgeCheck, Clock, Utensils, CircleDot, ClipboardList, Quote, HeartHandshake, AtSign, Flame
 } from "lucide-react";
 import { filtersSummary } from "@shared/match-prefs";
 import { useAuth } from "@/hooks/use-auth";
@@ -39,6 +39,7 @@ const PUSH_ICON: Record<NotificationCategory, typeof Bell> = {
   event_reminders: Bell,
   event_likes: Heart,
   friends: Users,
+  fireside: Flame,
   tables: Utensils,
   circles: CircleDot,
   board: ClipboardList,

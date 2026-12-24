@@ -3,6 +3,7 @@
 import type { Express } from "express";
 import { recordRoomReport } from "../room-safety";
 import { friendPhotoKeys, hideIfReported } from "../friends/feed";
+import { keepForReport } from "../friends/fireside-reports";
 import { storage } from "../storage";
 import { authStorage, hashPassword, verifyPassword } from "../replit_integrations/auth";
 import { db } from "../db";
@@ -103,6 +104,9 @@ export function registerAccountRoutes(app: Express) {
       }
       for (const ev of evidence.filter((e: any) => e.type === "friend_post" || e.type === "friend_comment")) {
         await hideIfReported(ev.type, Number(ev.id), targetUserId).catch((e) => console.error("[friends] report failed:", e));
+      }
+      for (const ev of evidence.filter((e: any) => e.type === "fireside" || e.type === "fireside_line")) {
+        await keepForReport(ev.type, Number(ev.id), { reporterId, subjectId: targetUserId }).catch((e) => console.error("[fireside] report failed:", e));
       }
       res.json({ success: true });
     } catch (err) {

@@ -5,7 +5,7 @@
 
 export const PUSH_CATEGORIES = [
   "matches", "messages", "unread", "events", "event_reminders", "event_likes",
-  "friends", "tables", "circles", "board", "vouches", "wingman", "lounge", "stories", "interviews", "twin", "plan", "account",
+  "friends", "fireside", "tables", "circles", "board", "vouches", "wingman", "lounge", "stories", "interviews", "twin", "plan", "account",
 ] as const;
 export type NotificationCategory = (typeof PUSH_CATEGORIES)[number];
 
@@ -18,6 +18,7 @@ export const PUSH_CATEGORY_INFO: Record<NotificationCategory, { label: string; h
   event_reminders: { label: "Event reminders", hint: "The day before, and 2 hours before" },
   event_likes: { label: "Someone you liked is going", hint: "When they join an event you're going to" },
   friends: { label: "Friends posts", hint: "Replies to your posts, and to posts you replied to" },
+  fireside: { label: "Fireside", hint: "Five minutes before it starts, only on evenings you saved a seat" },
   tables: { label: "Sunday Table", hint: "Your table, the place on Saturday, and who wants to meet again" },
   circles: { label: "Friend circles", hint: "Circle invitations and new plans" },
   board: { label: "Plans board", hint: "Someone wants in on your plan, or you're in on theirs" },
@@ -31,8 +32,9 @@ export const PUSH_CATEGORY_INFO: Record<NotificationCategory, { label: string; h
   account: { label: "Your account", hint: "Verification results and Crown news" },
 };
 
-/** Person-to-person, in the moment: never budgeted, never held overnight. */
-export const EXEMPT_CATEGORIES: ReadonlySet<NotificationCategory> = new Set(["matches", "messages"]);
+/** In the moment, and useless later: never budgeted, never held overnight.
+ *  Fireside only ever writes to someone who saved a seat that evening. */
+export const EXEMPT_CATEGORIES: ReadonlySet<NotificationCategory> = new Set(["matches", "messages", "fireside"]);
 
 export const PUSH_DAILY_BUDGET = 4;
 export const QUIET_START_HOUR = 21;
@@ -77,6 +79,7 @@ export function fallbackUrl(type: string): string {
   if (type === "crown") return "/crown";
   if (type.startsWith("group") || type.startsWith("chat_request")) return "/chats";
   if (type === "referral_reward") return "/invite";
+  if (type === "fireside") return "/friends/fireside";
   if (type === "table") return "/tables";
   if (type === "circle") return "/circles";
   if (type === "board") return "/friends/plans";

@@ -1429,6 +1429,53 @@ export const chatGames = pgTable("chat_games", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [index("chat_games_match_idx").on(t.matchId, t.id)]);
 
+// Fireside (server/friends/fireside.ts, shared/fireside.ts). A seat is for one
+// evening (YYYY-MM-DD, Harare); groups are made just before it starts.
+export const firesideSeats = pgTable("fireside_seats", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  night: text("night").notNull(),
+  mix: text("mix").notNull().default("mixed"), // mixed | women
+  status: text("status").notNull().default("waiting"), // waiting | seated | unseated
+  fireId: integer("fire_id").references(() => firesides.id),
+  cameAt: timestamp("came_at"),
+  leftAt: timestamp("left_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("fireside_seats_user_night_idx").on(t.userId, t.night),
+  index("fireside_seats_night_idx").on(t.night, t.status),
+  index("fireside_seats_fire_idx").on(t.fireId),
+]);
+export const firesides = pgTable("firesides", {
+  id: serial("id").primaryKey(),
+  night: text("night").notNull(),
+  mix: text("mix").notNull(),
+  asked: integer("asked").notNull().default(0),
+  askedAt: timestamp("asked_at"),
+  lastCallAt: timestamp("last_call_at"),
+  remindedAt: timestamp("reminded_at"),
+  endedAt: timestamp("ended_at"),
+  // Someone reported something here: its words stay for the safety team.
+  reported: boolean("reported").notNull().default(false),
+}, (t) => [index("firesides_night_idx").on(t.night)]);
+export const firesideLines = pgTable("fireside_lines", {
+  id: serial("id").primaryKey(),
+  fireId: integer("fire_id").notNull().references(() => firesides.id, { onDelete: "cascade" }),
+  userId: varchar("user_id").references(() => users.id), // null: a question from Destira
+  kind: text("kind").notNull().default("text"), // text | prompt | game
+  body: text("body").notNull(),
+  choices: jsonb("choices").$type<string[]>(),
+  votes: jsonb("votes").$type<Record<string, number>>().notNull().default({}),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("fireside_lines_fire_idx").on(t.fireId, t.id)]);
+/** Who someone wants to stay in touch with. Only a pick both ways is ever told. */
+export const firesidePicks = pgTable("fireside_picks", {
+  fireId: integer("fire_id").notNull().references(() => firesides.id, { onDelete: "cascade" }),
+  fromId: varchar("from_id").notNull().references(() => users.id),
+  toId: varchar("to_id").notNull().references(() => users.id),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.fireId, t.fromId, t.toId] })]);
+
 // The Sunday Table (Part O2). One sign-up per member per weekend (the
 // Sunday, YYYY-MM-DD Harare); the Friday run seats them at a table.
 export const tableSignups = pgTable("table_signups", {
@@ -1485,7 +1532,7 @@ export const circles = pgTable("circles", {
   groupId: integer("group_id").notNull().references(() => groups.id),
   name: text("name").notNull(),
   createdBy: varchar("created_by").notNull().references(() => users.id),
-  source: text("source").notNull().default("invite"), // table | event | invite
+  source: text("source").notNull().default("invite"), // table | event | invite | fireside
   sourceId: integer("source_id"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [uniqueIndex("circles_group_idx").on(t.groupId)]);

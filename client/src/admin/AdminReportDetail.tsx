@@ -32,7 +32,7 @@ export default function AdminReportDetail({ id }: { id: string }) {
   // Which cited evidence types a given action can actually target.
   const EVIDENCE_TYPES_FOR_ACTION: Partial<Record<ModerationActionType, string[]>> = {
     remove_photo: ["photo"],
-    remove_message: ["direct_message", "group_message", "friend_post", "friend_comment", "friend_wave", "friend_page"],
+    remove_message: ["direct_message", "group_message", "friend_post", "friend_comment", "friend_wave", "friend_page", "fireside", "fireside_line"],
     unpublish_event: ["event"],
   };
   const neededEvidenceTypes = EVIDENCE_TYPES_FOR_ACTION[actionType];

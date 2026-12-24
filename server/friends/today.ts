@@ -12,6 +12,7 @@ import type { TodayTile, TodayView } from "@shared/friends-feed";
 import { harareDayOf, namesList, slotName } from "@shared/plans";
 import { gameName } from "@shared/room-games";
 import { friendPeople, friendsMember, friendsRoute, viewer, visible, type Viewer } from "./feed";
+import { firesideTile } from "./fireside";
 import { friendsFreeToday, hasSaidFree } from "./free";
 
 const DAYS_AHEAD = 3;
@@ -91,8 +92,8 @@ async function themeToday(v: Viewer, now: Date): Promise<TodayView["theme"]> {
 export async function today(userId: string, now = new Date()): Promise<TodayView> {
   await friendsMember(userId);
   const v = await viewer(userId);
-  const [plans, free, rooms, theme] = await Promise.all([nextPlans(userId, now), freeTile(v, now), liveRooms(v, now), themeToday(v, now)]);
-  return { tiles: [...plans, ...free, ...rooms], theme };
+  const [fireside, plans, free, rooms, theme] = await Promise.all([firesideTile(userId, now), nextPlans(userId, now), freeTile(v, now), liveRooms(v, now), themeToday(v, now)]);
+  return { tiles: [...fireside, ...plans, ...free, ...rooms], theme };
 }
 
 export function registerFriendTodayRoutes(app: Express, getUserId: (req: Request) => string | null | undefined) {

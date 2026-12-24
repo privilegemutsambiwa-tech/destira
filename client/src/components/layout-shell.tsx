@@ -75,7 +75,7 @@ export function LayoutShell({ children }: LayoutShellProps) {
   // `also`: other screens that keep a tab lit.
   const navItems: { href: string; icon: typeof Search; label: string; badge: number; dot: boolean; also?: string[]; exact?: boolean }[] = visiting ? [] : onFriends
     ? [
-        { href: "/friends", icon: Home, label: "Home", badge: 0, dot: !!fresh?.friends, exact: true, also: ["/friends/post"] },
+        { href: "/friends", icon: Home, label: "Home", badge: 0, dot: !!fresh?.friends, exact: true, also: ["/friends/post", "/friends/fireside"] },
         { href: "/friends/people", icon: UserRoundPlus, label: "People", badge: 0, dot: !!fresh?.waves, also: ["/vouches"] },
         { href: "/lounge", icon: Users, label: "Lounge", badge: 0, dot: !!fresh?.lounge },
         { href: "/friends/plans", icon: ClipboardList, label: "Plans", badge: 0, dot: false, also: ["/friends/plan", "/tables", "/circles", "/events"] },
