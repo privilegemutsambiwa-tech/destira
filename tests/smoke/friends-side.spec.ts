@@ -435,7 +435,7 @@ test("the Lounge on Friends puts a room that's alive first", async ({ browser, b
   const hers = await phone(browser, baseURL);
   const third = await phone(browser, baseURL);
   try {
-    const me = await join(mine.request, "Anesu", "friends");
+    const me = await join(mine.request, "Anesu", "both");
     const her = await join(hers.request, "Kudzai", "friends");
     await join(third.request, "Simba", "friends");
     await mine.request.post(`/api/friends/wave/${her}`);

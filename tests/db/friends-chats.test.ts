@@ -2,11 +2,10 @@
 // starters, five questions for two, and which rooms are alive
 // (server/friends/{chats,chat-game,lounge}.ts).
 import { beforeAll, describe, expect, it } from "vitest";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { db } from "../../server/db";
 import {
-  blockedUsers, chatPrefs, directMessages, friendHi, friendPages, friendWaves, gameNights, groupMembers, groupMessages, groups, matches, roomHangouts,
-} from "@shared/schema";
+  blockedUsers, chatPrefs, directMessages, friendHi, friendPages, friendWaves, gameNights, groupMembers, groupMessages, groups, matches, roomHangouts, profiles } from "@shared/schema";
 import { newSince, waitingFor } from "../../server/activity";
 import { presentDirectMessages } from "../../server/dm-extras";
 import { ensureFeedSchema } from "../../server/friends/feed";
@@ -227,6 +226,18 @@ describe("the Lounge on Friends", () => {
     expect(got.map((r) => [r.groupId, r.here, r.talking])).toEqual([[here, 3, 0], [talking, 0, 2]]);
     await block("m1", "m3");
     expect((await friendsLounge("m1")).live.filter((r) => [talking, here].includes(r.groupId)).map((r) => [r.groupId, r.here])).toEqual([[here, 2]]);
+  });
+
+  it("shows an outsider only their own friends' faces, and people in the room everyone's", async () => {
+    await members("q1", "q2", "q3");
+    await db.update(profiles).set({ coverPhotoUrl: "/m/q.jpg", isPublic: true }).where(inArray(profiles.userId, ["q2", "q3"]));
+    await befriend("q1", "q2");
+    const r = await room("Porch", ["q2", "q3"]);
+    await post(r, "q2"); await post(r, "q3");
+    const seen = async () => { const l = (await friendsLounge("q1")).live.find((x) => x.groupId === r)!; return [l.talking, l.faces.map((f) => f.userId).sort()]; };
+    expect(await seen()).toEqual([2, ["q2"]]);
+    await db.insert(groupMembers).values({ groupId: r, userId: "q1", nickname: "q1" });
+    expect(await seen()).toEqual([2, ["q2", "q3"]]);
   });
 
   it("names friends, never matches, and never says a circle", async () => {
