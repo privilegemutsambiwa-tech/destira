@@ -118,7 +118,7 @@ export function registerMemberRateLimits(app: Express) {
     m(LIMITS.friendsPosts, "You're posting very fast. Try again in a minute."),
   );
   app.use(
-    [/^\/api\/friends\/posts\/\d+\/(reaction|vote)$/, /^\/api\/friends\/question$/, /^\/api\/friends\/free$/, /^\/api\/board\/\d+\/(in|on-my-way)$/],
+    [/^\/api\/friends\/posts\/\d+\/(reaction|vote)$/, /^\/api\/friends\/question$/, /^\/api\/friends\/free$/, /^\/api\/board\/\d+\/(in|on-my-way)$/, /^\/api\/friends\/chats\/[^/]+(\/game)?$/, /^\/api\/friends\/games\/\d+$/],
     m(LIMITS.friendsTaps, "That's a lot of taps at once. Try again in a minute."),
   );
 

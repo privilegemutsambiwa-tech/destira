@@ -9,6 +9,7 @@ import { presentDirectMessages, findByClientId, cleanClientId, stoppedTyping } f
 import { DM_TEXT_MAX } from "@shared/dm";
 import { getUserId } from "./shared";
 import { tFor } from "../member-language";
+import { chatMuted } from "../friends/chats";
 
 export function registerMessagesRoutes(app: Express) {
   app.get("/api/notifications", async (req, res) => {
@@ -117,6 +118,7 @@ export function registerMessagesRoutes(app: Express) {
       res.status(201).json((await presentDirectMessages([msg], userId))[0]);
       const recipientId = match.user1Id === userId ? match.user2Id : match.user1Id;
       safety.scanText({ senderId: userId, text: content, source: "dm", refId: msg.id, recipientId }).catch(() => {});
+      if (await chatMuted(recipientId, matchId)) return;
       const senderProfile = await storage.getProfile(userId);
       const senderName = senderProfile?.displayName || "Someone";
       push.sendCategorizedPush(recipientId, "messages", {

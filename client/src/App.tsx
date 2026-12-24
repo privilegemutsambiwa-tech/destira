@@ -78,6 +78,7 @@ const Discover = screen(() => import("@/pages/Discover"));
 const Interviews = screen(() => import("@/pages/Interviews"));
 const InterviewChat = screen(() => import("@/pages/InterviewChat"));
 const Lounge = screen(() => import("@/pages/Lounge"));
+const FriendsLounge = screen(() => import("@/pages/FriendsLounge"));
 const Events = screen(() => import("@/pages/Events"));
 const EventDetail = screen(() => import("@/pages/EventDetail"));
 const EventDoor = screen(() => import("@/pages/EventDoor"));
@@ -130,7 +131,7 @@ const DateSafetyCheck = screen(() => import("@/pages/DateSafetyCheck"));
 // is signed in and the app has had a moment to settle, so tapping a tab or a
 // chat opens it at once. Heaviest-used first.
 const EVERYDAY_SCREENS = [
-  Discover, Friends, FriendsPeople, FriendsPlans, FriendsChats, Matches, Lounge, Events, Profile, DirectChat, GroupChatPage,
+  Discover, Friends, FriendsPeople, FriendsPlans, FriendsChats, Matches, Lounge, FriendsLounge, Events, Profile, DirectChat, GroupChatPage,
   EventDetail, ProfileView, Settings, TwinChat, Interviews, Plans, HostEvent,
 ];
 function usePreloadScreens(signedIn: boolean) {
@@ -148,6 +149,11 @@ function usePreloadScreens(signedIn: boolean) {
     });
     return () => { cancelled = true; };
   }, [signedIn]);
+}
+
+/** The Lounge tab is one address on both sides, with a page for each. */
+function LoungeForSide() {
+  return useSide() === "friends" ? <FriendsLounge /> : <Lounge />;
 }
 
 function ProtectedRoute({ component: Component, ...rest }: any) {
@@ -366,7 +372,7 @@ function Router() {
         {(params) => <ProtectedRoute component={InterviewChat} params={params} />}
       </Route>
       <Route path="/lounge">
-        <ProtectedRoute component={Lounge} />
+        <ProtectedRoute component={LoungeForSide} />
       </Route>
       <Route path="/events">
         <ProtectedRoute component={Events} />

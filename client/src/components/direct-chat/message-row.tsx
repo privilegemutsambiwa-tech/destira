@@ -6,6 +6,8 @@ import { Reply } from "lucide-react";
 import { DmSpecialBody, MessageActions, ReactionChips, ReplyQuote } from "@/components/dm-message";
 import { useSwipeReply } from "@/hooks/use-swipe-reply";
 import { DateCard } from "@/components/date-plan";
+import { GameCard } from "@/components/friends/chat-game";
+import { PlanCard } from "@/components/friends/plan-bits";
 import { dayLabel, sameDay, timeLabel, when } from "./chat-utils";
 
 type Reaction = { userId: string; emoji: string };
@@ -19,6 +21,7 @@ export function MessageRow({
   next,
   myId,
   isMyLast,
+  isNewestGame = false,
   otherLastReadAt,
   showActions,
   editingThis,
@@ -41,6 +44,7 @@ export function MessageRow({
   next?: any;
   myId?: string;
   isMyLast: boolean;
+  isNewestGame?: boolean;
   otherLastReadAt: Date | null;
   showActions: boolean;
   editingThis: boolean;
@@ -109,15 +113,21 @@ export function MessageRow({
         )}
         {msg.unsentAt || (msg.contentType && msg.contentType !== "text") ? (
           <div
-            className={`max-w-[80%] ${msg.pending ? "opacity-70" : ""}`}
+            className={`${msg.contentType === "invite" || msg.contentType === "game" ? "max-w-[88%] my-1.5" : "max-w-[80%]"} ${msg.pending ? "opacity-70" : ""}`}
             // Tapping the bubble (not its play button or photo) shows the actions;
             // a long press works on a photo too.
-            onClick={(e) => { if (!(e.target as HTMLElement).closest("button")) onToggleActions(); }}
+            onClick={(e) => { if (e.currentTarget.contains(e.target as Node) && !(e.target as HTMLElement).closest("button, a")) onToggleActions(); }}
             onContextMenu={(e) => { e.preventDefault(); onShowActions(); }}
             data-testid={`message-${msg.id}`}
           >
             {msg.contentType === "date" && msg.plan ? (
               <DateCard plan={msg.plan} isMe={isMe} otherFirst={otherFirst} onSuggestAnother={onPlan} />
+            ) : msg.contentType === "invite" && !msg.unsentAt ? (
+              msg.invite ? <PlanCard plan={msg.invite} className="w-[280px] max-w-full bg-vf-surface" testId={`chat-plan-${msg.invite.id}`} /> : (
+                <div className={`px-4 py-2.5 border border-dashed border-vf-line text-[14.5px] text-vf-muted ${corner}`}>{msg.content}<span className="block text-[13px] text-vf-faint">This plan isn't on any more</span></div>
+              )
+            ) : msg.game && !msg.unsentAt ? (
+              <GameCard game={msg.game} matchId={msg.matchId} other={otherFirst} newest={isNewestGame} />
             ) : (
               <DmSpecialBody msg={msg} isMe={isMe} corner={corner} onChanged={onChanged} />
             )}
