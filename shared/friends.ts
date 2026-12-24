@@ -1,6 +1,6 @@
 // Destira Friends (docs/destira-3-upgrade-prompt.md Part O): what a member
 // is here for, and the words the Friends side uses. Friends is its own
-// space, never romantic: its own deck, "Wave" instead of like, its own
+// space, never romantic: its own People page, "Wave" instead of like, its own
 // section in Chats, any gender.
 
 export const LOOKING_FOR_OPTIONS = [
@@ -20,16 +20,3 @@ export const wantsFriends = (v: string | null | undefined) => lookingForOf(v) !=
 
 /** A chat (a `matches` row) is either a love match or a friendship. */
 export type MatchKind = "love" | "friends";
-
-export interface FriendCard {
-  userId: string;
-  name: string;
-  age: number | null;
-  area: string | null;
-  photoUrl: string | null;
-  bio: string | null;
-  interests: string[];
-  shared: string[];
-  isVerified: boolean;
-  wavedAtYou: boolean;
-}

@@ -1314,6 +1314,11 @@ export const friendWaves = pgTable("friend_waves", {
   id: serial("id").primaryKey(),
   fromId: varchar("from_id").notNull().references(() => users.id),
   toId: varchar("to_id").notNull().references(() => users.id),
+  // What they said, and the thing of the other person's it answers.
+  body: text("body"),
+  about: jsonb("about").$type<{ kind: string; text: string } | null>(),
+  // Set on both waves once they make a friendship: a spent wave can't make another.
+  answeredAt: timestamp("answered_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [
   uniqueIndex("friend_waves_pair_idx").on(t.fromId, t.toId),
@@ -1375,6 +1380,9 @@ export const friendPages = pgTable("friend_pages", {
   userId: varchar("user_id").primaryKey().references(() => users.id),
   line: text("line"),
   taken: boolean("taken").notNull().default(false), // "In a relationship"
+  prompts: jsonb("prompts").$type<Array<{ key: string; text: string }>>().notNull().default([]),
+  upFor: jsonb("up_for").$type<string[]>().notNull().default([]),
+  cover: jsonb("cover").$type<{ url: string; thumb: string; width: number; height: number } | null>(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 export type FriendPost = typeof friendPosts.$inferSelect;

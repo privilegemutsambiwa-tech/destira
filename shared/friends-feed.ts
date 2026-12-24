@@ -43,6 +43,67 @@ export const POST_REPORT_REASONS = [
   { value: "other", label: "Something else" },
 ] as const;
 
+export const WAVE_MAX = 140;
+export const WAVES_PER_DAY = 20;
+/** A wave nobody answered can be sent again after this long. */
+export const WAVE_AGAIN_DAYS = 30;
+
+/** Things to finish on your own Friends page. Pick up to PROMPTS_MAX. */
+export const PAGE_PROMPTS = [
+  { key: "ask", label: "Ask me about", example: "The time I got lost in Nyanga" },
+  { key: "saturday", label: "My Saturday usually looks like", example: "Market early, football late" },
+  { key: "always", label: "I'm always up for", example: "A road trip with no plan" },
+  { key: "area", label: "The best thing about my area", example: "The lady who sells roasted mealies" },
+  { key: "argue", label: "I'll argue all day about", example: "Which school had the best sports days" },
+  { key: "learning", label: "I'm trying to get better at", example: "Making sadza without lumps" },
+  { key: "group", label: "In my group of friends, I'm the one who", example: "Books the place and is still late" },
+] as const;
+export const PROMPTS_MAX = 3;
+export const PROMPT_MAX = 140;
+export const promptLabel = (key: string) => PAGE_PROMPTS.find((p) => p.key === key)?.label ?? "";
+
+/** What you'd say yes to. Plain things people here do together. */
+export const UP_FOR = [
+  { value: "coffee", label: "Coffee" },
+  { value: "braai", label: "A braai" },
+  { value: "food", label: "Trying new food" },
+  { value: "walks", label: "Walks and hikes" },
+  { value: "football", label: "Watching football" },
+  { value: "sport", label: "Playing sport" },
+  { value: "gym", label: "Gym or running" },
+  { value: "music", label: "Live music" },
+  { value: "movies", label: "Movies" },
+  { value: "games", label: "Games night" },
+  { value: "church", label: "Church things" },
+  { value: "trips", label: "Road trips" },
+  { value: "business", label: "Talking business" },
+] as const;
+export const UP_FOR_MAX = 5;
+export const upForLabel = (value: string) => UP_FOR.find((u) => u.value === value)?.label ?? "";
+
+/** What a wave can answer. The server looks the words up itself. */
+export const WAVE_KINDS = ["line", "prompt", "answer", "post", "photo", "up_for"] as const;
+export type WaveKind = (typeof WAVE_KINDS)[number];
+/** `id`: the prompt's key, the question's day, the post's number or the up-for value. */
+export interface WaveAbout { kind: WaveKind; id?: string | number }
+/** Something of theirs, as the wave sheet shows it. */
+export interface WaveTopic extends WaveAbout { label: string; text: string; photo?: string }
+
+/** A wave as the person who got it reads it. */
+export interface WaveNote { id: number; body: string | null; about: string | null; at: string }
+
+const QUICK: Record<WaveKind | "none", readonly string[]> = {
+  line: ["Same here", "I need to hear more", "We'd get on"],
+  prompt: ["Okay, tell me everything", "Count me in", "I have questions"],
+  answer: ["Finally, someone who gets it", "Knew it wasn't just me", "Come and tell my friends"],
+  post: ["This made me laugh", "Too true", "I need the full story"],
+  photo: ["Where is this?", "Looks like a good day", "Take me next time"],
+  up_for: ["I'm in, when?", "I know a good spot", "Me too, let's plan it"],
+  none: ["Hey, how's your week?", "What are you up to this weekend?"],
+};
+export const quickReplies = (kind: WaveKind | null) => QUICK[kind ?? "none"];
+export const WAVE_BACK_REPLIES = ["Hey, good to meet you", "Ha, let's talk", "What are you up to this weekend?"] as const;
+
 export interface FriendPerson {
   userId: string;
   name: string;
@@ -113,10 +174,52 @@ export interface FriendPageView {
   taken: boolean;
   interests: string[];
   shared: string[];
-  sameAnswers: { text: string; answer: string }[];
+  sameAnswers: { day: string; text: string; answer: string }[];
   mutuals: { people: FriendPerson[]; total: number };
   relation: Relation;
   matchId: number | null;
+  cover: PostPhoto | null;
+  prompts: { key: string; text: string }[];
+  upFor: string[];
+  sharedUpFor: string[];
+  /** Circles and rooms you're both in. */
+  together: string[];
+  /** From their posts you're allowed to see, newest first. */
+  photos: (PostPhoto & { postId: number })[];
+  latestPost: { id: number; text: string } | null;
+  vouches: { id: number; from: { userId: string; name: string; photoUrl: string | null }; body: string; metLabel: string }[];
+  met: { tables: number; plans: number; circles: number };
+  /** Their wave to you, when it's still waiting for an answer. */
+  wave: WaveNote | null;
+}
+
+/** Everything of theirs a wave could answer, best first. */
+export function waveTopics(p: FriendPageView): WaveTopic[] {
+  const out: WaveTopic[] = [];
+  const same = p.sameAnswers[0];
+  if (same) out.push({ kind: "answer", id: same.day, label: "You both said", text: same.answer });
+  for (const x of p.prompts) out.push({ kind: "prompt", id: x.key, label: promptLabel(x.key), text: x.text });
+  if (p.line) out.push({ kind: "line", label: "Their line", text: p.line });
+  if (p.latestPost) out.push({ kind: "post", id: p.latestPost.id, label: "Their post", text: p.latestPost.text });
+  if (p.photos[0]) out.push({ kind: "photo", id: p.photos[0].postId, label: "Their photo", text: "", photo: p.photos[0].thumb });
+  const up = p.sharedUpFor[0] ?? p.upFor[0];
+  if (up) out.push({ kind: "up_for", id: up, label: p.sharedUpFor.length ? "You're both up for" : "Up for", text: upForLabel(up) });
+  return out;
+}
+
+/** One person on People, and the one reason they're there. */
+export interface PersonCard extends FriendPerson {
+  relation: Relation;
+  reason: string | null;
+  wave: WaveNote | null;
+}
+export interface PeopleRow { key: string; title: string; people: PersonCard[] }
+export interface PeopleView {
+  rows: PeopleRow[];
+  /** Areas with someone in them right now. */
+  areas: string[];
+  /** Has given others something to wave at. */
+  pageReady: boolean;
 }
 
 /** Tidy what someone typed: no runs of blank lines, no stray spaces. */

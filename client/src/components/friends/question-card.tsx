@@ -122,7 +122,7 @@ export function QuestionCard({ onSayWhy }: { onSayWhy: (about: { text: string; a
                         {p.area && <span className="block text-[13px] text-vf-faint truncate">{p.area}</span>}
                       </span>
                     </Link>
-                    <WaveButton person={p} relation="none" />
+                    <WaveButton person={p} relation="none" about={{ kind: "answer", id: q.day, label: "You both said", text: q.choices[q.mine!] }} />
                   </li>
                 ))}
               </ul>

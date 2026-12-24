@@ -99,7 +99,12 @@ export function PostCard({ post, open = false, onTheirPage = false, onGone }: { 
             </span>
           </span>
         </Link>
-        {!onTheirPage && <WaveButton person={post.author} relation={post.relation} />}
+        {!onTheirPage && (
+          <WaveButton person={post.author} relation={post.relation} about={
+            post.body ? { kind: "post", id: post.id, label: "Their post", text: post.body.replace(/\s+/g, " ").slice(0, 140) }
+              : post.photos[0] && { kind: "photo", id: post.id, label: "Their photo", text: "", photo: post.photos[0].thumb }
+          } />
+        )}
         <button
           type="button"
           onClick={() => setMore(true)}

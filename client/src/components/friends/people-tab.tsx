@@ -1,105 +1,166 @@
-// People: one person at a time, wave or not now. Two waves make friends.
+// People: rows of faces to browse, each with the one reason they're there.
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
-import { MapPin, Quote } from "lucide-react";
-import { EmptyState, VfAvatar, VfButton } from "@/components/ui-vf";
+import { MoreHorizontal, SlidersHorizontal, UserRound, X } from "lucide-react";
+import { EmptyState, IconButton, VfAvatar, VfButton, VfSheet } from "@/components/ui-vf";
 import { CardsSkeleton } from "@/components/ui-vf/skeletons";
-import { useToast } from "@/hooks/use-toast";
-import { friendsApi, useFriendsDeck, useWave } from "@/hooks/use-friends";
-import type { FriendCard } from "@shared/friends";
-import { GoRow, PersonName } from "./bits";
+import { usePass, usePeople, type PeopleFilter } from "@/hooks/use-friends";
+import { avatarColor } from "@/lib/avatar-color";
+import { UP_FOR, upForLabel, type PeopleRow, type PersonCard } from "@shared/friends-feed";
+import { Chip, GoRow, PersonName, WaveButton } from "./bits";
+import { MoreSheet } from "./more-sheet";
+import { WaveWords } from "./wave-sheet";
 
-function Card({ c }: { c: FriendCard }) {
-  const shared = new Set(c.shared.map((s) => s.toLowerCase()));
-  const likes = [...c.interests].sort((a, b) => Number(shared.has(b.toLowerCase())) - Number(shared.has(a.toLowerCase())));
+const NONE: PeopleFilter = { area: null, upFor: null };
+
+function Face({ p, className }: { p: PersonCard; className: string }) {
   return (
-    <article className="rounded-[24px] border border-vf-line overflow-hidden bg-vf-surface" data-testid={`friend-card-${c.userId}`}>
-      <Link href={`/friends/u/${c.userId}`} className="relative block aspect-[4/5] max-h-[42svh] w-full bg-[var(--vf-elevated)]" aria-label={`Open ${c.name}'s page`}>
-        {c.photoUrl ? (
-          <img src={c.photoUrl} alt="" className="absolute inset-0 w-full h-full object-cover" />
-        ) : (
-          <span className="absolute inset-0 flex items-center justify-center"><VfAvatar size={120} name={c.name} seed={c.userId} /></span>
-        )}
-        <span className="absolute inset-x-0 bottom-0 p-5 pt-20 bg-gradient-to-t from-black/75 to-transparent text-white">
-          {c.wavedAtYou && <span className="block text-[14px] font-medium mb-1" data-testid="label-waved-at-you">Waved at you</span>}
-          <PersonName person={c} className="vf-h1 max-w-full [&_svg]:!text-white" />
-          {c.area && <span className="flex items-center gap-1 text-[14px] opacity-90 mt-1"><MapPin className="w-3.5 h-3.5" aria-hidden="true" /> {c.area}</span>}
+    <span className={`relative block overflow-hidden bg-[var(--vf-elevated)] ${className}`}>
+      {p.photoUrl
+        ? <img src={p.photoUrl} alt="" loading="lazy" decoding="async" className="absolute inset-0 w-full h-full object-cover" />
+        : <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center font-serif text-[72px] text-white/90" style={{ background: avatarColor(p.userId) }}>{p.name[0]}</span>}
+    </span>
+  );
+}
+
+function Person({ p, className }: { p: PersonCard; className: string }) {
+  return (
+    <li className={`flex flex-col ${className}`} data-testid={`person-${p.userId}`}>
+      <Link href={`/friends/u/${p.userId}`} className="block flex-1">
+        <Face p={p} className="aspect-[4/5] w-full rounded-[18px]" />
+        <PersonName person={p} className="mt-2.5 text-[16px] font-medium text-vf-text max-w-full" />
+        {p.area && <span className="block text-[13px] text-vf-faint truncate">{p.area}</span>}
+        {p.reason && <span className="mt-1 block text-[13.5px] leading-[19px] text-vf-muted line-clamp-2">{p.reason}</span>}
+      </Link>
+      <div className="mt-2.5"><WaveButton person={p} relation={p.relation} fullWidth /></div>
+    </li>
+  );
+}
+
+/** A row of one: beside each other, not a lone card in an empty strip. */
+function OnlyPerson({ p }: { p: PersonCard }) {
+  return (
+    <div className="flex items-center gap-4" data-testid={`person-${p.userId}`}>
+      <Link href={`/friends/u/${p.userId}`} className="flex items-center gap-4 flex-1 min-w-0">
+        <Face p={p} className="w-[104px] shrink-0 aspect-[4/5] rounded-[18px]" />
+        <span className="min-w-0">
+          <PersonName person={p} className="text-[16px] font-medium text-vf-text max-w-full" />
+          {p.area && <span className="block text-[13px] text-vf-faint truncate">{p.area}</span>}
+          {p.reason && <span className="mt-1 block text-[13.5px] leading-[19px] text-vf-muted line-clamp-2">{p.reason}</span>}
         </span>
       </Link>
-      {(c.bio || likes.length > 0) && (
-        <div className="p-5">
-          {c.bio && <p className="vf-body text-vf-text">{c.bio}</p>}
-          {likes.length > 0 && (
-            <p className={`text-[14px] leading-[21px] text-vf-muted ${c.bio ? "mt-2.5" : ""}`}>
-              {likes.slice(0, 6).map((i, n) => (
-                <span key={i}>{n > 0 && " · "}<span className={shared.has(i.toLowerCase()) ? "text-vf-text font-medium" : undefined}>{i}</span></span>
-              ))}
-            </p>
-          )}
-          {c.shared.length > 0 && <p className="text-[13px] text-vf-faint mt-1.5">You both like {c.shared.slice(0, 2).join(" and ")}.</p>}
-        </div>
+      <WaveButton person={p} relation={p.relation} />
+    </div>
+  );
+}
+
+/** Someone waiting for an answer: their words lead. */
+function Waved({ p, alone }: { p: PersonCard; alone: boolean }) {
+  const pass = usePass();
+  const [more, setMore] = useState(false);
+  const wave = p.wave!;
+  return (
+    <li className={`snap-start shrink-0 rounded-[20px] border border-vf-line bg-vf-surface p-4 flex flex-col ${alone ? "w-full" : "w-[84%] max-w-[340px]"}`} data-testid={`waved-${p.userId}`}>
+      <div className="flex items-center gap-3">
+        <Link href={`/friends/u/${p.userId}`} className="flex items-center gap-3 flex-1 min-w-0">
+          <VfAvatar size={56} src={p.photoUrl} name={p.name} seed={p.userId} />
+          <span className="min-w-0">
+            <PersonName person={p} className="text-[16px] font-medium text-vf-text max-w-full" />
+            {p.area && <span className="block text-[13px] text-vf-faint truncate">{p.area}</span>}
+          </span>
+        </Link>
+        <IconButton label={`More about ${p.name}`} onClick={() => setMore(true)} className="-mr-2" data-testid={`waved-more-${p.userId}`}><MoreHorizontal className="w-5 h-5" /></IconButton>
+      </div>
+      <div className="mt-3 flex-1"><WaveWords wave={wave} name={p.name} /></div>
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        <VfButton variant="secondary" loading={pass.isPending} onClick={() => pass.mutate(p.userId)} data-testid={`button-pass-${p.userId}`}>Not now</VfButton>
+        <WaveButton person={p} relation="waved_at_you" size="md" primary fullWidth />
+      </div>
+      <MoreSheet open={more} onOpenChange={setMore} subject={{ type: "friend_wave", id: wave.id, isMine: false, person: p }} />
+    </li>
+  );
+}
+
+const STRIP = "-mx-4 px-4 scroll-px-4 flex gap-3 overflow-x-auto scrollbar-hide snap-x";
+
+function Row({ row }: { row: PeopleRow }) {
+  const grid = row.key === "rest" || row.key === "results";
+  return (
+    <section className="mt-8 first:mt-0" aria-labelledby={`people-${row.key}`} data-testid={`people-row-${row.key}`}>
+      <h2 id={`people-${row.key}`} className="text-[17px] font-medium text-vf-text mb-3">{row.title}</h2>
+      {row.key === "waved" ? <ul className={STRIP}>{row.people.map((p) => <Waved key={p.userId} p={p} alone={row.people.length === 1} />)}</ul>
+        : row.people.length === 1 ? <OnlyPerson p={row.people[0]} />
+        : grid ? <ul className="grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-7">{row.people.map((p) => <Person key={p.userId} p={p} className="min-w-0" />)}</ul>
+        : <ul className={STRIP}>{row.people.map((p) => <Person key={p.userId} p={p} className="snap-start shrink-0 w-[44%] max-w-[190px]" />)}</ul>}
+    </section>
+  );
+}
+
+function Filters({ open, onOpenChange, value, areas, onChange }: { open: boolean; onOpenChange: (o: boolean) => void; value: PeopleFilter; areas: string[]; onChange: (f: PeopleFilter) => void }) {
+  return (
+    <VfSheet open={open} onOpenChange={onOpenChange} title="Find people" data-testid="sheet-people-filters"
+      footer={<VfButton fullWidth size="lg" onClick={() => onOpenChange(false)} data-testid="button-show-people">Show people</VfButton>}>
+      {areas.length > 0 && (
+        <>
+          <h3 className="text-[14px] text-vf-muted mb-2.5">Area</h3>
+          <div className="flex flex-wrap gap-2">
+            {areas.map((a) => <Chip key={a} on={value.area === a} onClick={() => onChange({ ...value, area: value.area === a ? null : a })} testId={`filter-area-${a}`}>{a}</Chip>)}
+          </div>
+        </>
       )}
-    </article>
+      <h3 className="text-[14px] text-vf-muted mt-6 mb-2.5">Up for</h3>
+      <div className="flex flex-wrap gap-2">
+        {UP_FOR.map((u) => <Chip key={u.value} on={value.upFor === u.value} onClick={() => onChange({ ...value, upFor: value.upFor === u.value ? null : u.value })} testId={`filter-up-for-${u.value}`}>{u.label}</Chip>)}
+      </div>
+    </VfSheet>
   );
 }
 
 export function PeopleTab() {
   const [, go] = useLocation();
-  const { toast } = useToast();
-  const { data, isLoading, isError, refetch } = useFriendsDeck();
-  const wave = useWave();
-  const [gone, setGone] = useState<Set<string>>(new Set());
-  const [passing, setPassing] = useState(false);
-  const [made, setMade] = useState<{ name: string; matchId: number } | null>(null);
-
-  const c = (data?.cards ?? []).find((x) => !gone.has(x.userId));
-  const drop = (id: string) => setGone((g) => new Set(g).add(id));
-  const busy = passing || wave.isPending;
-
-  const doWave = () => c && wave.mutate(c, {
-    onSuccess: (out) => {
-      drop(c.userId);
-      if (out.status === "friends" && out.matchId) setMade({ name: c.name, matchId: out.matchId });
-    },
-  });
-  const pass = async () => {
-    if (!c) return;
-    setPassing(true);
-    try { await friendsApi("POST", `/api/friends/pass/${c.userId}`); drop(c.userId); }
-    catch (e: any) { toast({ title: e.message }); }
-    finally { setPassing(false); }
-  };
+  const [filter, setFilter] = useState<PeopleFilter>(NONE);
+  const [open, setOpen] = useState(false);
+  const { data, isLoading, isError, refetch } = usePeople(filter);
+  const filtered = !!(filter.area || filter.upFor);
+  const active: { label: string; clear: PeopleFilter }[] = [];
+  if (filter.area) active.push({ label: filter.area, clear: { ...filter, area: null } });
+  if (filter.upFor) active.push({ label: upForLabel(filter.upFor), clear: { ...filter, upFor: null } });
 
   return (
     <div>
-      {made && (
-        <div className="mb-4 rounded-[16px] border border-vf-line bg-vf-surface p-4 flex items-center gap-3" data-testid="banner-new-friend">
-          <p className="flex-1 text-[15px] text-vf-text">You and {made.name} are friends.</p>
-          <VfButton size="sm" onClick={() => go(`/chat/${made.matchId}`)} data-testid="button-say-hi">Say hi</VfButton>
-        </div>
-      )}
-      {isLoading ? <CardsSkeleton /> : isError ? (
-        <EmptyState title="People didn't load" body="Check your connection and try again." action={<VfButton variant="secondary" onClick={() => refetch()}>Try again</VfButton>} />
-      ) : c ? (
-        <>
-          <Card c={c} />
-          <div className="grid grid-cols-2 gap-3 mt-4">
-            <VfButton variant="secondary" size="lg" disabled={busy} onClick={pass} data-testid="button-friend-pass">Not now</VfButton>
-            <VfButton size="lg" disabled={busy} loading={wave.isPending} onClick={doWave} data-testid="button-friend-wave">{c.wavedAtYou ? "Wave back" : "Wave"}</VfButton>
-          </div>
-        </>
-      ) : (
-        <div data-testid="friends-empty">
-          <EmptyState
-            title="That's everyone for now"
-            body="New people join often. Your friends are in Chats."
-            action={<VfButton variant="secondary" onClick={() => go("/friends/chats")} data-testid="button-open-friend-chats">Open chats</VfButton>}
-          />
-        </div>
-      )}
-      <div className="mt-8 border-t border-vf-line divide-y divide-vf-line">
-        <GoRow href="/vouches" icon={Quote} title="Vouches" note="Vouch for people you've met, and see who vouched for you" testId="link-vouches" />
+      <div className="flex items-center justify-between gap-3 mb-5">
+        <h1 className="vf-h1 text-vf-text">People</h1>
+        <IconButton label="Filter people" onClick={() => setOpen(true)} className={filtered ? "!text-vf-ember" : undefined} data-testid="button-people-filters"><SlidersHorizontal className="w-5 h-5" /></IconButton>
       </div>
+      {active.length > 0 && (
+        <div className="-mt-2 mb-6 flex flex-wrap gap-2">
+          {active.map((a) => (
+            <button key={a.label} type="button" onClick={() => setFilter(a.clear)} aria-label={`Remove ${a.label}`} className="min-h-[40px] pl-4 pr-3 rounded-full border border-vf-ember text-[14px] text-vf-text inline-flex items-center gap-1.5">
+              {a.label}<X className="w-4 h-4 text-vf-muted" aria-hidden="true" />
+            </button>
+          ))}
+        </div>
+      )}
+      {isLoading ? <CardsSkeleton /> : isError || !data ? (
+        <EmptyState title="People didn't load" body="Check your connection and try again." action={<VfButton variant="secondary" onClick={() => refetch()}>Try again</VfButton>} />
+      ) : (
+        <>
+          {!data.pageReady && !filtered && (
+            <div className="-mt-3 mb-6 border-b border-vf-line">
+              <GoRow href="/friends/u/me" icon={UserRound} title="Give people something to wave at" note="Add a line or an answer to your page" testId="link-finish-page" />
+            </div>
+          )}
+          {data.rows.map((r) => <Row key={r.key} row={r} />)}
+          {!data.rows.length && (
+            <div data-testid="friends-empty">
+              {filtered
+                ? <EmptyState title="Nobody here yet" body="Try another area, or something else to do." action={<VfButton variant="secondary" onClick={() => setFilter(NONE)}>Show everyone</VfButton>} />
+                : <EmptyState title="That's everyone for now" body="New people join often. Your friends are in Chats." action={<VfButton variant="secondary" onClick={() => go("/friends/chats")} data-testid="button-open-friend-chats">Open chats</VfButton>} />}
+            </div>
+          )}
+        </>
+      )}
+      <Filters open={open} onOpenChange={setOpen} value={filter} areas={data?.areas ?? []} onChange={setFilter} />
     </div>
   );
 }

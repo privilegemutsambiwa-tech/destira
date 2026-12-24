@@ -13,7 +13,7 @@ import { useProfile } from "@/hooks/use-profiles";
 import { DestiraLoadingScreen } from "@/components/brand/logo";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { withStaleBuildReload } from "@/lib/stale-build";
-import { consumePendingInvite, resolvePendingInviteRoute, stashPendingEvent } from "@/lib/pending-invite";
+import { consumePendingInvite, resolvePendingInviteRoute, stashPendingEvent, stashPendingFriend } from "@/lib/pending-invite";
 import { useEffect, useLayoutEffect, useState, lazy, createElement, Suspense, type ComponentType } from "react";
 
 // Code-split and NOT linked from anywhere in the member app (no nav item, no
@@ -224,6 +224,17 @@ function EventLinkGate({ params }: { params: { id?: string } }) {
   return <ProtectedRoute component={EventDetail} params={params} />;
 }
 
+// A Friends page shared on WhatsApp: signed-out members come back to it once
+// they're in.
+function FriendLinkGate({ params }: { params: { userId?: string } }) {
+  const { user, isLoading } = useAuth();
+  const id = params.userId;
+  useEffect(() => {
+    if (!isLoading && !user && id && id !== "me") stashPendingFriend(id);
+  }, [isLoading, user, id]);
+  return <ProtectedRoute component={FriendPage} />;
+}
+
 function AuthenticatedHome() {
   const { data: profile, isLoading } = useProfile();
   const [, setLocation] = useLocation();
@@ -393,9 +404,7 @@ function Router() {
       <Route path="/friends/post/:id">
         <ProtectedRoute component={FriendPost} />
       </Route>
-      <Route path="/friends/u/:userId">
-        <ProtectedRoute component={FriendPage} />
-      </Route>
+      <Route path="/friends/u/:userId">{(params) => <FriendLinkGate params={params as { userId?: string }} />}</Route>
       <Route path="/friends">
         <ProtectedRoute component={Friends} />
       </Route>

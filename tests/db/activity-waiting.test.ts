@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { db } from "../../server/db";
 import { directMessages, matches } from "@shared/schema";
 import { waitingFor } from "../../server/activity";
-import { wave } from "../../server/friends/index";
+import { wave } from "../../server/friends/waves";
 import { addMember } from "./fixtures";
 
 const member = (id: string, lookingFor = "both") => addMember(id, { lookingFor, isPublic: true, onboardingCompleted: true, moderationStatus: "active", location: "Harare" });
