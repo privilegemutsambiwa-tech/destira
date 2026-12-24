@@ -5,11 +5,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
-import { Loader2, X, Plus, CheckCheck } from "lucide-react";
-import { useCreatePoll, usePollByMessage, useVotePoll, useGameByMessage, useGroupMessageReadInfo } from "@/hooks/use-interactions";
+import { BarChart3, Dices, Loader2, X, Plus, CheckCheck } from "lucide-react";
+import { useCreatePoll, usePollByMessage, useVotePoll, useGroupMessageReadInfo } from "@/hooks/use-interactions";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
-import { RichCard, CardHeader, StatusPill, GAME_ICON_LABEL, GameProgress } from "@/components/game-room";
+import { RichCard, CardHeader, StatusPill } from "@/components/group-chat/rich-card";
+import { GAME_ICONS } from "@/components/games/parts";
+import { useTableCard } from "@/lib/room-games";
+import { gameName } from "@shared/room-games";
 import { EMBER, FAINT, INK, LINE, MUTED, TEXT } from "@/components/group-chat/chat-utils";
 
 export function PollBubble({ messageId, groupId }: { messageId: number; groupId: number }) {
@@ -32,7 +35,7 @@ export function PollBubble({ messageId, groupId }: { messageId: number; groupId:
 
   return (
     <RichCard testId={`poll-bubble-${messageId}`}>
-      <CardHeader icon="📊" title={poll.question} status={<StatusPill>{totalVotes} vote{totalVotes !== 1 ? "s" : ""}</StatusPill>} />
+      <CardHeader icon={<BarChart3 className="w-4 h-4" style={{ color: EMBER }} />} title={poll.question} status={<StatusPill>{totalVotes} vote{totalVotes !== 1 ? "s" : ""}</StatusPill>} />
       {poll.allowMultiple && <p className="text-xs mb-2" style={{ color: FAINT }}>Multiple answers allowed</p>}
       <div className="space-y-1.5">
         {options?.map((opt: any) => {
@@ -167,38 +170,35 @@ export function PollComposerDialog({ groupId, open, onClose }: { groupId: number
   );
 }
 
-// A game is now an opt-in room, not an inline card — this is just the
-// pointer message announcing it, matching how a link preview points at a
-// group invite instead of embedding the whole thing. The actual play
-// surface lives at /lounge/group/:groupId/games/:gameId (GameRoomScreen).
+// The room's table in the chat (server/room-games/): what's being played and
+// how many are in, and once it has closed, how it went.
 export function GameBubble({ messageId, groupId }: { messageId: number; groupId: number }) {
-  const { data: state, isLoading } = useGameByMessage(messageId);
+  const { data: card, isLoading } = useTableCard(messageId);
   const [, setLocation] = useLocation();
 
-  if (isLoading) return <Loader2 className="w-4 h-4 animate-spin" style={{ color: MUTED }} />;
-  if (!state) return null;
-
-  const revealed = state.status === "revealed";
+  if (isLoading) return <div className="w-[240px] h-[116px]" aria-hidden="true" />;
+  if (!card) return null;
+  // A table moves between games, so a closed one isn't named after its last.
+  const Icon = card.open && card.kind ? GAME_ICONS[card.kind] : Dices;
+  const line = !card.open
+    ? card.last ?? "Start another from Games."
+    : card.playing > 0 ? `${card.status} · ${card.playing} playing` : `${card.startedByName ?? "Someone"} opened a table`;
 
   return (
     <RichCard testId={`game-bubble-${messageId}`}>
-      <CardHeader
-        icon={GAME_ICON_LABEL[state.kind] || "🎮"}
-        title={state.label}
-        status={<GameProgress state={state} />}
-      />
-      <p className="text-xs mb-3" style={{ color: MUTED }}>
-        {state.startedByNickname} started this · {state.eligibleCount} playing
-      </p>
-      <Button
-        size="sm"
-        className="w-full btn-press"
-        style={{ background: EMBER, color: INK, border: "none" }}
-        onClick={() => setLocation(`/lounge/group/${groupId}/games/${state.id}`)}
-        data-testid={`button-open-game-${state.id}`}
-      >
-        {revealed ? "See results" : "Join"}
-      </Button>
+      <CardHeader icon={<Icon className="w-4 h-4" style={{ color: EMBER }} />} title={card.open ? gameName(card.kind) : "Games are over"} />
+      <p className="text-[13px] leading-[18px]" style={{ color: MUTED }} data-testid="game-bubble-line">{line}</p>
+      {card.open && (
+        <Button
+          size="sm"
+          className="w-full btn-press mt-3"
+          style={{ background: EMBER, color: INK, border: "none" }}
+          onClick={() => setLocation(`/lounge/group/${groupId}/games/${card.id}`)}
+          data-testid={`button-open-game-${card.id}`}
+        >
+          Join
+        </Button>
+      )}
     </RichCard>
   );
 }

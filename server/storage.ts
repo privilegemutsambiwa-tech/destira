@@ -2,7 +2,7 @@ import { db } from "./db";
 import {
   profiles, matches, interviews, groups, groupMembers, directMessages, groupMessages,
   userPhotos, groupJoinRequests, groupInviteLinks, groupModerationLogs,
-  polls, pollOptions, pollVotes, messageReactions, starredMessages,
+  polls, pollOptions, pollVotes, roomGames, roomGameScores, dailyQuizPlays, messageReactions, starredMessages,
   twinMemory, twinNotifications, subscriptions, payments, entitlements,
   twinProfilesStructured, twinMemoryFacts, twinMemorySummary,
   questions, userAnswers, questionSchedule, auditLogs,
@@ -1426,6 +1426,8 @@ export class DatabaseStorage implements IStorage {
     await db.delete(groupJoinRequests).where(eq(groupJoinRequests.groupId, id));
     await db.delete(groupInviteLinks).where(eq(groupInviteLinks.groupId, id));
     await db.delete(groupModerationLogs).where(eq(groupModerationLogs.groupId, id));
+    await db.delete(roomGames).where(eq(roomGames.groupId, id));
+    await db.delete(roomGameScores).where(eq(roomGameScores.groupId, id));
     await db.delete(groups).where(eq(groups.id, id));
   }
 
@@ -2983,8 +2985,10 @@ export class DatabaseStorage implements IStorage {
     // Messaging
     await db.delete(starredMessages).where(eq(starredMessages.userId, userId));
     await db.delete(messageReactions).where(eq(messageReactions.userId, userId));
-    // Polls
+    // Polls and games
     await db.delete(pollVotes).where(eq(pollVotes.userId, userId));
+    await db.delete(roomGameScores).where(eq(roomGameScores.userId, userId));
+    await db.delete(dailyQuizPlays).where(eq(dailyQuizPlays.userId, userId));
     // Q&A
     await db.delete(userAnswers).where(eq(userAnswers.userId, userId));
     await db.delete(questionSchedule).where(eq(questionSchedule.userId, userId));

@@ -16,7 +16,7 @@ import { GameNightBanner } from "@/components/game-nights";
 import { RoomVoiceBubble, useRoomVoice } from "@/components/room-voice";
 import { MicButton, RecordingBar } from "@/components/dm-composer-extras";
 import { PausedNotice, RemoveMessageSheet, RoomRulesCard, SlowModeLine, removedLine, usePostingState, useSlowMode } from "@/components/room-moderation";
-import { gameName } from "@/lib/game-names";
+import { gameName } from "@shared/room-games";
 import { IconButton } from "@/components/ui-vf";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
@@ -112,6 +112,15 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
   const hangouts = useRoomHangouts(groupId, !!group?.isMember);
   const [planOpen, setPlanOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  // "Say hello" at the end of a game lands here with that person's card open.
+  const [greet, setGreet] = useState(() => new URLSearchParams(window.location.search).get("member"));
+  useEffect(() => {
+    if (!greet || !roomMembers) return;
+    const m = (roomMembers as any[]).find((x) => x.userId === greet);
+    if (m) setMemberCard(m);
+    setGreet(null);
+    window.history.replaceState(window.history.state, "", window.location.pathname);
+  }, [greet, roomMembers]);
   // "Who did you click with?" for a hangout: from its chat card, or a push (?clicks=<id>).
   const [clicksFor, setClicksFor] = useState<number | null>(() => {
     const v = Number(new URLSearchParams(window.location.search).get("clicks"));
@@ -1045,7 +1054,7 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
                   {[
                     { label: "Plan a hangout", Icon: MapPin, testId: "button-hangout", run: openPlan },
                     { label: "Start a poll", Icon: BarChart3, testId: "button-poll", run: () => setShowPollDialog(true) },
-                    { label: "Play a game", Icon: Dices, testId: "button-game", run: () => setLocation(`/lounge/group/${groupId}/games`) },
+                    { label: "Games", Icon: Dices, testId: "button-game", run: () => setLocation(`/lounge/group/${groupId}/games`) },
                   ].map(({ label, Icon, testId, run }) => (
                     <button
                       key={testId}

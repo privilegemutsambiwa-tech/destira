@@ -1,19 +1,10 @@
-// Shared visual language for group games in the room's main chat
-// (GroupChat.tsx): the announcement card a new round posts. The rooms
-// themselves, Game Night, live in components/games/ and pages/GameRoom*.tsx.
-import { GAME_THEMES } from "@/components/games/game-theme";
-
+// The card polls and games share in a room's chat.
 const SURFACE2 = "var(--vf-surface2)";
 const LINE = "var(--vf-line)";
 const MUTED = "var(--vf-muted)";
 const TEXT = "hsl(var(--vf-text))";
 const EMBER = "hsl(var(--vf-ember))";
 const MINT = "hsl(var(--vf-mint))";
-
-/** Each game's glyph, the same one Game Night uses (components/games/game-theme.ts). */
-export const GAME_ICON_LABEL: Record<string, string> = Object.fromEntries(
-  Object.values(GAME_THEMES).map((t) => [t.kind, t.glyph]),
-);
 
 // Shared shell for every rich, interactive chat card (polls, games) — always
 // the same opaque, neutral surface regardless of who sent the message.
@@ -29,7 +20,7 @@ export function RichCard({ children, testId }: { children: React.ReactNode; test
   );
 }
 
-export function CardHeader({ icon, title, status }: { icon: string; title: string; status?: React.ReactNode }) {
+export function CardHeader({ icon, title, status }: { icon: React.ReactNode; title: string; status?: React.ReactNode }) {
   return (
     <div className="flex items-center gap-2.5 mb-3">
       <span
@@ -55,9 +46,4 @@ export function StatusPill({ children, tone = "muted" }: { children: React.React
       {children}
     </span>
   );
-}
-
-export function GameProgress({ state }: { state: any }) {
-  if (state.status === "revealed") return <StatusPill tone="mint">✓ Revealed</StatusPill>;
-  return <StatusPill>{state.responseCount}/{state.eligibleCount} answered</StatusPill>;
 }

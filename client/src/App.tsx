@@ -97,8 +97,9 @@ const Crown = screen(() => import("@/pages/Crown"));
 const ProfileDetails = screen(() => import("@/pages/ProfileDetails"));
 const Filters = screen(() => import("@/pages/Filters"));
 const GroupChatPage = screen(() => import("@/pages/GroupChat"));
-const GameRoomLobby = screen(() => import("@/pages/GameRoomLobby"));
-const GameRoomScreen = screen(() => import("@/pages/GameRoomScreen"));
+const RoomGames = screen(() => import("@/pages/RoomGames"));
+const RoomTable = screen(() => import("@/pages/RoomTable"));
+const DailyQuiz = screen(() => import("@/pages/DailyQuiz"));
 const GroupInfoPage = screen(() => import("@/pages/GroupInfo"));
 const GroupSettings = screen(() => import("@/pages/GroupSettings"));
 const JoinGroup = screen(() => import("@/pages/JoinGroup"));
@@ -408,11 +409,15 @@ function Router() {
       <Route path="/lounge/group/:groupId/settings">
         {(params) => <ProtectedRoute component={GroupSettings} params={params} />}
       </Route>
+      {/* Before :gameId, which would match it. */}
+      <Route path="/lounge/group/:groupId/games/daily">
+        {(params) => <ProtectedRoute component={DailyQuiz} params={params} />}
+      </Route>
       <Route path="/lounge/group/:groupId/games/:gameId">
-        {(params) => <ProtectedRoute component={GameRoomScreen} params={params} />}
+        {(params) => <ProtectedRoute component={RoomTable} params={params} />}
       </Route>
       <Route path="/lounge/group/:groupId/games">
-        {(params) => <ProtectedRoute component={GameRoomLobby} params={params} />}
+        {(params) => <ProtectedRoute component={RoomGames} params={params} />}
       </Route>
       <Route path="/lounge/group/:groupId">
         {(params) => <ProtectedRoute key={params.groupId} component={GroupChatPage} params={params} />}

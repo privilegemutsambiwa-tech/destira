@@ -117,7 +117,7 @@ const SIGNED_IN = [
   "/essentials", "/onboarding", "/meet-your-twin", "/invite",
   "/profile", "/u/:them", "/photos", "/profile/details", "/profile/preview",
   "/matches", "/discover", "/chats", "/chat/:match", "/interviews",
-  "/lounge", "/lounge/group/:group", "/lounge/group/:group/info", "/lounge/group/:group/games",
+  "/lounge", "/lounge/group/:group", "/lounge/group/:group/info", "/lounge/group/:group/games", "/lounge/group/:group/games/daily",
   "/events", "/events/:event", "/events/host", "/hosts/:host", "/settings/events", "/settings/filters",
   "/wingman", "/introductions", "/vouches", "/plans-board", "/circles", "/tables",
   "/friends", "/friends?tab=people", "/friends?tab=plans", "/friends/u/me", "/friends/u/:them", "/friends/post/:post",
