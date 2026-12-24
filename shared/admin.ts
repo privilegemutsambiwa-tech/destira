@@ -85,8 +85,8 @@ export const MODERATION_ACTION_COPY: Record<
     reporterNotice: "We removed the content you reported.",
   },
   remove_message: {
-    label: "Remove message",
-    targetNotice: "A message you sent was removed for violating our guidelines.",
+    label: "Remove message or post",
+    targetNotice: "Something you wrote was removed for violating our guidelines.",
     reporterNotice: "We removed the content you reported.",
   },
   unpublish_event: {

@@ -12,6 +12,8 @@ export interface ChoiceOption<T extends string> {
   label: string;
   /** A small figure after the label, such as an unread count. */
   count?: number;
+  /** Something new since they last looked. */
+  dot?: boolean;
   testId?: string;
 }
 
@@ -75,6 +77,7 @@ export function SegmentedControl<T extends string>({
             <span className="relative inline-flex items-center gap-1.5">
               {o.label}
               {o.count != null && o.count > 0 && <span className="vf-figure text-[12px] text-vf-ember">{o.count}</span>}
+              {o.dot && <span className="w-1.5 h-1.5 rounded-full bg-vf-ember" role="img" aria-label="New since you last looked" />}
             </span>
           </button>
         );

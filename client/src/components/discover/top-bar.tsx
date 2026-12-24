@@ -5,10 +5,8 @@ import { TonightsThree } from "@/components/tonights-three";
 import { TonightSeatStrip } from "@/components/seat-ticket";
 import { useMySeats } from "@/hooks/use-events";
 import { TwinOrbButton } from "@/components/twin-orb";
-import { MapPin, ChevronLeft, Users } from "lucide-react";
-import { wantsFriends } from "@shared/friends";
-import { Link } from "wouter";
-import { useProfile } from "@/hooks/use-profiles";
+import { MapPin, ChevronLeft } from "lucide-react";
+import { SideSwitch } from "@/components/friends/bits";
 import { greetingFor } from "./card-gallery";
 import { StoriesCarousel } from "./stories-carousel";
 import { useT } from "@/lib/i18n";
@@ -52,10 +50,9 @@ export function DiscoverTopBar({ filter, onScope, name }: { filter: FilterChip; 
   const now = new Date();
   const date = now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
   const { data: seats } = useMySeats();
-  const { data: me } = useProfile();
-  const friendsToo = wantsFriends((me as any)?.lookingFor);
   return (
     <header className="mb-5 flex flex-col gap-3" data-testid="discover-top-bar">
+      <div className="mb-2"><SideSwitch side="love" /></div>
       <div className="flex items-start gap-3">
         <div className="flex-1 min-w-0">
           <div className="vf-label text-vf-faint" data-testid="text-discover-date">{date}</div>
@@ -67,16 +64,6 @@ export function DiscoverTopBar({ filter, onScope, name }: { filter: FilterChip; 
       </div>
       <div className="flex flex-wrap items-center gap-2" data-testid="filter-chips">
         <ScopePill active={filter === "nearby"} onToggle={onScope} />
-        {friendsToo && (
-          <Link href="/friends">
-            <span
-              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-vf-mint/40 text-vf-mint text-[13px] cursor-pointer hover:bg-vf-mint/[0.08]"
-              data-testid="chip-friends"
-            >
-              <Users className="w-3.5 h-3.5" /> {t("disc.friends")}
-            </span>
-          </Link>
-        )}
         <FirstDayChip />
       </div>
       <TonightSeatStrip seats={seats} />

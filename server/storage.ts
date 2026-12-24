@@ -19,6 +19,7 @@ import {
   type Story, type StoryMedia, type StoryLike, type StoryComment, type StoryView, type Plan,
   type ChatRequest, type BlockedUser, type SupportTicket,
   type InviteRequest, type InsertInviteRequest,
+  friendPosts, friendPostReactions, friendPostComments, friendPollVotes, friendAnswers, friendPages, friendWaves, friendPasses,
   pushSubscriptions, deviceTokens, referrals, referralCodes, profileViewGrants, signupSources, shareEvents, dailyPicks, userActivityDaily,
 } from "@shared/schema";
 import { users } from "@shared/models/auth";
@@ -3039,6 +3040,15 @@ export class DatabaseStorage implements IStorage {
     await db.delete(storyComments).where(eq(storyComments.userId, userId));
     await db.delete(storyViews).where(eq(storyViews.userId, userId));
     await db.delete(stories).where(eq(stories.userId, userId));
+    // Friends: posts take their own reactions, replies and votes with them.
+    await db.delete(friendPostReactions).where(eq(friendPostReactions.userId, userId));
+    await db.delete(friendPostComments).where(eq(friendPostComments.authorId, userId));
+    await db.delete(friendPollVotes).where(eq(friendPollVotes.userId, userId));
+    await db.delete(friendPosts).where(eq(friendPosts.authorId, userId));
+    await db.delete(friendAnswers).where(eq(friendAnswers.userId, userId));
+    await db.delete(friendPages).where(eq(friendPages.userId, userId));
+    await db.delete(friendWaves).where(or(eq(friendWaves.fromId, userId), eq(friendWaves.toId, userId)));
+    await db.delete(friendPasses).where(or(eq(friendPasses.userId, userId), eq(friendPasses.targetId, userId)));
     // Profile (last, FK anchor)
     await db.delete(profiles).where(eq(profiles.userId, userId));
 

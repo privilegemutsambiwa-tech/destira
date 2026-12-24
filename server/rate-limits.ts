@@ -65,6 +65,8 @@ export const LIMITS = {
   media: { windowMs: MIN, limit: 15 },
   roomPosts: { windowMs: MIN, limit: 30 },
   storyReplies: { windowMs: MIN, limit: 20 },
+  friendsPosts: { windowMs: MIN, limit: 20 },
+  friendsTaps: { windowMs: MIN, limit: 90 },
   reports: { windowMs: HOUR, limit: 20 },
   ai: { windowMs: MIN, limit: 20 },
   aiDay: { windowMs: DAY, limit: 400 },
@@ -110,6 +112,15 @@ export function registerMemberRateLimits(app: Express) {
   app.use(/^\/api\/messages\/\d+\/media$/, m(LIMITS.media, "You're sending a lot of photos and voice notes. Try again in a minute."));
   app.use(/^\/api\/groups\/\d+\/messages$/, m(LIMITS.roomPosts, "You're posting very fast. Try again in a minute."));
   app.use(/^\/api\/stories\/\d+\/comments$/, m(LIMITS.storyReplies, "Too many replies at once. Try again in a minute."));
+
+  app.use(
+    [/^\/api\/friends\/posts$/, /^\/api\/friends\/posts\/\d+\/comments$/],
+    m(LIMITS.friendsPosts, "You're posting very fast. Try again in a minute."),
+  );
+  app.use(
+    [/^\/api\/friends\/posts\/\d+\/(reaction|vote)$/, /^\/api\/friends\/question$/],
+    m(LIMITS.friendsTaps, "That's a lot of taps at once. Try again in a minute."),
+  );
 
   // Reports of a member or an event, one count between them.
   app.use(

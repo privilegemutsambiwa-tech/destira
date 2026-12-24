@@ -70,7 +70,9 @@ test("a member from before Friends is asked once on Discover", async ({ browser,
     const card = page.getByTestId("note-friends-invite");
     await expect(card).toBeVisible();
     await expect(card).toContainText("Destira is for friends too");
-    await expect(page.getByTestId("chip-friends").or(page.getByTestId("tab-friends"))).toHaveCount(0);
+    // The way in is there for everyone; being on Friends still takes a yes.
+    await expect(page.getByTestId("tab-friends-side")).toBeVisible();
+    expect((await (await ctx.request.get("/api/friends/deck")).json()).on).toBe(false);
     await page.getByTestId("button-friends-invite").click();
     await expect(page.getByText("Friends is on.").first()).toBeVisible();
     await expect.poll(async () => (await (await ctx.request.get("/api/profiles/me")).json()).lookingFor).toBe("both");

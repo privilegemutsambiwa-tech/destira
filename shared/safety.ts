@@ -32,7 +32,7 @@ const INVESTMENT =
 const SCRIPT =
   /\b(peace ?keeping|deployed (in|to|abroad)|army (doctor|general|captain)|oil rig|offshore (engineer|platform|job)|un mission|inheritance|consignment|(package|parcel|box) (is )?(stuck|held|seized)|customs (fee|clearance|duty)|clearance fee|diplomat(ic)? (bag|box))\b/i;
 const TRANSACTIONAL = /\b(sugar ?(daddy|mummy|mommy|baby)|blesser|blessee|monthly allowance|weekly allowance|allowance of|(give|offer|send|pay) you (an? )?allowance|spoil you financially|i will pay you(?! back)|pay you to)\b/i;
-const PHONE = /(\+?263[\s-]?7[1378]\d|\b07[1378]\d)[\s-]?\d{3}[\s-]?\d{3,4}\b|\+\d[\d\s-]{9,15}\d/;
+export const PHONE_NUMBER = /(\+?263[\s-]?7[1378]\d|\b07[1378]\d)[\s-]?\d{3}[\s-]?\d{3,4}\b|\+\d[\d\s-]{9,15}\d/;
 const OFF_APP = /\b(whatsapp|whats app|watsapp|wa\.me|telegram|signal app|imo app|my number is|call me on|text me on|inbox me on|add me on)\b/i;
 
 function snippet(text: string, m: RegExpExecArray | null): string {
@@ -56,7 +56,7 @@ export function detectRisks(text: string | null | undefined): RiskHit[] {
   if (scr) hits.push({ kind: "scam_script", severity: "medium", snippet: snippet(t, scr) });
   const tr = TRANSACTIONAL.exec(t);
   if (tr) hits.push({ kind: "transactional", severity: "medium", snippet: snippet(t, tr) });
-  const off = PHONE.exec(t) ?? OFF_APP.exec(t);
+  const off = PHONE_NUMBER.exec(t) ?? OFF_APP.exec(t);
   if (off) hits.push({ kind: "off_platform", severity: "low", snippet: snippet(t, off) });
   return hits;
 }
