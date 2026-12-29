@@ -1,4 +1,5 @@
 // Twin chat: message types, prompts, the avatar, typing dots and the trust panel (split out of pages/TwinChat.tsx).
+import { sized, widthFor } from "@/lib/photo-url";
 import { Switch } from "@/components/ui/switch";
 import { Brain, Shield, Loader2, Check, CheckCheck, RefreshCw } from "lucide-react";
 import { useTwinStructuredProfile, useExtractTwinProfile } from "@/hooks/use-interactions";
@@ -59,7 +60,7 @@ export function TwinAvatar({ url, size = 20 }: { url: string | null; size?: numb
   if (url) {
     return (
       <img
-        src={url}
+        src={sized(url, widthFor(size))}
         alt=""
         className="rounded-full object-cover shrink-0"
         style={{ width: size, height: size }}

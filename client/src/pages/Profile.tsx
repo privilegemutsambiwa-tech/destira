@@ -1,3 +1,4 @@
+import { sized } from "@/lib/photo-url";
 import { useState, useEffect, useMemo } from "react";
 import { LayoutShell } from "@/components/layout-shell";
 import { useProfile, useUpdateProfile, useUpdatePrompts, useProfileWeek, type ProfilePrompt } from "@/hooks/use-profiles";
@@ -246,7 +247,7 @@ export default function Profile() {
           <div className="relative overflow-hidden rounded-[28px] aspect-[4/5] sm:aspect-[16/10] max-h-[620px] w-full bg-vf-surface2" data-testid="portrait-photo">
             {leadPhoto ? (
               <img
-                src={leadPhoto}
+                src={sized(leadPhoto, 800)}
                 alt={profile.displayName || "You"}
                 className="absolute inset-0 w-full h-full object-cover"
                 style={{ objectPosition: leadFocal }}
@@ -278,7 +279,7 @@ export default function Profile() {
                 data-testid="button-view-own-story"
               >
                 {leadPhoto ? (
-                  <img src={leadPhoto} alt="" className="w-full h-full object-cover" style={{ objectPosition: leadFocal }} />
+                  <img src={sized(leadPhoto, 160)} alt="" className="w-full h-full object-cover" style={{ objectPosition: leadFocal }} />
                 ) : (
                   <span className="font-display text-white text-[20px]">{(profile.displayName || "?")[0]?.toUpperCase()}</span>
                 )}
@@ -560,7 +561,7 @@ export default function Profile() {
               <div className="grid grid-cols-3 gap-3">
                 {gallery.slice(0, 5).map((p: any) => (
                   <div key={p.id} className="rounded-[16px] overflow-hidden border border-vf-line bg-vf-surface2" style={{ aspectRatio: "3 / 4" }} data-testid={`gallery-photo-${p.id}`}>
-                    <img src={p.photoUrl} alt="" className="w-full h-full object-cover" />
+                    <img src={sized(p.photoUrl, 480)} alt="" className="w-full h-full object-cover" />
                   </div>
                 ))}
                 <button aria-label="Add photos"

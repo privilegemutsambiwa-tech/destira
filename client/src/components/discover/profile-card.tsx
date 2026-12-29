@@ -1,6 +1,7 @@
 // Discover: the person in front of you. Photos and badges first, then why
 // you might click and their own words. Leaves left on a pass, right on a like.
 
+import { sized } from "@/lib/photo-url";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight, Check, MapPin, Star } from "lucide-react";
 import { CrownBadge, CrownPlaque, useIsCrown } from "@/components/crown-badge";
@@ -99,7 +100,7 @@ export function ProfileCard({
                 <div className="w-full h-full rounded-full overflow-hidden bg-vf-surface2 flex items-center justify-center">
                   {profile.coverPhotoUrl || profile.user?.profileImageUrl ? (
                     <img
-                      src={profile.coverPhotoUrl || profile.user?.profileImageUrl}
+                      src={sized(profile.coverPhotoUrl || profile.user?.profileImageUrl, 160)}
                       alt=""
                       className="w-full h-full object-cover"
                     />

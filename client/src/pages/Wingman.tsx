@@ -1,5 +1,6 @@
 // Wingman (docs/destira-3-upgrade-prompt.md Part O6): the people friends in
 // your circles think you'd like, who suggested each one, and why.
+import { sized } from "@/lib/photo-url";
 import { useState } from "react";
 import { Link } from "wouter";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -27,7 +28,7 @@ function Suggestion({ s }: { s: WingmanReceived }) {
       <Link href={`/u/${c.userId}`}>
         <div className="flex gap-3.5 p-4 cursor-pointer">
           <div className="w-[76px] shrink-0 rounded-[12px] bg-vf-surface2 overflow-hidden" style={{ aspectRatio: "4 / 5" }}>
-            {c.photoUrl ? <img src={c.photoUrl} alt="" className="w-full h-full object-cover" /> : (
+            {c.photoUrl ? <img src={sized(c.photoUrl, 480)} alt="" className="w-full h-full object-cover" /> : (
               <div className="w-full h-full flex items-center justify-center font-serif text-[28px] text-vf-faint">{c.name[0]}</div>
             )}
           </div>

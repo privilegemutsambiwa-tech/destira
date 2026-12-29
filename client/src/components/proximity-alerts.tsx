@@ -1,3 +1,4 @@
+import { sized } from "@/lib/photo-url";
 import { useEffect } from "react";
 import { useLocation } from "wouter";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
@@ -84,7 +85,7 @@ export function ProximityAlerts() {
                 <div className="mt-3 flex items-center gap-3">
                   {alert.subject.portraitUrl ? (
                     <img
-                      src={alert.subject.portraitUrl}
+                      src={sized(alert.subject.portraitUrl, 160)}
                       alt=""
                       className="w-11 h-11 rounded-full object-cover shrink-0"
                     />

@@ -1,3 +1,4 @@
+import { sized } from "@/lib/photo-url";
 import { useMemo, useState } from "react";
 import { LayoutShell } from "@/components/layout-shell";
 import {
@@ -171,7 +172,7 @@ function LikeCard({
         data-testid={`row-like-${like.matchId}-open`}
       >
         {photo ? (
-          <img src={photo} alt="" className="absolute inset-0 w-full h-full object-cover" loading="lazy" />
+          <img src={sized(photo, 480)} alt="" className="absolute inset-0 w-full h-full object-cover" loading="lazy" />
         ) : (
           <span className="absolute inset-0 flex items-center justify-center" style={{ background: crown ? "radial-gradient(circle at 50% 35%, #2A2016, #0D0A08 75%)" : avatarColor(like.fromUserId) }}>
             <span className={`font-display text-[56px] ${crown ? "vf-crown-name" : "text-white/85"}`}>{first[0]?.toUpperCase()}</span>
@@ -613,7 +614,7 @@ function IntroCard({ intro, onOpen, onAccept, onDecline, busy }: { intro: Intro;
       <div className="rounded-[18.5px] bg-vf-surface p-4">
         <button onClick={onOpen} className="flex items-center gap-3 text-left w-full">
           {intro.photoUrl ? (
-            <img src={intro.photoUrl} alt="" className="w-14 h-14 rounded-full object-cover shrink-0" />
+            <img src={sized(intro.photoUrl, 160)} alt="" className="w-14 h-14 rounded-full object-cover shrink-0" />
           ) : (
             <VfAvatar name={name} size={56} />
           )}

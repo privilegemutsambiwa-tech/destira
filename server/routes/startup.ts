@@ -20,6 +20,7 @@ import { sendDailyDigest, sendWeeklyDigest } from "../email/digest";
 import { ensureSignupTestTables } from "../signup-test";
 import { ensureEmailProofTable } from "../email-proof";
 import { lockTables } from "../lock-tables";
+import { ensureMediaLinks } from "../media-links";
 
 export async function startBackgroundWork() {
   // No guest login: a dating app can't have one shared account that any
@@ -156,6 +157,8 @@ export async function startBackgroundWork() {
     .catch((e) => console.error("[date-safety] couldn't create date_safety_checks:", e));
   // A/B test arms (Part H4): the table on first boot.
   ensureExperimentArmsTable().catch((e) => console.error("[first-session] couldn't create experiment_arms:", e));
+  // Photo links kept through a restart (server/media-links.ts).
+  ensureMediaLinks().catch((e) => console.error("[media-links] couldn't create media_links:", e));
   // Before anyone can sign in by email link: it reads this table.
   ensureEmailProofTable().catch((e) => console.error("[email-proof] couldn't create its table:", e));
   ensureMemberLanguageTable().catch((e) => console.error("[language] couldn't create member_languages:", e));

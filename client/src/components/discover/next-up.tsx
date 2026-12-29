@@ -1,6 +1,7 @@
 // Discover: a peek at who's next, never a way to get to them. Tapping one
 // only says to decide on the person in front first.
 
+import { sized } from "@/lib/photo-url";
 import { useToast } from "@/hooks/use-toast";
 import { haptic } from "@/lib/haptics";
 import { avatarColor } from "@/lib/avatar-color";
@@ -47,7 +48,7 @@ export function NextUp({ upcoming, currentName }: { upcoming: any[]; currentName
                   <span className={`font-display text-4xl ${crown ? "vf-crown-name" : "text-white/90"}`}>{p.displayName?.[0] || "?"}</span>
                 </div>
                 {p.coverPhotoUrl && (
-                  <img src={p.coverPhotoUrl} alt="" className="absolute inset-0 w-full h-full object-cover" />
+                  <img src={sized(p.coverPhotoUrl, 480)} alt="" className="absolute inset-0 w-full h-full object-cover" />
                 )}
                 <div className="absolute inset-x-0 bottom-0 h-3/5 bg-gradient-to-t from-vf-scrim to-transparent pointer-events-none" />
                 {crown && (

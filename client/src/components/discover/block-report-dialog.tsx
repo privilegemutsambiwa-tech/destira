@@ -1,6 +1,7 @@
 // Discover: "Block this person?" / "Report this person?", with an optional
 // reason and the photo it's about.
 
+import { sized } from "@/lib/photo-url";
 import type { GalleryPhoto } from "./card-gallery";
 import { useT } from "@/lib/i18n";
 
@@ -63,7 +64,7 @@ export function BlockReportDialog({
                         }}
                         data-testid={`button-report-photo-${p.id}`}
                       >
-                        <img src={p.w800 || p.url} alt="" className="w-full h-full object-cover" />
+                        <img src={sized(p.w800 || p.url, 480)} alt="" className="w-full h-full object-cover" />
                       </button>
                     ))}
                   </div>

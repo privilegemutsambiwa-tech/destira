@@ -1,5 +1,6 @@
 // Pieces of a room that both sides' Lounge pages use: its cover, the join
 // button, and the sheet that makes a new one.
+import { sized } from "@/lib/photo-url";
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -19,7 +20,7 @@ export function RoomCover({ room, className, initialSize = 44 }: { room: any; cl
   const [failed, setFailed] = useState(false);
   const src = coverOf(room);
   if (src && !failed) {
-    return <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} className={`${className} object-cover bg-vf-surface2`} />;
+    return <img src={sized(src, 480)} alt="" loading="lazy" onError={() => setFailed(true)} className={`${className} object-cover bg-vf-surface2`} />;
   }
   const a = avatarColor(String(room.id));
   const b = avatarColor(room.name || "");

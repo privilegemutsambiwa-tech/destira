@@ -3059,3 +3059,11 @@ export const backupChecks = pgTable(
   },
   (t) => [index("backup_checks_checked_at_idx").on(t.checkedAt)],
 );
+
+// Storage links kept through a restart, so phones reuse the photos they
+// already have (server/media-links.ts).
+export const mediaLinks = pgTable("media_links", {
+  key: text("key").primaryKey(),
+  url: text("url").notNull(),
+  until: timestamp("until").notNull(),
+});

@@ -1,5 +1,6 @@
 // Settings > Privacy: blocked members and your data.
 
+import { sized } from "@/lib/photo-url";
 import { useState } from "react";
 import { Shield, ChevronRight, Trash2, ChevronDown, ChevronUp, Download, UserX } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
@@ -51,7 +52,7 @@ export function BlockListPanel({ onBack }: { onBack: () => void }) {
                 overflow: "hidden", flexShrink: 0,
               }}>
                 {entry.photoUrl
-                  ? <img src={entry.photoUrl} alt={entry.displayName} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                  ? <img src={sized(entry.photoUrl, 160)} alt={entry.displayName} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
                   : <UserX className="w-4 h-4" style={{ color: MUTED }} />
                 }
               </div>

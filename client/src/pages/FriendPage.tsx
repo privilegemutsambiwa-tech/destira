@@ -1,6 +1,7 @@
 // Who someone is on the Friends side: a cover and a face, what you share, and
 // things in their own words you can answer. Nothing here comes from dating.
 // Your own page is this same page, with each part ready to change.
+import { sized } from "@/lib/photo-url";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation, useParams } from "wouter";
 import { Camera, MoreHorizontal, Pencil, Plus, Settings, Share2 } from "lucide-react";
@@ -48,7 +49,7 @@ function Cover({ page, editing }: { page: FriendPageView; editing: boolean }) {
     <div className="relative -mx-4 sm:mx-0 aspect-[2/1] overflow-hidden sm:rounded-[20px] bg-[var(--vf-elevated)]">
       {cover ? <img src={cover.thumb} srcSet={`${cover.thumb} 480w, ${cover.url} 1080w`} sizes="(max-width: 600px) 100vw, 560px" alt="" className="absolute inset-0 w-full h-full object-cover" data-testid="friend-cover" />
         // No cover yet: their own photo, out of focus.
-        : person.photoUrl && <img src={person.photoUrl} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover scale-125 blur-2xl opacity-60" />}
+        : person.photoUrl && <img src={sized(person.photoUrl, 160)} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover scale-125 blur-2xl opacity-60" />}
       {editing && (
         <button type="button" disabled={save.isPending} onClick={() => (cover ? setMenu(true) : setPicking(true))} data-testid="button-edit-cover"
           className="absolute z-10 right-3 bottom-3 h-11 px-4 rounded-full bg-black/60 text-white text-[14px] font-medium inline-flex items-center gap-2 disabled:opacity-70">

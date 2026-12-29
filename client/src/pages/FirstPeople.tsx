@@ -3,6 +3,7 @@
 // the twin questions. A like (or "Set up my twin first") moves them on to the
 // twin questions. Only people Discover would show them; with nobody to show,
 // straight to the twin questions. No made-up people, no made-up reasons.
+import { sized } from "@/lib/photo-url";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
@@ -120,7 +121,7 @@ export default function FirstPeople() {
                 <li key={p.userId} className="rounded-[20px] border border-vf-line bg-vf-surface p-4 flex gap-4" data-testid={`first-person-${p.userId}`}>
                   <div className="shrink-0 w-[92px] h-[116px] rounded-[14px] overflow-hidden bg-vf-surface2 flex items-center justify-center">
                     {p.coverPhotoUrl ? (
-                      <img src={p.coverPhotoUrl} alt="" className="w-full h-full object-cover" />
+                      <img src={sized(p.coverPhotoUrl, 480)} alt="" className="w-full h-full object-cover" />
                     ) : (
                       <VfAvatar size={64} name={p.displayName ?? "?"} seed={p.userId} />
                     )}

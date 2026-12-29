@@ -1,5 +1,6 @@
 // Small, everywhere pieces (docs/destira-upgrade-prompt.md §4.7): search,
 // empty states, skeletons, avatars and page headers.
+import { sized, widthFor } from "@/lib/photo-url";
 import { useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -117,7 +118,7 @@ export function VfAvatar({ src, name, seed, size = 40, className, square = false
       }}
     >
       {showPhoto ? (
-        <img src={src!} alt={name ?? ""} loading="lazy" decoding="async" onError={() => setFailed(true)} className="w-full h-full object-cover" />
+        <img src={sized(src!, widthFor(size))} alt={name ?? ""} loading="lazy" decoding="async" onError={() => setFailed(true)} className="w-full h-full object-cover" />
       ) : (
         <span
           className="absolute inset-0 flex items-center justify-center font-serif text-white/90 select-none"

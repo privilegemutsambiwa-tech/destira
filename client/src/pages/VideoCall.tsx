@@ -4,6 +4,7 @@
 // Data first: starts in "data saver" (small picture, low frame rate, about
 // 4 MB a minute both ways) with one tap to sound-only. Members on bundles
 // see roughly how much the call has used.
+import { sized } from "@/lib/photo-url";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { backTo } from "@/lib/back";
@@ -552,7 +553,7 @@ function Face({ call, pulse }: { call: CallView | null; pulse?: boolean }) {
   return (
     <div className={`relative ${pulse ? "animate-pulse" : ""}`}>
       {photo && !failed ? (
-        <img src={photo} alt="" onError={() => setFailed(true)} className="w-28 h-28 rounded-full object-cover border-2 border-vf-ember/60" />
+        <img src={sized(photo, 480)} alt="" onError={() => setFailed(true)} className="w-28 h-28 rounded-full object-cover border-2 border-vf-ember/60" />
       ) : (
         <div
           className="w-28 h-28 rounded-full flex items-center justify-center font-serif text-4xl text-white"

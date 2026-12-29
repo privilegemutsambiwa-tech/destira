@@ -305,7 +305,7 @@ export function FeaturedEventRow({ event, groupName, isHost, pending, onOpen, on
       <div className="relative h-[180px]">
         {cover ? (
           <>
-            <img src={cover} alt="" className="absolute inset-0 w-full h-full object-cover" />
+            <img src={eventImage(cover, 960)} alt="" className="absolute inset-0 w-full h-full object-cover" />
             <div className="absolute inset-x-0 bottom-0 h-3/5 bg-gradient-to-t from-vf-scrim to-transparent pointer-events-none" />
           </>
         ) : (
@@ -393,7 +393,7 @@ export function EventCard({ event, groupName, isHost, pending, onOpen, onAttend,
     >
       <div className="relative h-[188px]">
         {cover ? (
-          <img src={cover} alt="" className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.02]" loading="lazy" />
+          <img src={eventImage(cover, 960)} alt="" className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.02]" loading="lazy" />
         ) : (
           <div
             className="absolute inset-0"
