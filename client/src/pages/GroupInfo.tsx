@@ -1,4 +1,5 @@
-﻿import { useState } from "react";
+﻿import { sized } from "@/lib/photo-url";
+import { useState } from "react";
 import { useLocation } from "wouter";
 import { backTo } from "@/lib/back";
 import {
@@ -357,7 +358,7 @@ export default function GroupInfoPage({ params }: { params?: { groupId?: string 
           >
             {(group?.bannerUrl || group?.groupPhotoUrl) ? (
               <img
-                src={group.bannerUrl || group.groupPhotoUrl}
+                src={sized(group.bannerUrl || group.groupPhotoUrl, 800)}
                 alt={group.name}
                 className="absolute inset-0 w-full h-full object-cover"
               />
@@ -417,7 +418,7 @@ export default function GroupInfoPage({ params }: { params?: { groupId?: string 
                 aria-label="View group picture"
               >
                 {group?.iconUrl ? (
-                  <img src={group.iconUrl} alt={group.name} className="w-full h-full object-cover" />
+                  <img src={sized(group.iconUrl, 480)} alt={group.name} className="w-full h-full object-cover" />
                 ) : (
                   <span style={{ ...SERIF, color: TEXT, fontSize: "30px" }}>{(group?.name || "G")[0].toUpperCase()}</span>
                 )}
@@ -543,7 +544,7 @@ export default function GroupInfoPage({ params }: { params?: { groupId?: string 
                           {item.contentType === "video" ? (
                             <video src={item.mediaUrl} className="w-full h-full object-cover" />
                           ) : (
-                            <img src={item.mediaUrl} alt="" className="w-full h-full object-cover" />
+                            <img src={sized(item.mediaUrl, 480)} alt="" className="w-full h-full object-cover" />
                           )}
                         </div>
                       ))}

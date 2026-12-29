@@ -1,5 +1,6 @@
 // Someone's profile: the side cards (the twin transcript, rooms, vouches,
 // overlap) and the block / report confirm (split out of pages/ProfileView.tsx).
+import { sized } from "@/lib/photo-url";
 import { useState } from "react";
 import { VfAvatar } from "@/components/ui-vf";
 import type { VouchPublic } from "@shared/vouches";
@@ -185,7 +186,7 @@ export function BlockReportConfirm({ kind, name, galleryPhotos, onClose, onBlock
                       }}
                       data-testid={`button-report-photo-${p.id}`}
                     >
-                      <img src={p.variants?.w800 || p.photoUrl} alt="" className="w-full h-full object-cover" />
+                      <img src={sized(p.variants?.w800 || p.photoUrl, 480)} alt="" className="w-full h-full object-cover" />
                     </button>
                   ))}
                 </div>

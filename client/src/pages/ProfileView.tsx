@@ -1,3 +1,4 @@
+import { sized } from "@/lib/photo-url";
 import { useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { backTo } from "@/lib/back";
@@ -290,7 +291,7 @@ export default function ProfileView({ params, userId: userIdProp, preview = fals
         data-testid="button-view-cover-photo"
       >
         {coverUrl ? (
-          <img src={coverUrl} alt={`${name}'s cover photo`} className="absolute inset-0 h-full w-full object-cover" style={{ objectPosition: coverPos }} />
+          <img src={sized(coverUrl, 800)} alt={`${name}'s cover photo`} className="absolute inset-0 h-full w-full object-cover" style={{ objectPosition: coverPos }} />
         ) : (
           // Real no-cover state — flat warm surface + a mono label, not a
           // scrim over nothing (that read as a broken image / grey wash).
@@ -337,7 +338,7 @@ export default function ProfileView({ params, userId: userIdProp, preview = fals
           data-testid="button-view-portrait-photo"
         >
           {portraitUrl ? (
-            <img src={portraitUrl} alt={name} className="h-full w-full object-cover" />
+            <img src={sized(portraitUrl, 480)} alt={name} className="h-full w-full object-cover" />
           ) : (
             <div className="h-full w-full flex items-center justify-center" style={{ background: "var(--vf-ember)" }}>
               <span className="font-serif text-4xl leading-none text-vf-ink" style={{ transform: "translateY(-0.06em)" }}>
@@ -603,7 +604,7 @@ export default function ProfileView({ params, userId: userIdProp, preview = fals
                 aria-label={`View ${name}'s photo ${i + 1}`}
                 data-testid={`button-view-gallery-photo-${p.id}`}
               >
-                <img src={p.photoUrl} alt="" className="h-full w-full object-cover" />
+                <img src={sized(p.photoUrl, 480)} alt="" className="h-full w-full object-cover" />
               </div>
             ))}
           </div>

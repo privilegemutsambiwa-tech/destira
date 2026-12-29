@@ -4,10 +4,11 @@ import type { Express } from "express";
 import { storage, PhotoNotFoundError, PhotoTooSmallError } from "../storage";
 import { and } from "drizzle-orm";
 import path from "path";
-import { UPLOAD_DIR, putObject, deleteObject, getSignedUrl, isObjectStorageEnabled, keyFromUploadUrl } from "../storage/objectStorage";
+import { MEDIA_LINK_SECONDS, UPLOAD_DIR, putObject, deleteObject, getSignedUrl, isObjectStorageEnabled, keyFromUploadUrl } from "../storage/objectStorage";
 import { updatePhotoRoleSchema, updatePhotoFocalSchema } from "@shared/schema";
 import { mayView } from "../member-access";
 import { BadPictureError, openPicture, ownUpload, storePicture } from "../uploads";
+import { askedWidth, sizedKey } from "../photo-sizes";
 import { isSelfieKey } from "../verification";
 import * as safety from "../safety";
 import { isDmMediaKey } from "../dm-extras";
@@ -34,16 +35,18 @@ export function registerPhotosRoutes(app: Express) {
     // Chat photos and voice notes go through /api/dm/media/:id (server/dm-extras.ts).
     if (isDmMediaKey(key)) return res.sendStatus(404);
 
+    // "?w=160" and so on: the copy at the size it's shown (server/photo-sizes.ts).
+    const file = await sizedKey(key, askedWidth(req.query.w));
     // Files never change (unique names): let the browser keep them, and hand
-    // out the same storage link for a day so it lands on its cached copy.
+    // out the same storage link for a week or more so it lands on its cached copy.
     if (isObjectStorageEnabled) {
-      const url = await getSignedUrl(key, 2 * 86_400);
+      const url = await getSignedUrl(file, MEDIA_LINK_SECONDS);
       if (!url) return res.sendStatus(404);
       res.setHeader("Cache-Control", "private, max-age=86400");
       return res.redirect(url);
     }
     res.setHeader("Cache-Control", "private, max-age=2592000, immutable");
-    res.sendFile(path.join(UPLOAD_DIR, key), (err: unknown) => {
+    res.sendFile(path.join(UPLOAD_DIR, file), (err: unknown) => {
       if (err) res.sendStatus(404);
     });
   });

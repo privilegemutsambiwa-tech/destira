@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
+import { PHOTO_WIDTHS, copyName } from "@shared/photo-sizes";
 
 // Dual-mode, same shape as server/db.ts's DATABASE_URL branch: a real
 // service-role key switches every upload/read/delete to Supabase Storage;
@@ -80,12 +81,22 @@ export async function getObjectBuffer(key: string): Promise<Buffer | null> {
   }
 }
 
+/** Deletes the file and every smaller copy made of it (server/photo-sizes.ts). */
 export async function deleteObject(key: string): Promise<void> {
+  const keys = [key, ...PHOTO_WIDTHS.map((w) => copyName(key, w)).filter((k): k is string => !!k)];
+  for (const k of keys) signedCache.delete(k);
   if (client) {
-    await client.storage.from(BUCKET).remove([key]);
+    await client.storage.from(BUCKET).remove(keys);
+    await linkStore?.drop(keys.map(linkKey)).catch((e) => console.error("[storage] couldn't drop saved links:", e));
     return;
   }
-  await fs.promises.unlink(path.join(UPLOAD_DIR, key)).catch(() => {});
+  await Promise.all(keys.map((k) => fs.promises.unlink(path.join(UPLOAD_DIR, k)).catch(() => {})));
+}
+
+/** Whether the file is there. With storage on, asking leaves its link ready. */
+export async function objectExists(key: string): Promise<boolean> {
+  if (client) return !!(await getSignedUrl(key, MEDIA_LINK_SECONDS));
+  return fs.promises.access(path.join(UPLOAD_DIR, key)).then(() => true, () => false);
 }
 
 /** Recovers the object key from a stored "/uploads/<key>" URL, or null for
@@ -102,19 +113,55 @@ export function keyFromUploadUrl(url: string | null | undefined): string | null 
 // every photo was downloaded again each time a screen asked for it.
 const signedCache = new Map<string, { url: string; until: number }>();
 const SIGNED_CACHE_MAX = 20_000;
+/** How long a photo's storage link works. A phone keeps its copy for as long
+ *  as the link stays the same, which is at least half of this. */
+export const MEDIA_LINK_SECONDS = 14 * 86_400;
+
+// The same links, kept through a restart (server/media-links.ts sets this).
+type Link = { url: string; until: number };
+interface LinkStore {
+  get(key: string): Promise<Link | null>;
+  keep(key: string, link: Link, enough: number): Promise<Link>;
+  drop(keys: string[]): Promise<void>;
+}
+let linkStore: LinkStore | null = null;
+export const setLinkStore = (s: LinkStore | null) => { linkStore = s; };
+// Marked with the key that signed it, so changing that key retires them all.
+const signer = crypto.createHash("sha256").update(serviceRoleKey ?? "").digest("hex").slice(0, 12);
+const linkKey = (key: string) => `${signer}:${key}`;
+const signing = new Map<string, Promise<string | null>>();
 
 /** Null when object storage isn't configured — callers fall back to streaming the buffer instead. */
 export async function getSignedUrl(key: string, expiresInSeconds = 3600): Promise<string | null> {
   if (!client) return null;
-  const now = Date.now();
+  const enough = Date.now() + (expiresInSeconds * 1000) / 2;
   const hit = signedCache.get(key);
-  if (hit && hit.until - now > (expiresInSeconds * 1000) / 2) return hit.url;
-  const { data, error } = await client.storage.from(BUCKET).createSignedUrl(key, expiresInSeconds);
-  if (error || !data) return null;
+  if (hit && hit.until > enough) return hit.url;
+  // One at a time per file, so a screen of the same face gets one link.
+  const slot = `${key}|${expiresInSeconds}`;
+  let job = signing.get(slot);
+  if (!job) {
+    job = findOrSign(client, key, expiresInSeconds, enough).finally(() => signing.delete(slot));
+    signing.set(slot, job);
+  }
+  return job;
+}
+
+async function findOrSign(c: SupabaseClient, key: string, expiresInSeconds: number, enough: number): Promise<string | null> {
+  // The saved links are a saving, never a reason for a photo not to load.
+  const trouble = (e: unknown) => { console.error("[storage] saved links unavailable:", e); return null; };
+  let link = (await linkStore?.get(linkKey(key)).catch(trouble)) ?? null;
+  if (!link || link.until <= enough) {
+    const { data, error } = await c.storage.from(BUCKET).createSignedUrl(key, expiresInSeconds);
+    if (error || !data) return null;
+    link = { url: data.signedUrl, until: Date.now() + expiresInSeconds * 1000 };
+    // Short links (a console preview) aren't worth keeping.
+    if (linkStore && expiresInSeconds >= 86_400) link = (await linkStore.keep(linkKey(key), link, enough).catch(trouble)) ?? link;
+  }
   if (signedCache.size >= SIGNED_CACHE_MAX) signedCache.delete(signedCache.keys().next().value as string);
   signedCache.delete(key);
-  signedCache.set(key, { url: data.signedUrl, until: now + expiresInSeconds * 1000 });
-  return data.signedUrl;
+  signedCache.set(key, link);
+  return link.url;
 }
 
 export function generateFilename(originalname: string, fallbackExt = ".jpg"): string {

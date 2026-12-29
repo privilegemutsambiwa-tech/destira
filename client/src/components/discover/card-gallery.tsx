@@ -1,5 +1,6 @@
 // Discover: the photo gallery on a card, and the small formatters the card uses.
 
+import { sized } from "@/lib/photo-url";
 import { useState, useEffect, useCallback } from "react";
 import { ChevronLeft, ChevronRight, Maximize2 } from "lucide-react";
 import { PhotoLightbox } from "@/components/photo-lightbox";
@@ -72,7 +73,7 @@ export function CardGallery({ photos, initial, seed }: { photos: GalleryPhoto[];
     if (count < 2) return;
     const next = photos[(idx + 1) % count];
     const img = new Image();
-    img.src = next.w800 ?? next.url;
+    img.src = next.w800 ?? sized(next.url, 800);
   }, [idx, count, photos]);
 
   if (count === 0) {
@@ -94,7 +95,7 @@ export function CardGallery({ photos, initial, seed }: { photos: GalleryPhoto[];
       </span>
       <img
         key={p.url}
-        src={p.w800 ?? p.url}
+        src={p.w800 ?? sized(p.url, 800)}
         alt=""
         className="absolute inset-0 w-full h-full object-cover"
         style={{ objectPosition: `${(p.focalX ?? 0.5) * 100}% ${(p.focalY ?? 0.5) * 100}%` }}

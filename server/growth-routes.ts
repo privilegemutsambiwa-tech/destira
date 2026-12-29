@@ -10,7 +10,8 @@ import { recordLandingVisit } from "./growth";
 import { runAnnouncementSweep } from "./member-email/announcements";
 import { getDailyPicks, runDailyPicksPushSweep } from "./daily-picks";
 import { escapeHtml } from "./group-invite";
-import { getSignedUrl, keyFromUploadUrl } from "./storage/objectStorage";
+import { MEDIA_LINK_SECONDS, getSignedUrl, keyFromUploadUrl } from "./storage/objectStorage";
+import { sizedKey } from "./photo-sizes";
 import { count, eq } from "drizzle-orm";
 import { db } from "./db";
 import { profiles } from "@shared/schema";
@@ -40,7 +41,7 @@ export function registerGrowthRoutes(app: Express, getUserId: (req: Request) => 
       // to see the cover. (The share card reads the file itself, so the
       // teaser keeps the plain path everywhere else.)
       const key = keyFromUploadUrl(teaser.coverImageUrl);
-      const coverImageUrl = key ? await getSignedUrl(key, 24 * 60 * 60).catch(() => null) : teaser.coverImageUrl;
+      const coverImageUrl = key ? await sizedKey(key, 800).then((k) => getSignedUrl(k, MEDIA_LINK_SECONDS)).catch(() => null) : teaser.coverImageUrl;
       res.setHeader("Cache-Control", "public, max-age=60");
       res.json({ ...teaser, coverImageUrl });
     } catch (e) {
@@ -63,7 +64,7 @@ export function registerGrowthRoutes(app: Express, getUserId: (req: Request) => 
         const events = await Promise.all(
           upcoming.map(async (t) => {
             const key = keyFromUploadUrl(t.coverImageUrl);
-            const coverImageUrl = key ? await getSignedUrl(key, 24 * 60 * 60).catch(() => null) : t.coverImageUrl;
+            const coverImageUrl = key ? await sizedKey(key, 800).then((k) => getSignedUrl(k, MEDIA_LINK_SECONDS)).catch(() => null) : t.coverImageUrl;
             return {
               id: t.id,
               title: t.title,

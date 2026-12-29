@@ -1,3 +1,4 @@
+import { sized } from "@/lib/photo-url";
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -365,7 +366,7 @@ export default function TwinChat() {
             />
             <div className="absolute inset-0 rounded-full overflow-hidden ring-2 ring-vf-mint/30">
               {twinAvatarUrl ? (
-                <img src={twinAvatarUrl} alt="" className="w-full h-full object-cover" />
+                <img src={sized(twinAvatarUrl, 160)} alt="" className="w-full h-full object-cover" />
               ) : (
                 <div
                   className="w-full h-full"

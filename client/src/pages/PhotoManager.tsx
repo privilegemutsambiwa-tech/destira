@@ -1,3 +1,4 @@
+import { sized } from "@/lib/photo-url";
 import { useSide } from "@/lib/side";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "wouter";
@@ -251,7 +252,7 @@ export default function PhotoManager() {
                 <div className="overflow-hidden rounded-[16px] bg-vf-surface2" style={{ aspectRatio: "21 / 9" }}>
                   {cover ? (
                     <img
-                      src={cover.photoUrl}
+                      src={sized(cover.photoUrl, 800)}
                       alt=""
                       className="w-full h-full object-cover motion-reduce:transition-none transition-[object-position] duration-200"
                       style={{ objectPosition: objPos(focalFor(cover, "cover")) }}
@@ -266,7 +267,7 @@ export default function PhotoManager() {
                 >
                   {portrait ? (
                     <img
-                      src={portrait.photoUrl}
+                      src={sized(portrait.photoUrl, 480)}
                       alt=""
                       className="w-full h-full object-cover motion-reduce:transition-none transition-[object-position] duration-200"
                       style={{ objectPosition: objPos(focalFor(portrait, "portrait")) }}
@@ -294,7 +295,7 @@ export default function PhotoManager() {
                     style={{ aspectRatio: "3 / 4" }}
                     data-testid={`photo-tile-${p.id}`}
                   >
-                    <img src={p.photoUrl} alt="" className="w-full h-full object-cover" />
+                    <img src={sized(p.photoUrl, 480)} alt="" className="w-full h-full object-cover" />
                     {isCover && (
                       <span className="absolute top-1.5 left-1.5 font-mono text-[9px] uppercase tracking-[0.14em] px-1.5 py-0.5 rounded bg-vf-mint text-vf-ink">Cover</span>
                     )}
@@ -534,7 +535,7 @@ function PhotoEditor({
           </div>
 
           <div ref={boxRef} className="relative w-full max-w-[560px] select-none rounded-[12px] overflow-hidden bg-vf-ink">
-            <img src={photo.photoUrl} alt="" className="w-full h-auto block pointer-events-none" draggable={false} />
+            <img src={sized(photo.photoUrl, 800)} alt="" className="w-full h-auto block pointer-events-none" draggable={false} />
 
             {box.w > 0 && (
               <>

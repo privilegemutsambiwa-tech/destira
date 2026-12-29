@@ -10,7 +10,8 @@ import { db } from "./db";
 import { events } from "@shared/schema";
 import { getUpcomingPublicEvents, type PublicEventTeaser } from "./event-share";
 import { escapeHtml, publicOrigin } from "./group-invite";
-import { getSignedUrl, keyFromUploadUrl } from "./storage/objectStorage";
+import { MEDIA_LINK_SECONDS, getSignedUrl, keyFromUploadUrl } from "./storage/objectStorage";
+import { sizedKey } from "./photo-sizes";
 import { CITY_PAGES, HOW_IT_WORKS, cityBySlug, cityDescription, cityPath, cityTitle, type CityPage } from "@shared/city-pages";
 
 const CITY_PATH = /^\/dating-in\/([a-z-]+)\/?(?:[?#].*)?$/;
@@ -32,7 +33,7 @@ export interface CityEvent {
 async function present(t: PublicEventTeaser): Promise<CityEvent> {
   // /uploads/* is members-only: a signed-out visitor needs a signed link.
   const key = keyFromUploadUrl(t.coverImageUrl);
-  const coverImageUrl = key ? await getSignedUrl(key, 24 * 60 * 60).catch(() => null) : t.coverImageUrl;
+  const coverImageUrl = key ? await sizedKey(key, 800).then((k) => getSignedUrl(k, MEDIA_LINK_SECONDS)).catch(() => null) : t.coverImageUrl;
   return {
     id: t.id, title: t.title, startsAt: t.startsAt, suburb: t.suburb, city: t.city, coverImageUrl,
     goingCount: t.goingCount, isFull: t.isFull, costLine: t.costLine, isOfficial: t.isOfficial,

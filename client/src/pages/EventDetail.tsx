@@ -1,3 +1,4 @@
+import { sized } from "@/lib/photo-url";
 import { LayoutShell } from "@/components/layout-shell";
 import { BUTTON_CLASSES, eventActionState, eventResonanceSignal, OfficialBadge } from "@/components/event-row";
 import { useMySeats, useEvent, useEventAttendees, useAttendEvent, useCancelAttendance, useUpdateEvent, useCancelEvent, useEnsureEventChat, useEventResources, useAddEventResource, useDeleteEventResource } from "@/hooks/use-events";
@@ -225,7 +226,7 @@ export default function EventDetail({ params }: { params: { id: string } }) {
             {event.isOfficial && event.sponsorName && (
               <div className="flex items-center gap-3" data-testid="event-sponsor">
                 {event.sponsorLogoUrl && (
-                  <img src={event.sponsorLogoUrl} alt="" className="w-10 h-10 rounded-[10px] object-cover border border-vf-line" />
+                  <img src={sized(event.sponsorLogoUrl, 160)} alt="" className="w-10 h-10 rounded-[10px] object-cover border border-vf-line" />
                 )}
                 <div>
                   <div className="font-mono uppercase tracking-[0.16em] text-[10.5px] text-vf-faint">Presented by</div>
@@ -272,7 +273,7 @@ export default function EventDetail({ params }: { params: { id: string } }) {
                       <div key={r.id} className="flex items-center gap-2.5 text-[13.5px]" data-testid={`event-resource-${r.id}`}>
                         <div className="w-6 h-6 rounded-full overflow-hidden shrink-0 bg-vf-surface2 flex items-center justify-center">
                           {r.coverPhotoUrl ? (
-                            <img src={r.coverPhotoUrl} alt="" className="w-full h-full object-cover" />
+                            <img src={sized(r.coverPhotoUrl, 160)} alt="" className="w-full h-full object-cover" />
                           ) : (
                             <span className="font-serif text-[11px] text-vf-soft">{(r.displayName || "?")[0]}</span>
                           )}
@@ -693,7 +694,7 @@ export default function EventDetail({ params }: { params: { id: string } }) {
                     <div key={a.id} className="flex items-center gap-2.5" data-testid={`event-attendee-${a.id}`}>
                       <div className="w-7 h-7 rounded-full overflow-hidden shrink-0 bg-vf-surface flex items-center justify-center">
                         {a.avatarUrl ? (
-                          <img src={a.avatarUrl} alt={a.name} className="w-full h-full object-cover" />
+                          <img src={sized(a.avatarUrl, 160)} alt={a.name} className="w-full h-full object-cover" />
                         ) : (
                           <span className="font-serif text-[12px] text-vf-soft">{a.name[0]}</span>
                         )}
@@ -710,7 +711,7 @@ export default function EventDetail({ params }: { params: { id: string } }) {
                     <div key={a.userId} className="flex items-center gap-2.5" data-testid={`event-attendee-${a.userId}`}>
                       <div className="w-7 h-7 rounded-full overflow-hidden shrink-0 bg-vf-surface flex items-center justify-center">
                         {a.coverPhotoUrl ? (
-                          <img src={a.coverPhotoUrl} alt={a.displayName || "Attendee"} className="w-full h-full object-cover" />
+                          <img src={sized(a.coverPhotoUrl, 160)} alt={a.displayName || "Attendee"} className="w-full h-full object-cover" />
                         ) : (
                           <span className="font-serif text-[12px] text-vf-soft">{(a.displayName || "?")[0]}</span>
                         )}

@@ -1,6 +1,7 @@
 // Crown matchmaker (shared/matchmaker.ts): introductions a Destira matchmaker
 // proposed. Nameless until both say yes. A Crown member also asks for this
 // month's chat here; someone picked for a Crown member just sees their card.
+import { sized } from "@/lib/photo-url";
 import { useState } from "react";
 import { Link } from "wouter";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -33,7 +34,7 @@ function IntroCard({ i }: { i: MatchmakerIntroView }) {
     return (
       <div className="rounded-[20px] border p-4 flex gap-3.5 items-center" style={{ borderColor: "rgba(233,185,73,0.4)" }} data-testid={`intro-${i.id}`}>
         <div className="w-14 h-14 shrink-0 rounded-full bg-vf-surface2 overflow-hidden">
-          {i.photoUrl ? <img src={i.photoUrl} alt="" className="w-full h-full object-cover" /> : (
+          {i.photoUrl ? <img src={sized(i.photoUrl, 160)} alt="" className="w-full h-full object-cover" /> : (
             <div className="w-full h-full flex items-center justify-center font-serif text-[22px] text-vf-faint">{i.name?.[0]}</div>
           )}
         </div>

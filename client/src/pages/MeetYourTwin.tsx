@@ -3,6 +3,7 @@
 // same prompt and disclosure filters a real interview uses) — then tries it
 // the other way round on one suggested person. This replaces landing new
 // members on the Plans page before they'd seen anything the app does.
+import { sized } from "@/lib/photo-url";
 import { useEffect, useRef } from "react";
 import { useLocation } from "wouter";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -150,7 +151,7 @@ export default function MeetYourTwin() {
                 <div className="mt-3 flex items-center gap-3.5">
                   <div className="w-14 h-14 rounded-[14px] overflow-hidden shrink-0 border border-vf-line">
                     {s.photoUrl ? (
-                      <img src={s.photoUrl} alt={s.displayName} className="w-full h-full object-cover" />
+                      <img src={sized(s.photoUrl, 160)} alt={s.displayName} className="w-full h-full object-cover" />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center" style={{ background: avatarColor(s.userId) }}>
                         <span className="font-serif text-[22px] text-white/85">{s.displayName[0]?.toUpperCase()}</span>

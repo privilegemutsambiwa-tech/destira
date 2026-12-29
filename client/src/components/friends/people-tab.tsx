@@ -1,4 +1,5 @@
 // People: rows of faces to browse, each with the one reason they're there.
+import { sized } from "@/lib/photo-url";
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { MoreHorizontal, SlidersHorizontal, UserRound, X } from "lucide-react";
@@ -17,7 +18,7 @@ function Face({ p, className }: { p: PersonCard; className: string }) {
   return (
     <span className={`relative block overflow-hidden bg-[var(--vf-elevated)] ${className}`}>
       {p.photoUrl
-        ? <img src={p.photoUrl} alt="" loading="lazy" decoding="async" className="absolute inset-0 w-full h-full object-cover" />
+        ? <img src={sized(p.photoUrl, 800)} alt="" loading="lazy" decoding="async" className="absolute inset-0 w-full h-full object-cover" />
         : <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center font-serif text-[72px] text-white/90" style={{ background: avatarColor(p.userId) }}>{p.name[0]}</span>}
     </span>
   );

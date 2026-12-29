@@ -1,3 +1,4 @@
+import { sized } from "@/lib/photo-url";
 import { useState, useRef, useEffect, useLayoutEffect, useMemo } from "react";
 import { useLocation } from "wouter";
 import { backTo, goBack } from "@/lib/back";
@@ -503,7 +504,7 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
           data-testid="img-group-avatar"
         >
           {group?.iconUrl || group?.groupPhotoUrl ? (
-            <img src={group.iconUrl || group.groupPhotoUrl} alt="" className="w-full h-full object-cover" />
+            <img src={sized(group.iconUrl || group.groupPhotoUrl, 160)} alt="" className="w-full h-full object-cover" />
           ) : (
             <span style={{ ...SERIF, color: "#FFFFFF", fontSize: "17px" }}>{(group?.name || "G")[0].toUpperCase()}</span>
           )}
@@ -731,7 +732,7 @@ export default function GroupChatPage({ params }: { params?: { groupId?: string 
                           {isDeleted ? (
                             removedLine(msg)
                           ) : msg.contentType === "image" && msg.mediaUrl ? (
-                            <img src={msg.mediaUrl} alt="shared" className="rounded-lg max-w-[250px] max-h-[300px] object-cover" data-testid={`image-${msg.id}`} />
+                            <img src={sized(msg.mediaUrl, 800)} alt="shared" className="rounded-lg max-w-[250px] max-h-[300px] object-cover" data-testid={`image-${msg.id}`} />
                           ) : msg.contentType === "video" && msg.mediaUrl ? (
                             <video src={msg.mediaUrl} className="rounded-lg max-w-[250px] max-h-[300px]" controls data-testid={`video-${msg.id}`} />
                           ) : msg.contentType === "poll" ? (

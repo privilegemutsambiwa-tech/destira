@@ -1,4 +1,5 @@
 // Event page: the host's photos and video, the host's number for people going,
+import { sized } from "@/lib/photo-url";
 import { useQueryClient } from "@tanstack/react-query";
 // and the host's yes/no list for curated events.
 import { useRef, useState } from "react";
@@ -213,7 +214,7 @@ export function SeatRequestsPanel({ eventId }: { eventId: number }) {
             <div key={r.userId} className="flex items-center gap-2.5" data-testid={`seat-request-${r.userId}`}>
               <div className="w-8 h-8 rounded-full overflow-hidden shrink-0 bg-vf-surface flex items-center justify-center">
                 {r.coverPhotoUrl ? (
-                  <img src={r.coverPhotoUrl} alt="" className="w-full h-full object-cover" />
+                  <img src={sized(r.coverPhotoUrl, 160)} alt="" className="w-full h-full object-cover" />
                 ) : (
                   <span className="font-serif text-[12px] text-vf-soft">{(r.displayName || "?")[0]}</span>
                 )}

@@ -13,7 +13,8 @@
 import type { Express, Request, Response, NextFunction } from "express";
 import crypto from "crypto";
 import path from "path";
-import { getSignedUrl, getObjectBuffer, isObjectStorageEnabled } from "./storage/objectStorage";
+import { MEDIA_LINK_SECONDS, getSignedUrl, getObjectBuffer, isObjectStorageEnabled } from "./storage/objectStorage";
+import { askedWidth, sizedKey } from "./photo-sizes";
 import { isSelfieKey } from "./verification";
 
 const APP_ORIGINS = new Set(["https://localhost", "capacitor://localhost", "http://localhost"]);
@@ -125,16 +126,17 @@ export function mountAppClient(app: Express) {
     // is reused for most of that time too (getSignedUrl caches it), so it
     // lands on the same, already-cached file.
     const secondsLeft = Math.max(60, (exp + 1) * 86_400 - Math.floor(Date.now() / 1000));
+    // The width isn't part of the signature: it only ever picks a smaller copy.
+    const file = await sizedKey(key, askedWidth(req.query.w));
     if (isObjectStorageEnabled) {
-      const life = Math.min(secondsLeft, 7 * 86_400);
-      const url = await getSignedUrl(key, life);
+      const url = await getSignedUrl(file, MEDIA_LINK_SECONDS);
       if (!url) return res.sendStatus(404);
-      res.setHeader("Cache-Control", `private, max-age=${Math.floor(life / 2)}`);
+      res.setHeader("Cache-Control", `private, max-age=${Math.min(secondsLeft, MEDIA_LINK_SECONDS / 2)}`);
       return res.redirect(url);
     }
     res.setHeader("Cache-Control", `private, max-age=${secondsLeft}, immutable`);
-    const buf = await getObjectBuffer(key);
+    const buf = await getObjectBuffer(file);
     if (!buf) return res.sendStatus(404);
-    res.type(path.extname(key) || "application/octet-stream").send(buf);
+    res.type(path.extname(file) || "application/octet-stream").send(buf);
   });
 }

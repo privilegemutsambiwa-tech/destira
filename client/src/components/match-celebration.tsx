@@ -1,3 +1,4 @@
+import { sized, widthFor } from "@/lib/photo-url";
 import { useEffect } from "react";
 import { useLocation } from "wouter";
 import { haptic } from "@/lib/haptics";
@@ -20,7 +21,7 @@ export function Portrait({ name, photoUrl, size = 56 }: { name: string; photoUrl
       style={{ width: size, height: size }}
     >
       {photoUrl ? (
-        <img src={photoUrl} alt={name} className="w-full h-full object-cover" />
+        <img src={sized(photoUrl, widthFor(size))} alt={name} className="w-full h-full object-cover" />
       ) : (
         <span className="font-display text-vf-text/25" style={{ fontSize: size * 0.42 }}>{name[0]?.toUpperCase() || "?"}</span>
       )}
